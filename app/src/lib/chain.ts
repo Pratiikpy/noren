@@ -251,20 +251,22 @@ export async function pledgeOf(page: string, goalId: number, fan: string): Promi
  * same link the fan paid for, carried over when the page moved.
  */
 export async function hasUnlocked(page: string, link: string, fan: string, secretHash?: string): Promise<boolean> {
-  const [yes] = await evalJSON(config.hubPath, `HasUnlocked(${arg(page)}, ${arg(link)}, ${arg(fan)})`);
-  if (yes === true) return true;
-  if (!secretHash) return false;
-  for (const hubPath of config.previousHubPaths) {
-    try {
-      const old = await getHubPageAt(hubPath, page);
-      if (!old?.paidLinks.some((l) => l.id === link && l.secretHash === secretHash)) continue;
-      const [paid] = await evalJSON(hubPath, `HasUnlocked(${arg(page)}, ${arg(link)}, ${arg(fan)})`);
-      if (paid === true) return true;
-    } catch (e) {
-      if (!isMissingPackage(e)) throw e;
-    }
-  }
-  return false;
+  const ask = (hubPath: string) => evalJSON(hubPath, `HasUnlocked(${arg(page)}, ${arg(link)}, ${arg(fan)})`).then(([yes]) => yes === true);
+  // Every hub is asked at once, so a fan who never paid waits for one round
+  // trip, not one per hub version.
+  const earlier = secretHash
+    ? config.previousHubPaths.map(async (hubPath) => {
+        try {
+          const [old, paid] = await Promise.all([getHubPageAt(hubPath, page), ask(hubPath)]);
+          return paid && !!old?.paidLinks.some((l) => l.id === link && l.secretHash === secretHash);
+        } catch (e) {
+          if (isMissingPackage(e)) return false;
+          throw e;
+        }
+      })
+    : [];
+  const answers = await Promise.all([ask(config.hubPath), ...earlier]);
+  return answers.some(Boolean);
 }
 
 /**
