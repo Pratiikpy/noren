@@ -1,0 +1,74 @@
+# Give Noren supporters a perk in your realm
+
+Every Noren page records its supporters on chain, in the Noren hub. Any realm can import the hub and check, with no server and no API key, whether a wallet supports a page, how much it has given, and which pages it supports. Use it for a members' channel, a discount, early access, a badge, a vote weight, or anything else you want to give the people who back a creator.
+
+## The reads
+
+```go
+import hub "gno.land/r/nym-noren001/hub/v2"
+
+// Has fan ever tipped, pledged to, or unlocked a paid link on page?
+hub.IsSupporter(page, fan string) bool
+
+// How many payments, how much in all (ugnot), and the block of the first one.
+hub.Support(page, fan string) (count int, totalUgnot int64, firstHeight int64)
+
+// Every page fan supports (their 応援 seals), oldest first.
+hub.SupportedPages(fan string) []string
+```
+
+`page` and `fan` are g1 addresses as strings. These are plain read functions: calling them from your realm runs them in the hub's realm and reads its state; they cannot change anything. A first payment of at least 0.01 GNOT is what makes a wallet a supporter, so being one costs something real.
+
+## A complete example
+
+[`r/nym-noren001/perks/v0`](https://onyx.testnets.gno.land/r/nym-noren001/perks/v0) is a supporters' corner: the supporters of any Noren page can leave one note in that page's corner, shown with their tier. The whole gate is one line:
+
+```go
+func Post(cur realm, page address, text string) {
+	refuseCoins(0, cur)
+	fan := callerOf(0, cur)
+	if !hub.IsSupporter(page.String(), fan.String()) {
+		panic("only this page's supporters can post here: tip the page on Noren first")
+	}
+	// ... store the note
+}
+```
+
+and tiers come from `Support`:
+
+```go
+func Tier(page, fan string) string {
+	count, total, _ := hub.Support(page, fan)
+	switch {
+	case count == 0:
+		return ""
+	case total >= 10_000_000: // 10 GNOT
+		return "patron"
+	case total >= 1_000_000 || count >= 3:
+		return "regular"
+	default:
+		return "supporter"
+	}
+}
+```
+
+Source: [`gno/r/perks/v0/perks.gno`](../gno/r/perks/v0/perks.gno), with tests that open a page, tip it through the real hub and check every rule ([`perks_test.gno`](../gno/r/perks/v0/perks_test.gno)).
+
+## Getting the caller right
+
+Take the fan's address from your crossing function's own `cur`, as above, and never from `unsafe.PreviousRealm()` or `OriginCaller()`:
+
+```go
+func callerOf(_ int, rlm realm) address {
+	if !rlm.IsCurrent() {
+		panic("invalid realm")
+	}
+	return rlm.Previous().Address()
+}
+```
+
+If another realm calls your function, the caller is that realm, not the user behind it, so a proxy realm can't borrow a supporter's standing. The example's tests check this.
+
+## Versions
+
+Noren's hub is versioned by path, and a deployed version never changes: `hub/v2` on the gno.land testnet answers these reads for as long as it exists. A later hub version keeps the same three reads with the same meaning (ADR-25), so moving your import is a one-line change. Pin the version you import.

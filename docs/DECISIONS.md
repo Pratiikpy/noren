@@ -273,3 +273,9 @@ Why each technical choice was made. Each record says what was decided, why, what
 - **Why:** served as Google's unicode-range slices, the two faces at three weights each produced about 700 `@font-face` rules in two render-blocking stylesheets of about 100 KB each, 99.97% unused (Lighthouse), and most of the landing's 5.7 s of style work.
 - **Cost:** kanji a user types that the subsets lack (in a name or bio) show in the system's Japanese font. Kana and the interface are always in the brand faces.
 - **Also:** an animation inside an SVG runs on the main thread in Chrome, so the mascot's paw and the falling petals now animate HTML layers. The landing's decorative page previews mount only near the screen. The chain client library loads on the first chain read.
+
+## ADR-25: the supporter reads are a stable public interface
+
+- **Decided:** 2026-12-09, building F25 (6.3).
+- **Choice:** `IsSupporter(page, fan string) bool`, `Support(page, fan string) (count int, totalUgnot int64, firstHeight int64)` and `SupportedPages(fan string) []string` keep their names, signatures and meaning in every future hub version. The PRD's `SealsOf` is `SupportedPages` (it already existed in hub v2 with that name; renaming it would break the stability this ADR promises). Documented for other projects in `docs/INTEGRATE.md`, with `r/nym-noren001/perks/v0` as the worked example.
+- **Why:** the retention prize counts other projects importing ours. An import is only worth making if it keeps working, and gno.land paths are immutable, so the promise is about the next path, not the current one.
