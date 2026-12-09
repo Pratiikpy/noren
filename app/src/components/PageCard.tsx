@@ -191,7 +191,7 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
                 <Icon name="target" /> Back this goal
               </button>
             )}
-            {(goal.status === "failed" || goal.status === "cancelled") && actions.onRefund && (
+            {(goal.status === "failed" || goal.status === "cancelled") && goal.raisedUgnot > goal.refundedUgnot && actions.onRefund && (
               <button className="go alt" type="button" style={{ marginTop: 10, padding: 9, fontSize: 14 }} onClick={() => actions.onRefund?.(goal.id)}>
                 This goal closed. Backers: take your pledge back
               </button>

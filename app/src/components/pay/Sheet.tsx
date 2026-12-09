@@ -7,7 +7,7 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
 
-import { send, WalletError } from "@/lib/adena";
+import { networkName, send, WalletError } from "@/lib/adena";
 import { resolvePage } from "@/lib/chain";
 import { config, txUrl } from "@/lib/config";
 import { gnot } from "@/lib/gno";
@@ -32,11 +32,26 @@ export function usePayment(wallet: Wallet, onPaid: () => void) {
   const [phase, setPhase] = useState<Phase>({ kind: "form" });
   const [face, setFace] = useState<Face>("normal");
 
-  async function pay(messages: AdenaMessage[], opts: { spendUgnot: number; storageBytes: number; memo: string; shownUgnot: number }) {
+  /**
+   * precheck re-reads, just before Adena opens, what the transaction depends
+   * on (a goal still open, a link unchanged); a reason it returns is shown
+   * and nothing is sent. Adena 1.23.1 shows only "Insufficient Fees" when the
+   * chain would refuse a transaction, so the common races are caught here.
+   */
+  async function pay(
+    messages: AdenaMessage[],
+    opts: { spendUgnot: number; storageBytes: number; memo: string; shownUgnot: number; precheck?: () => Promise<string | null> },
+  ) {
     if (wallet.state.status !== "connected") return;
     const payer = wallet.state.account.address;
     setPhase({ kind: "sending" });
     try {
+      const stale = opts.precheck ? await opts.precheck().catch(() => null) : null;
+      if (stale) {
+        setFace("worried");
+        setPhase({ kind: "error", message: `${stale} Nothing was sent.` });
+        return;
+      }
       const hash = await send(messages, opts);
       const own = await resolvePage(payer).catch(() => null);
       setPhase({ kind: "done", ugnot: opts.shownUgnot, hash, fanHasPage: !!own });
@@ -83,10 +98,15 @@ export function WalletBar({ wallet, what }: { wallet: Wallet; what: string }) {
     );
   }
   return (
-    <div className="wallet">
-      <Icon name="wallet" /><span><b>Adena</b> · {s.account.address.slice(0, 8)}…{s.account.address.slice(-4)}</span>
-      <span className="bal">{gnot(s.account.balanceUgnot)} GNOT</span>
-    </div>
+    <>
+      <div className="wallet">
+        <Icon name="wallet" /><span><b>Adena</b> · {s.account.address.slice(0, 8)}…{s.account.address.slice(-4)}</span>
+        <span className="bal">{gnot(s.account.balanceUgnot)} GNOT</span>
+      </div>
+      {!s.rightNetwork && (
+        <p className="pnote" role="status">Adena is set to another network. When you send, Noren will ask it to switch to {networkName()}.</p>
+      )}
+    </>
   );
 }
 

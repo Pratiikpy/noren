@@ -78,7 +78,15 @@ export async function account(): Promise<Account> {
   if (res.status !== "success") {
     throw new WalletError("rejected", "Connect Adena to continue.");
   }
-  return { address: res.data.address, balanceUgnot: parseUgnot(res.data.coins), chainId: res.data.chainId };
+  // Adena reports the balance on whatever network it is set to. On another
+  // network that is not the balance that pays here, so it is read from
+  // Noren's own chain instead, and the sheets can still say what a payment
+  // needs before Adena is asked to switch.
+  const onOurChain = res.data.chainId === config.chainId;
+  const balance = onOurChain
+    ? parseUgnot(res.data.coins)
+    : await import("./chain").then((c) => c.balanceUgnot(res.data.address)).catch(() => parseUgnot(res.data.coins));
+  return { address: res.data.address, balanceUgnot: balance, chainId: res.data.chainId };
 }
 
 /** Makes sure Adena is on the network Noren runs on, asking to switch if needed. */

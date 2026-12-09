@@ -4,6 +4,7 @@
 // not sent to the owner: if the goal reaches its target the owner withdraws
 // it; if it misses or is cancelled, the fan takes it back.
 
+import { goalTakesPledges } from "@/lib/prechecks";
 import { useEffect, useRef, useState } from "react";
 
 import { isSupporter, pledgeOf } from "@/lib/chain";
@@ -105,7 +106,7 @@ export function PledgeSheet({
                 phase={phase}
                 ready={!!check?.ok}
                 label={check?.ok ? `Pledge ${gnot(check.ugnot)} GNOT` : "Pledge"}
-                onSend={() => check?.ok && account && void pay([pledge(account.address, hub.owner, check.ugnot, msg)], { spendUgnot: check.ugnot, storageBytes: storage.pledge(known.newSupporter, known.firstPledge, msg), memo: "noren pledge", shownUgnot: check.ugnot })}
+                onSend={() => check?.ok && account && void pay([pledge(account.address, hub.owner, check.ugnot, msg)], { spendUgnot: check.ugnot, storageBytes: storage.pledge(known.newSupporter, known.firstPledge, msg), memo: "noren pledge", precheck: () => goalTakesPledges(hub.owner, goal.id), shownUgnot: check.ugnot })}
               />
               <div className="rules">Backers wear {first}&apos;s 応援 seal too. The goal shows its number of backers and its largest pledge, so everyone sees how it was funded.</div>
             </>

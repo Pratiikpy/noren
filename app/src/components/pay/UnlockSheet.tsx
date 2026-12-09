@@ -4,6 +4,7 @@
 // tip), then proves their wallet with a signature to receive the link's
 // address. A wallet that already paid, or the owner, only signs.
 
+import { linkUnchanged } from "@/lib/prechecks";
 import { useEffect, useState } from "react";
 
 import { hasUnlocked, isSupporter } from "@/lib/chain";
@@ -100,7 +101,7 @@ export function UnlockSheet({ hub, link, name, wallet, onClose, onPaid }: { hub:
               phase={phase}
               ready={!short}
               label={`Unlock for ${gnot(link.priceUgnot)} GNOT`}
-              onSend={() => void pay([unlock(account.address, hub.owner, link.id, link.secretHash, link.priceUgnot)], { spendUgnot: link.priceUgnot, storageBytes: storage.unlock(newSupporter), memo: "noren unlock", shownUgnot: link.priceUgnot })}
+              onSend={() => void pay([unlock(account.address, hub.owner, link.id, link.secretHash, link.priceUgnot)], { spendUgnot: link.priceUgnot, storageBytes: storage.unlock(newSupporter), memo: "noren unlock", precheck: () => linkUnchanged(hub.owner, link.id, link.secretHash, link.priceUgnot), shownUgnot: link.priceUgnot })}
             />
           </>
         )}

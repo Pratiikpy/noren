@@ -5,6 +5,7 @@
 // the hub straight to the owner; the fan becomes a supporter and wears the
 // page's 応援 seal.
 
+import { pageTakesTips } from "@/lib/prechecks";
 import { useEffect, useRef, useState } from "react";
 
 import { isSupporter } from "@/lib/chain";
@@ -99,7 +100,7 @@ export function TipSheet({ hub, name, wallet, onClose, onPaid }: { hub: HubPage;
                 phase={phase}
                 ready={!!check?.ok}
                 label={check?.ok ? `Send ${gnot(check.ugnot)} GNOT` : "Send"}
-                onSend={() => check?.ok && account && void pay([tip(account.address, hub.owner, check.ugnot, msg)], { spendUgnot: check.ugnot, storageBytes: storage.tip(firstTime, msg), memo: "noren tip", shownUgnot: check.ugnot })}
+                onSend={() => check?.ok && account && void pay([tip(account.address, hub.owner, check.ugnot, msg)], { spendUgnot: check.ugnot, storageBytes: storage.tip(firstTime, msg), memo: "noren tip", precheck: () => pageTakesTips(hub.owner), shownUgnot: check.ugnot })}
               />
               <div className="rules">You become a supporter and wear {first}&apos;s 応援 seal on your own page. Messages are public.</div>
             </>

@@ -4,6 +4,7 @@
 // cancelled. The hub pays it back in full; nobody, the owner included, has
 // to do anything first.
 
+import { refundAvailable } from "@/lib/prechecks";
 import { useEffect, useState } from "react";
 
 import { pledgeOf } from "@/lib/chain";
@@ -59,7 +60,7 @@ export function RefundSheet({ hub, goal, wallet, onClose, onPaid }: { hub: HubPa
                 phase={phase}
                 ready
                 label={`Take back ${gnot(held)} GNOT`}
-                onSend={() => void pay([refund(account.address, hub.owner, goal.id)], { spendUgnot: 0, storageBytes: 0, memo: "noren refund", shownUgnot: held })}
+                onSend={() => void pay([refund(account.address, hub.owner, goal.id)], { spendUgnot: 0, storageBytes: 0, memo: "noren refund", precheck: () => refundAvailable(hub.owner, goal.id, account.address), shownUgnot: held })}
               />
             </>
           )}
