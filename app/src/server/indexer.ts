@@ -54,11 +54,13 @@ type Row = IndexedTx & { index: number };
  * a block is followed by reading that block alone, so no block is ever split
  * or skipped, however many hub transactions it holds.
  */
-export async function hubTransactions(opts: { page?: string; after: number; upTo?: number; maxPages?: number }): Promise<{ txs: IndexedTx[]; through: number }> {
+export async function hubTransactions(opts: { page?: string; after: number; upTo?: number; maxPages?: number; hubPath?: string }): Promise<{ txs: IndexedTx[]; through: number }> {
   if (opts.page !== undefined && !isAddress(opts.page)) throw new ServiceError(400, "Not a page address.");
+  const hub = opts.hubPath ?? config.hubPath;
+  if (hub !== config.hubPath && !config.previousHubPaths.includes(hub)) throw new ServiceError(400, "Not a Noren hub.");
   const event = opts.page
-    ? `GnoEvent: { pkg_path: { eq: "${config.hubPath}" }, attrs: { key: { eq: "page" }, value: { eq: "${opts.page}" } } }`
-    : `GnoEvent: { pkg_path: { eq: "${config.hubPath}" } }`;
+    ? `GnoEvent: { pkg_path: { eq: "${hub}" }, attrs: { key: { eq: "page" }, value: { eq: "${opts.page}" } } }`
+    : `GnoEvent: { pkg_path: { eq: "${hub}" } }`;
   const upTo = opts.upTo !== undefined ? Math.trunc(opts.upTo) : null;
   const end = upTo ?? Number.MAX_SAFE_INTEGER;
   const query = (range: string) =>

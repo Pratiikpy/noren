@@ -3,24 +3,31 @@ import "server-only";
 // A page's history for Studio: every hub event whose "page" is the owner,
 // from the tx-indexer (filtered by event attribute, so only this page's
 // transactions come back), with each block's time, and checked against the
-// hub's totals on chain. Cached for 15 seconds per page.
+// hub's totals on chain. A page that moved from an earlier hub version
+// (ADR-28) keeps its earlier history: each hub it has lived on is read and
+// checked against that hub's own totals, then the two are merged in block
+// order. Cached for 15 seconds per page.
 
 import { cacheLife } from "next/cache";
 
-import { reconcile, toActivity, type Activity, type ChainTotals } from "@/lib/activity";
-import { getGoal, getHubPage, nameOf } from "@/lib/chain";
+import { reconcile, supporters, toActivity, type Activity, type ChainTotals } from "@/lib/activity";
+import { getGoal, getHubPageAt, nameOf } from "@/lib/chain";
 import { config } from "@/lib/config";
 import { isAddress } from "@/lib/gno";
 
 import { ServiceError } from "./errors";
 import { blockTimes, hubTransactions } from "./indexer";
 
-async function chainTotals(page: string): Promise<ChainTotals> {
-  const hub = await getHubPage(page);
-  if (!hub) throw new ServiceError(404, "This wallet has no page on the Noren hub.");
+/** A hub's totals for page, or null when the page never opened on that hub. */
+async function chainTotals(hubPath: string, page: string): Promise<ChainTotals | null> {
+  const hub = await getHubPageAt(hubPath, page).catch((e: unknown) => {
+    if (/package not found|invalid package path/i.test(e instanceof Error ? e.message : String(e))) return null;
+    throw e;
+  });
+  if (!hub) return null;
   const goals = [];
   for (let id = 1; id <= hub.goals; id++) {
-    const g = await getGoal(page, id);
+    const g = await getGoal(page, id, hubPath);
     if (g) goals.push({ id, raisedUgnot: g.raisedUgnot, refundedUgnot: g.refundedUgnot });
   }
   return { tippedUgnot: hub.tippedUgnot, supporters: hub.supporters, goals };
@@ -60,6 +67,10 @@ async function namesOf(addrs: string[]): Promise<Record<string, string>> {
 export type History = {
   page: string;
   activity: Activity[];
+  /** Distinct supporters across every hub the page has lived on. */
+  supporters: number;
+  /** The hub versions this history was read from, current first. */
+  hubs: string[];
   names: Record<string, string>;
   check: { ok: boolean; problems: string[] };
   readAt: number;
@@ -68,15 +79,35 @@ export type History = {
 async function readHistory(page: string): Promise<History> {
   "use cache";
   cacheLife({ stale: 10, revalidate: 15, expire: 300 });
-  const [{ txs, through }, totals] = await Promise.all([hubTransactions({ page, after: 0 }), chainTotals(page)]);
-  const acts = toActivity(txs, config.hubPath, page);
+  const hubs = [config.hubPath, ...config.previousHubPaths];
+  const perHub = await Promise.all(
+    hubs.map(async (hubPath) => {
+      const totals = await chainTotals(hubPath, page);
+      if (!totals) return null;
+      const { txs, through } = await hubTransactions({ page, after: 0, hubPath });
+      return { hubPath, totals, through, acts: toActivity(txs, hubPath, page) };
+    }),
+  );
+  const found = perHub.filter((h): h is NonNullable<typeof h> => h !== null);
+  if (!found.some((h) => h.hubPath === config.hubPath)) throw new ServiceError(404, "This wallet has no page on the Noren hub.");
+  const problems: string[] = [];
+  let complete = true;
+  for (const h of found) {
+    const label = found.length > 1 ? `${h.hubPath.split("/").pop()}: ` : "";
+    const check = reconcile(h.acts, h.totals);
+    problems.push(...check.problems.map((p) => label + p));
+    if (h.through !== Number.MAX_SAFE_INTEGER) problems.push(`${label}history read up to block ${h.through} only`);
+    complete = complete && check.ok && h.through === Number.MAX_SAFE_INTEGER;
+  }
+  const acts = found.flatMap((h) => h.acts).sort((a, b) => a.height - b.height || a.event - b.event);
   const times = await blockTimes(acts.map((a) => a.height));
   const activity = acts.map((a) => ({ ...a, time: times.get(a.height) ?? null }));
   const fans = [...new Set(activity.map((a) => a.fan))];
   const names = await namesOf(fans);
-  const check = reconcile(activity, totals);
-  if (through !== Number.MAX_SAFE_INTEGER) check.problems.push(`history read up to block ${through} only`);
-  return { page, activity, names, check: { ok: check.ok && through === Number.MAX_SAFE_INTEGER, problems: check.problems }, readAt: Math.floor(Date.now() / 1000) };
+  return {
+    page, activity, supporters: supporters(activity).length, hubs: found.map((h) => h.hubPath), names,
+    check: { ok: complete, problems }, readAt: Math.floor(Date.now() / 1000),
+  };
 }
 
 export async function history(page: unknown): Promise<History> {

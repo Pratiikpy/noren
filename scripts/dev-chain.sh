@@ -8,7 +8,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CHECKOUT="${1:-$ROOT/../gno}"
 python "$ROOT/scripts/sync-deps.py" "$CHECKOUT" >/dev/null
 gnodev local -no-examples -extra-root "$ROOT/gno" \
-  -paths gno.land/p/nym-noren001/page/v1,gno.land/r/nym-noren001/hub/v3,gno.land/r/nym-noren001/home,gno.land/r/nym-noren001/perks/v2 \
+  -paths gno.land/p/nym-noren001/page/v1,gno.land/r/nym-noren001/hub/v3,gno.land/r/nym-noren001/home,gno.land/r/nym-noren001/perks/v3 \
   -no-watch -web-listener 127.0.0.1:8899 &
 DEV=$!
 trap 'kill "$DEV" 2>/dev/null' INT TERM

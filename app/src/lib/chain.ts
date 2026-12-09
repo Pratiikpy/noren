@@ -301,8 +301,8 @@ export async function reactedKinds(page: string, fan: string): Promise<string[]>
 }
 
 /** One of a page's goals by id (hub GetGoal), or null when there is none. */
-export async function getGoal(page: string, id: number): Promise<Goal | null> {
-  const [view, ok] = await evalJSON(config.hubPath, `GetGoal(${arg(page)}, ${Math.max(1, Math.trunc(id))})`);
+export async function getGoal(page: string, id: number, hubPath = config.hubPath): Promise<Goal | null> {
+  const [view, ok] = await evalJSON(hubPath, `GetGoal(${arg(page)}, ${Math.max(1, Math.trunc(id))})`);
   return ok === true ? toGoal(view) : null;
 }
 

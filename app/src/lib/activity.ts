@@ -89,11 +89,19 @@ export function isIncome(a: Activity): boolean {
   return a.kind === "tip" || a.kind === "pledge" || a.kind === "unlock";
 }
 
+/**
+ * Where the money came from in a window. goal is the pledges the page keeps:
+ * a refund comes off the pledges the same backer made to the same goal in
+ * the same window, so a window never shows money that went back out, and a
+ * refund of an older pledge does not reach into a newer window. refunded is
+ * what was taken off.
+ */
 export type Sources = { tips: number; goal: number; paid: number; refunded: number; counts: { tips: number; goal: number; paid: number } };
 
 /** Where the money came from since a time (null: all time). */
 export function sources(acts: Activity[], since: number | null): Sources {
   const s: Sources = { tips: 0, goal: 0, paid: 0, refunded: 0, counts: { tips: 0, goal: 0, paid: 0 } };
+  const pledged = new Map<string, number>(); // "<fan>|<goal>" -> pledged in this window, not yet refunded
   for (const a of acts) {
     if (since !== null && (a.time === null || a.time < since)) continue;
     if (a.kind === "tip") {
@@ -102,11 +110,17 @@ export function sources(acts: Activity[], since: number | null): Sources {
     } else if (a.kind === "pledge") {
       s.goal += a.ugnot;
       s.counts.goal++;
+      const k = `${a.fan}|${a.goal ?? 0}`;
+      pledged.set(k, (pledged.get(k) ?? 0) + a.ugnot);
     } else if (a.kind === "unlock") {
       s.paid += a.ugnot;
       s.counts.paid++;
     } else if (a.kind === "refund") {
-      s.refunded += a.ugnot;
+      const k = `${a.fan}|${a.goal ?? 0}`;
+      const back = Math.min(a.ugnot, pledged.get(k) ?? 0);
+      pledged.set(k, (pledged.get(k) ?? 0) - back);
+      s.goal -= back;
+      s.refunded += back;
     }
   }
   return s;
@@ -118,6 +132,12 @@ export type Supporter = { fan: string; firstHeight: number; firstTime: number | 
 export function supporters(acts: Activity[]): Supporter[] {
   const by = new Map<string, Supporter>();
   for (const a of acts) {
+    // A refund takes the pledge back, so the supporter's total is what stayed.
+    if (a.kind === "refund") {
+      const r = by.get(a.fan);
+      if (r) r.totalUgnot = Math.max(0, r.totalUgnot - a.ugnot);
+      continue;
+    }
     if (!isIncome(a)) continue;
     const s = by.get(a.fan) ?? { fan: a.fan, firstHeight: a.height, firstTime: a.time, lastHeight: a.height, totalUgnot: 0, payments: 0, kinds: [] };
     s.lastHeight = Math.max(s.lastHeight, a.height);
@@ -138,7 +158,7 @@ function csvCell(v: string | number): string {
 
 /** Supporters as CSV, ready for a spreadsheet. */
 export function supportersCsv(list: Supporter[], names: Record<string, string>): string {
-  const head = ["address", "gno.land name", "total GNOT", "payments", "kinds", "first block", "first date (UTC)", "last block"];
+  const head = ["address", "gno.land name", "total GNOT (after refunds)", "payments", "kinds", "first block", "first date (UTC)", "last block"];
   const rows = list.map((s) => [
     s.fan,
     names[s.fan] ?? "",

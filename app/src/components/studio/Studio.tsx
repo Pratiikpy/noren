@@ -20,7 +20,7 @@ import { toast } from "../Toast";
 import { AlertsPanel } from "./AlertsPanel";
 import { ActivityList, Sources, Stats } from "./StudioPanels";
 
-type History = { activity: Activity[]; names: Record<string, string>; check: { ok: boolean; problems: string[] }; readAt: number };
+type History = { activity: Activity[]; supporters: number; names: Record<string, string>; check: { ok: boolean; problems: string[] }; readAt: number };
 
 type Load =
   | { kind: "loading" }
@@ -146,7 +146,7 @@ function OwnerStudio({ address }: { address: string }) {
           The history below is still catching up with the chain, so some recent activity may be missing. Totals on your page are always read from the chain.
         </p>
       )}
-      <Stats acts={history.activity} supporterCount={hub.supporters} now={history.readAt} goal={goal} />
+      <Stats acts={history.activity} supporterCount={history.supporters} now={history.readAt} goal={goal} />
       <div className="cols">
         <Sources acts={history.activity} names={history.names} now={history.readAt} handle={handle} />
         <div className="pn">
@@ -155,7 +155,11 @@ function OwnerStudio({ address }: { address: string }) {
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <div className="qrbox">{qr && <img src={qr} alt={`QR code for ${gnoweb}`} width={140} height={140} />}</div>
             <div style={{ minWidth: 0, flex: 1 }}>
-              <b style={{ wordBreak: "break-all" }}>{gnoweb.replace(/^https?:\/\//, "")}</b>
+              {/* The name moves to the next line whole; it wraps inside only if it alone is wider than the line. */}
+              <b style={{ wordBreak: "normal", overflowWrap: "break-word" }}>
+                {gnoweb.replace(/^https?:\/\//, "").replace(/\/u\/.*$/, "/u/")}
+                <span style={{ display: "inline-block", maxWidth: "100%" }}>{gnoweb.replace(/^.*\/u\//, "")}</span>
+              </b>
               <p>Put this QR on your stall, zine or stream. The link can&apos;t be redirected or shut down. The share link shows your card when you post it, then opens the same page.</p>
               <div className="row2" style={{ flexWrap: "wrap" }}>
                 <button className="btn b-shu sm" type="button" onClick={() => navigator.clipboard.writeText(gnoweb).then(() => toast("Link copied!"), () => toast(gnoweb))}>Copy link</button>

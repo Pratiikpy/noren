@@ -43,14 +43,17 @@ describe("sums, supporters and CSV", () => {
   ];
 
   it("splits income by source and window", () => {
-    expect(sources(acts, null)).toEqual({ tips: 1_000_000, goal: 2_000_000, paid: 500_000, refunded: 2_000_000, counts: { tips: 1, goal: 1, paid: 1 } });
-    expect(sources(acts, 250)).toMatchObject({ tips: 0, goal: 0, paid: 500_000 });
+    // The refunded pledge is not income: the goal keeps 0 of the 2 GNOT pledged.
+    expect(sources(acts, null)).toEqual({ tips: 1_000_000, goal: 0, paid: 500_000, refunded: 2_000_000, counts: { tips: 1, goal: 1, paid: 1 } });
+    // A window that holds the refund but not its pledge shows neither.
+    expect(sources(acts, 250)).toEqual({ tips: 0, goal: 0, paid: 500_000, refunded: 0, counts: { tips: 0, goal: 0, paid: 1 } });
   });
 
   it("counts a supporter once, by their first payment", () => {
     const s = supporters(acts);
     expect(s).toHaveLength(2);
-    expect(s[0]).toMatchObject({ fan: FAN, totalUgnot: 3_000_000, payments: 2, kinds: ["tip", "pledge"], firstTime: 100 });
+    // 1 GNOT tipped and 2 GNOT pledged then refunded: 1 GNOT stayed.
+    expect(s[0]).toMatchObject({ fan: FAN, totalUgnot: 1_000_000, payments: 2, kinds: ["tip", "pledge"], firstTime: 100 });
   });
 
   it("checks pledges and refunds per goal", () => {
@@ -64,6 +67,6 @@ describe("sums, supporters and CSV", () => {
     const [head, first] = csv.trim().split("\n");
     expect(head).toContain('"address","gno.land name"');
     expect(first).toContain(`"'=HYPERLINK(""x"")"`);
-    expect(first).toContain('"3"');
+    expect(first).toContain('"1"');
   });
 });

@@ -39,6 +39,7 @@ export function Stats(props: { acts: Activity[]; supporterCount: number; now: nu
   const month = sources(acts, now - 30 * DAY);
   const all = sources(acts, null);
   const fresh = supporters(acts).filter((s) => s.firstTime !== null && s.firstTime >= now - 30 * DAY).length;
+  // goal is already net of refunds (sources), so these are what the page kept.
   const monthTotal = month.tips + month.goal + month.paid;
   const allTotal = all.tips + all.goal + all.paid;
   const parts = [
@@ -50,7 +51,7 @@ export function Stats(props: { acts: Activity[]; supporterCount: number; now: nu
     <div className="stats">
       <div className="stat"><small>Supporters</small><b>{supporterCount}</b><em>{fresh ? `+${fresh} new this month` : "none new this month"}</em></div>
       <div className="stat" style={{ ["--acc" as string]: "#4a6fa8" }}><small>Last 30 days</small><b>{gnot(monthTotal)} <span className="u">GNOT</span></b><em>{parts.length ? parts.join(" · ") : "nothing yet"}</em></div>
-      <div className="stat" style={{ ["--acc" as string]: "#5f8a4a" }}><small>All-time</small><b>{gnot(allTotal)} <span className="u">GNOT</span></b><em>0% taken by Noren{all.refunded ? ` · ${gnot(all.refunded)} refunded` : ""}</em></div>
+      <div className="stat" style={{ ["--acc" as string]: "#5f8a4a" }}><small>All-time</small><b>{gnot(allTotal)} <span className="u">GNOT</span></b><em>0% taken by Noren{all.refunded ? ` · after ${gnot(all.refunded)} GNOT refunded` : ""}</em></div>
       <div className="stat" style={{ ["--acc" as string]: "var(--kin)" }}>
         <small>{goal ? goal.title : "Goal"}</small>
         <b>{goal ? <>{goal.pct}%</> : "—"}</b>

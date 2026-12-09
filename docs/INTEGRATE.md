@@ -21,7 +21,7 @@ hub.SupportedPages(fan string) []string
 
 ## A complete example
 
-[`r/nym-noren001/perks/v2`](https://onyx.testnets.gno.land/r/nym-noren001/perks/v2) is a supporters' corner: the supporters of any Noren page can leave one note in that page's corner, shown with their tier. The whole gate is one line:
+[`r/nym-noren001/perks/v3`](https://onyx.testnets.gno.land/r/nym-noren001/perks/v3) is a supporters' corner: the supporters of any Noren page can leave one note in that page's corner, shown with their tier. The whole gate is one line:
 
 ```go
 func Post(cur realm, page address, text string) {
@@ -52,7 +52,7 @@ func Tier(page, fan string) string {
 }
 ```
 
-Source: [`gno/r/perks/v2/perks.gno`](../gno/r/perks/v2/perks.gno), with tests that open a page, tip it through the real hub and check every rule ([`perks_test.gno`](../gno/r/perks/v2/perks_test.gno)). It shows 30 notes a view, so a corner costs the same to render however many supporters post.
+Source: [`gno/r/perks/v3/perks.gno`](../gno/r/perks/v3/perks.gno), with tests that open a page, tip it through the real hub and check every rule ([`perks_test.gno`](../gno/r/perks/v3/perks_test.gno)). It shows 30 notes a view, read with a cursor, so a corner costs the same to render however many supporters post, and every corner shares one tree, so a supporter's first note on a page costs about 1.3 KB of storage (0.13 GNOT), not a new tree.
 
 ## Getting the caller right
 
