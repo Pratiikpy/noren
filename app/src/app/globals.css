@@ -615,3 +615,4 @@ p{margin:0}
 .key .sesslist{margin-top:14px;padding-top:12px;border-top:1.5px dashed #d9e3f2}
 .key .sesslist .kr{align-items:center}
 .key .sesslist .kr span{font-size:12.5px;color:var(--ink2)}
+@media (max-width:560px){.kit{flex-direction:column;align-items:flex-start}.kit .qrbox{align-self:center}}

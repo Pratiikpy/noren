@@ -1,0 +1,172 @@
+// A page's history, as Studio shows it: every hub event for the page, read
+// from the tx-indexer, then summed and checked against the hub's own totals on
+// chain (F22). Pure functions only; fetching lives in server/history.ts.
+
+/** One indexer transaction, in the shape server/history.ts asks for. */
+export type IndexedTx = {
+  hash: string;
+  block_height: number;
+  messages: { value: { func?: string; caller?: string; args?: string[] | null } }[];
+  response: { events: ({ type?: string; pkg_path?: string; attrs?: { key: string; value: string }[] } | null)[] };
+};
+
+export type ActivityKind = "tip" | "pledge" | "unlock" | "refund" | "withdraw" | "goal" | "ema" | "react";
+
+export type Activity = {
+  kind: ActivityKind;
+  /** The wallet that acted (the owner for goal and withdraw). */
+  fan: string;
+  ugnot: number;
+  height: number;
+  /** Unix seconds of the block, when known. */
+  time: number | null;
+  hash: string;
+  /** What the fan wrote with a tip, pledge or wish. */
+  message: string;
+  goal?: number;
+  link?: string;
+  reaction?: string;
+};
+
+const EVENT_KIND: Record<string, ActivityKind> = {
+  Tip: "tip",
+  Pledge: "pledge",
+  Unlock: "unlock",
+  Refunded: "refund",
+  GoalWithdrawn: "withdraw",
+  GoalSet: "goal",
+  Ema: "ema",
+  React: "react",
+};
+
+/** The hub call that carries a fan's words, by event: the message is its second argument. */
+const MESSAGE_FUNC: Partial<Record<ActivityKind, string>> = { tip: "Tip", pledge: "Pledge", ema: "HangEma" };
+
+function hexHash(h: string): string {
+  if (/^[0-9a-f]{64}$/i.test(h)) return h.toLowerCase();
+  try {
+    return Array.from(atob(h), (c) => c.charCodeAt(0).toString(16).padStart(2, "0")).join("");
+  } catch {
+    return h;
+  }
+}
+
+/** Turns indexer transactions into the page's activity, oldest first. */
+export function toActivity(txs: IndexedTx[], hubPath: string, page: string): Activity[] {
+  const out: Activity[] = [];
+  for (const tx of txs) {
+    const calls = tx.messages.map((m) => m.value).filter((v) => v.func);
+    for (const e of tx.response.events) {
+      if (!e?.type || e.pkg_path !== hubPath) continue;
+      const kind = EVENT_KIND[e.type];
+      if (!kind) continue;
+      const a = Object.fromEntries((e.attrs ?? []).map((x) => [x.key, x.value]));
+      if (a.page !== page) continue;
+      const func = MESSAGE_FUNC[kind];
+      const call = func ? calls.find((c) => c.func === func && c.args?.[0] === page) : undefined;
+      out.push({
+        kind,
+        fan: a.fan ?? calls[0]?.caller ?? page,
+        ugnot: Number(a.ugnot ?? 0) || 0,
+        height: tx.block_height,
+        time: null,
+        hash: hexHash(tx.hash),
+        message: call?.args?.[1] ?? "",
+        ...(a.goal ? { goal: Number(a.goal) } : {}),
+        ...(a.link ? { link: a.link } : {}),
+        ...(a.kind ? { reaction: a.kind } : {}),
+      });
+    }
+  }
+  return out.sort((x, y) => x.height - y.height);
+}
+
+/** Money that came in: tips, pledges and unlocks (refunds go back out). */
+export function isIncome(a: Activity): boolean {
+  return a.kind === "tip" || a.kind === "pledge" || a.kind === "unlock";
+}
+
+export type Sources = { tips: number; goal: number; paid: number; refunded: number; counts: { tips: number; goal: number; paid: number } };
+
+/** Where the money came from since a time (null: all time). */
+export function sources(acts: Activity[], since: number | null): Sources {
+  const s: Sources = { tips: 0, goal: 0, paid: 0, refunded: 0, counts: { tips: 0, goal: 0, paid: 0 } };
+  for (const a of acts) {
+    if (since !== null && (a.time === null || a.time < since)) continue;
+    if (a.kind === "tip") {
+      s.tips += a.ugnot;
+      s.counts.tips++;
+    } else if (a.kind === "pledge") {
+      s.goal += a.ugnot;
+      s.counts.goal++;
+    } else if (a.kind === "unlock") {
+      s.paid += a.ugnot;
+      s.counts.paid++;
+    } else if (a.kind === "refund") {
+      s.refunded += a.ugnot;
+    }
+  }
+  return s;
+}
+
+export type Supporter = { fan: string; firstHeight: number; firstTime: number | null; lastHeight: number; totalUgnot: number; payments: number; kinds: string[] };
+
+/** Everyone who paid the page, the way the hub counts supporters: a first tip, pledge or unlock. */
+export function supporters(acts: Activity[]): Supporter[] {
+  const by = new Map<string, Supporter>();
+  for (const a of acts) {
+    if (!isIncome(a)) continue;
+    const s = by.get(a.fan) ?? { fan: a.fan, firstHeight: a.height, firstTime: a.time, lastHeight: a.height, totalUgnot: 0, payments: 0, kinds: [] };
+    s.lastHeight = Math.max(s.lastHeight, a.height);
+    s.totalUgnot += a.ugnot;
+    s.payments++;
+    if (!s.kinds.includes(a.kind)) s.kinds.push(a.kind);
+    by.set(a.fan, s);
+  }
+  return [...by.values()].sort((x, y) => y.totalUgnot - x.totalUgnot || x.firstHeight - y.firstHeight);
+}
+
+function csvCell(v: string | number): string {
+  const s = String(v);
+  // Quote everything, double inner quotes, and defuse spreadsheet formulas.
+  const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+/** Supporters as CSV, ready for a spreadsheet. */
+export function supportersCsv(list: Supporter[], names: Record<string, string>): string {
+  const head = ["address", "gno.land name", "total GNOT", "payments", "kinds", "first block", "first date (UTC)", "last block"];
+  const rows = list.map((s) => [
+    s.fan,
+    names[s.fan] ?? "",
+    (s.totalUgnot / 1e6).toString(),
+    s.payments,
+    s.kinds.join(" "),
+    s.firstHeight,
+    s.firstTime ? new Date(s.firstTime * 1000).toISOString().slice(0, 10) : "",
+    s.lastHeight,
+  ]);
+  return [head, ...rows].map((r) => r.map(csvCell).join(",")).join("\n") + "\n";
+}
+
+export type ChainTotals = { tippedUgnot: number; supporters: number; goals: { id: number; raisedUgnot: number; refundedUgnot: number }[] };
+
+/**
+ * Checks the indexer's history against the hub's totals on chain. A
+ * difference means the indexer is behind (or missed something), and Studio
+ * says so instead of showing numbers that disagree with the chain.
+ */
+export function reconcile(acts: Activity[], chain: ChainTotals): { ok: boolean; problems: string[] } {
+  const problems: string[] = [];
+  const tipped = acts.filter((a) => a.kind === "tip" || a.kind === "unlock").reduce((t, a) => t + a.ugnot, 0);
+  if (tipped !== chain.tippedUgnot) problems.push(`tips and unlocks: indexer ${tipped}, chain ${chain.tippedUgnot}`);
+  const fans = supporters(acts).length;
+  if (fans !== chain.supporters) problems.push(`supporters: indexer ${fans}, chain ${chain.supporters}`);
+  for (const g of chain.goals) {
+    const raised = acts.filter((a) => a.kind === "pledge" && a.goal === g.id).reduce((t, a) => t + a.ugnot, 0);
+    const refunded = acts.filter((a) => a.kind === "refund" && a.goal === g.id).reduce((t, a) => t + a.ugnot, 0);
+    if (raised !== g.raisedUgnot) problems.push(`goal ${g.id} pledges: indexer ${raised}, chain ${g.raisedUgnot}`);
+    if (refunded !== g.refundedUgnot) problems.push(`goal ${g.id} refunds: indexer ${refunded}, chain ${g.refundedUgnot}`);
+  }
+  return { ok: problems.length === 0, problems };
+}

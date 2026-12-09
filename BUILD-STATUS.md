@@ -59,7 +59,15 @@ All network costs now come from one measured table (`app/src/lib/costs.ts`, ADR-
 
 **Phase 4 exit:** all four items PASS with on-chain proof and screenshots (above).
 
-## Phases 5 to 8
+## Phase 5: Studio and helpers
+
+| # | Item | Done checks | State | Evidence |
+|---|---|---|---|---|
+| 5.1 | Studio (F22) | Supporters, last 30 days, all-time, goal; where money came from (30d, 90d, all); recent activity; CSV export; share kit; keys; read from the indexer and checked against the chain; every state; phone and desktop | PASS | `/studio` reads the page's hub events from the indexer by event attribute, with each block's time, and reconciles them with the hub on chain (tips + unlocks = `TippedUgnot`, supporters, each goal's pledges and refunds); a warning shows when they differ. Real activity made for it with Adena: goal set by the owner, a 0.4 GNOT tip and a 0.3 GNOT pledge from Account 3 with messages; Studio showed 1.2 GNOT all-time (0.4 + 0.3 + 0.5 unlock), goal 10%, every event linked to GnoScan, check OK. CSV downloaded and read (one row, formulas defused by test). States: no Adena, not connected, no page (Account 3), loaded, indexer error; follows Adena account switches. Phone 390 px no overflow (screenshots looked at). 7 unit tests on a live indexer capture |
+| 5.2 | Share card (F18) | OpenGraph image of the card, redirect to `gno.land/u/<name>` | PENDING | — |
+| 5.3 | Alerts (F17) | Opt-in Telegram and Discord pings from hub events | PENDING | — |
+
+## Phases 6 to 8
 
 Not started. Each feature gets its row, with done checks written before it is built (GOAL.md, loop step 1).
 

@@ -1,0 +1,68 @@
+import { describe, expect, it } from "vitest";
+
+import fixture from "./__fixtures__/indexer-fantest.json";
+import { reconcile, sources, supporters, supportersCsv, toActivity, type Activity, type IndexedTx } from "./activity";
+
+const HUB = "gno.land/r/nym-noren001/hub/v2";
+const PAGE = "g15xvy5ahp06k54q3acne7z4vlsee9h6ec2yf8ey";
+const FAN = "g15j72qdshjt6t5phvzftvyh9x6yt8jr35qs04pa";
+
+const act = (over: Partial<Activity>): Activity => ({ kind: "tip", fan: FAN, ugnot: 0, height: 1, time: 1_000, hash: "h", message: "", ...over });
+
+describe("page activity from the indexer (live onyx capture)", () => {
+  const acts = toActivity(fixture as IndexedTx[], HUB, PAGE);
+
+  it("keeps only this page's fan and money events, oldest first, with the fan's words", () => {
+    expect(acts.map((a) => a.kind)).toEqual(["unlock", "react", "ema", "ema"]);
+    expect(acts[0]).toMatchObject({ fan: FAN, ugnot: 500_000, link: "brush-pack-v2-2em0" });
+    expect(acts[1].reaction).toBe("sakura");
+    expect(acts[2].message).toBe("Your zine made my week 暖簾");
+    expect(acts.every((a, i) => i === 0 || a.height >= acts[i - 1].height)).toBe(true);
+    expect(acts[0].hash).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("ignores events for other pages and other realms", () => {
+    expect(toActivity(fixture as IndexedTx[], HUB, "g176nfw8ucuyrv7kpdzjqugx4zvuj8g2f8dwud5d")).toEqual([]);
+    expect(toActivity(fixture as IndexedTx[], "gno.land/r/other/hub", PAGE)).toEqual([]);
+  });
+
+  it("agrees with the chain's totals for this page", () => {
+    expect(reconcile(acts, { tippedUgnot: 500_000, supporters: 1, goals: [] })).toEqual({ ok: true, problems: [] });
+    expect(reconcile(acts, { tippedUgnot: 700_000, supporters: 1, goals: [] }).ok).toBe(false);
+  });
+});
+
+describe("sums, supporters and CSV", () => {
+  const acts = [
+    act({ kind: "tip", ugnot: 1_000_000, time: 100 }),
+    act({ kind: "pledge", ugnot: 2_000_000, time: 200, goal: 1 }),
+    act({ kind: "unlock", ugnot: 500_000, time: 300, fan: "g1other" }),
+    act({ kind: "refund", ugnot: 2_000_000, time: 400, goal: 1 }),
+    act({ kind: "ema", time: 500 }),
+  ];
+
+  it("splits income by source and window", () => {
+    expect(sources(acts, null)).toEqual({ tips: 1_000_000, goal: 2_000_000, paid: 500_000, refunded: 2_000_000, counts: { tips: 1, goal: 1, paid: 1 } });
+    expect(sources(acts, 250)).toMatchObject({ tips: 0, goal: 0, paid: 500_000 });
+  });
+
+  it("counts a supporter once, by their first payment", () => {
+    const s = supporters(acts);
+    expect(s).toHaveLength(2);
+    expect(s[0]).toMatchObject({ fan: FAN, totalUgnot: 3_000_000, payments: 2, kinds: ["tip", "pledge"], firstTime: 100 });
+  });
+
+  it("checks pledges and refunds per goal", () => {
+    const r = reconcile(acts, { tippedUgnot: 1_500_000, supporters: 2, goals: [{ id: 1, raisedUgnot: 2_000_000, refundedUgnot: 1_000_000 }] });
+    expect(r.ok).toBe(false);
+    expect(r.problems).toEqual(["goal 1 refunds: indexer 2000000, chain 1000000"]);
+  });
+
+  it("writes CSV that a spreadsheet can't turn into a formula", () => {
+    const csv = supportersCsv(supporters(acts), { [FAN]: "=HYPERLINK(\"x\")" });
+    const [head, first] = csv.trim().split("\n");
+    expect(head).toContain('"address","gno.land name"');
+    expect(first).toContain(`"'=HYPERLINK(""x"")"`);
+    expect(first).toContain('"3"');
+  });
+});

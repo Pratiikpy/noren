@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { send, WalletError } from "@/lib/adena";
 import { resolvePage } from "@/lib/chain";
-import { config } from "@/lib/config";
+import { config, txUrl } from "@/lib/config";
 import { gnot } from "@/lib/gno";
 import type { AdenaMessage } from "@/lib/tx";
 import type { useWallet } from "@/lib/use-wallet";
@@ -121,8 +121,7 @@ export function SendButton({ phase, ready, label, onSend }: { phase: Phase; read
 }
 
 export function TxLink({ hash }: { hash: string }) {
-  const chain = config.chainId === "onyx-1" ? "onyx" : config.chainId;
-  return <a href={`https://gnoscan.io/transactions/${hash}?chainId=${chain}`} target="_blank" rel="noopener noreferrer">transaction ↗</a>;
+  return <a href={txUrl(hash)} target="_blank" rel="noopener noreferrer">transaction ↗</a>;
 }
 
 /** After a fan pays: their seal shows on their own page, or is waiting for one. */

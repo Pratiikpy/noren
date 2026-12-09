@@ -30,3 +30,9 @@ export const config: ChainConfig = {
 export function webPath(pkgPath: string): string {
   return pkgPath.replace(/^gno\.land/, "");
 }
+
+/** A transaction on GnoScan, for the chain this app runs on. */
+export function txUrl(hash: string): string {
+  const chain = config.chainId === "onyx-1" ? "onyx" : config.chainId;
+  return `https://gnoscan.io/transactions/${hash}?chainId=${chain}`;
+}

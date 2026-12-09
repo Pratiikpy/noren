@@ -8,7 +8,7 @@ import { config } from "./config";
 import { isAddress, isNymName, REACTIONS } from "./gno";
 import { homePath } from "./home-source";
 import { results, type Decoded, type TypedValue } from "./typed";
-import { toEma, toHubPage, toStreetPage, type Ema, type HubPage, type StreetPage } from "./views";
+import { toEma, toGoal, toHubPage, toStreetPage, type Ema, type Goal, type HubPage, type StreetPage } from "./views";
 
 let providerPromise: Promise<GnoJSONRPCProvider> | null = null;
 
@@ -248,4 +248,10 @@ export async function reactedKinds(page: string, fan: string): Promise<string[]>
   if (ok !== true || !Array.isArray(fields) || typeof fields[0] !== "string") return [];
   const bits = Number(fields[0]);
   return REACTIONS.filter((_, i) => (bits & (1 << i)) !== 0).map((r) => r.key);
+}
+
+/** One of a page's goals by id (hub GetGoal), or null when there is none. */
+export async function getGoal(page: string, id: number): Promise<Goal | null> {
+  const [view, ok] = await evalJSON(config.hubPath, `GetGoal(${arg(page)}, ${Math.max(1, Math.trunc(id))})`);
+  return ok === true ? toGoal(view) : null;
 }
