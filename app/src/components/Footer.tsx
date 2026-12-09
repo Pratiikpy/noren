@@ -14,7 +14,7 @@ export function Footer() {
             <p className="tag">Little pages on gno.land. Your page, your namespace, your fans.</p>
           </div>
           <div>
-            <h4>Product</h4>
+            <h2>Product</h2>
             <Link href="/#l-blocks">Blocks</Link>
             <Link href="/#l-templates">Templates</Link>
             <Link href="/#l-pricing">Pricing</Link>
@@ -22,13 +22,13 @@ export function Footer() {
             <Link href="/discover">Discover</Link>
           </div>
           <div>
-            <h4>Learn</h4>
+            <h2>Learn</h2>
             <Link href="/#l-how">How it works</Link>
             <Link href="/#l-gno">Why it stays yours</Link>
             <Link href="/#l-faq">FAQ</Link>
           </div>
           <div>
-            <h4>gno.land</h4>
+            <h2>gno.land</h2>
             <a href="https://docs.gno.land" target="_blank" rel="noopener noreferrer">Docs ↗</a>
             <a href="https://adena.app" target="_blank" rel="noopener noreferrer">Adena wallet ↗</a>
             <a href={`${config.gnowebUrl}${"/r/nym-noren001/hub/v2"}`} target="_blank" rel="noopener noreferrer">The Noren hub ↗</a>

@@ -38,14 +38,14 @@ export function RefundSheet({ hub, goal, wallet, onClose, onPaid }: { hub: HubPa
       {phase.kind === "done" ? (
         <div className="done">
           <Koban face="happy" style={{ width: 110, display: "block", margin: "0 auto" }} />
-          <h5>Your pledge is back</h5>
+          <h2 className="st5">Your pledge is back</h2>
           <p>{gnot(phase.ugnot)} GNOT returned to your wallet · <TxLink hash={phase.hash} /></p>
           <div className="rules"><button type="button" className="ghost" onClick={onClose}>Back to the page</button></div>
         </div>
       ) : (
         <div className="sb">
           <Koban face={face === "normal" ? "worried" : face} style={{ width: 80, display: "block", margin: "0 auto -2px" }} />
-          <h5>Take your pledge back</h5>
+          <h2 className="st5">Take your pledge back</h2>
           <p>{why}: “{md(goal.title)}”, {gnot(goal.raisedUgnot)} of {gnot(goal.targetUgnot)} GNOT.</p>
           <WalletBar wallet={wallet} what="Taking a pledge back" />
           {account && held === null && <div className="plain" role="status">Reading your pledge from the hub…</div>}

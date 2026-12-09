@@ -8,7 +8,7 @@ export default function NotFound() {
       <section className="stage public">
         <div className="empty">
           <Koban face="worried" style={{ width: 110, margin: "0 auto 8px" }} />
-          <b>No page by that name yet</b>
+          <h1>No page by that name yet</h1>
           <span>Maybe it&apos;s yours to open?</span>
           <div style={{ marginTop: 14 }}><Link className="btn b-shu sm" href="/make">Open my page</Link></div>
         </div>

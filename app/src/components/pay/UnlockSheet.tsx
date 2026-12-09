@@ -83,7 +83,7 @@ export function UnlockSheet({ hub, link, name, wallet, onClose, onPaid }: { hub:
     <SheetShell label={`Unlock ${md(link.label)}`} busy={phase.kind === "sending" || opening} onClose={onClose}>
       <div className="sb">
         <Koban face={paid ? "happy" : face} style={{ width: 80, display: "block", margin: "0 auto -2px" }} />
-        <h5>{paid ? "Unlocked" : "Unlock"} “{md(link.label)}”</h5>
+        <h2 className="st5">{paid ? "Unlocked" : "Unlock"} “{md(link.label)}”</h2>
         <p>{gnot(link.priceUgnot)} GNOT, once · straight to {first}&apos;s wallet</p>
         <WalletBar wallet={wallet} what="Unlocking a link" />
         {account && access === "unknown" && <div className="plain" role="status">Checking whether this wallet already unlocked it…</div>}

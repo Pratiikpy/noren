@@ -5,7 +5,6 @@
 // check that it agrees with the chain.
 
 import Link from "next/link";
-import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 
 import type { Activity } from "@/lib/activity";
@@ -53,15 +52,15 @@ function Gate({ state, onConnect }: { state: string; onConnect: () => void }) {
     <div className="empty" style={{ padding: "60px 20px" }}>
       <Koban face={state === "missing" ? "worried" : "normal"} style={{ width: 120, margin: "0 auto 10px" }} />
       {state === "checking" ? (
-        <b>Looking for Adena…</b>
+        <h1>Looking for Adena…</h1>
       ) : state === "missing" ? (
         <>
-          <b>Studio needs Adena</b>
+          <h1>Studio needs Adena</h1>
           <span>Install the gno.land wallet from <a href="https://adena.app" target="_blank" rel="noopener noreferrer">adena.app</a>, then come back.</span>
         </>
       ) : (
         <>
-          <b>Your page&apos;s studio</b>
+          <h1>Your page&apos;s studio</h1>
           <span>Connect the wallet that owns your page. Studio only reads; nothing is signed.</span>
           <div style={{ marginTop: 14 }}><button className="btn b-shu" type="button" onClick={onConnect}>Connect Adena</button></div>
         </>
@@ -86,7 +85,7 @@ function OwnerStudio({ address }: { address: string }) {
         if (gone) return;
         setLoad({ kind: "ready", page, history });
         const handle = page.name || address;
-        setQr(await QRCode.toDataURL(`${config.gnowebUrl}/u/${handle}`, { margin: 1, width: 168, color: { dark: "#2a2440", light: "#ffffff" } }));
+        setQr(await (await import("qrcode")).toDataURL(`${config.gnowebUrl}/u/${handle}`, { margin: 1, width: 168, color: { dark: "#2a2440", light: "#ffffff" } }));
       } catch (e) {
         if (!gone) setLoad({ kind: "error", message: e instanceof Error ? e.message : "Couldn't read your page." });
       }
@@ -101,7 +100,7 @@ function OwnerStudio({ address }: { address: string }) {
     return (
       <div className="empty" style={{ padding: "60px 20px" }}>
         <Koban style={{ width: 120, margin: "0 auto 10px" }} />
-        <b>No page for this wallet yet</b>
+        <h1>No page for this wallet yet</h1>
         <span>Studio fills up once your page is open.</span>
         <div style={{ marginTop: 14 }}><Link className="btn b-shu" href="/make">Open my page</Link></div>
       </div>
@@ -111,7 +110,7 @@ function OwnerStudio({ address }: { address: string }) {
     return (
       <div className="empty" style={{ padding: "60px 20px" }} role="alert">
         <Koban face="worried" style={{ width: 120, margin: "0 auto 10px" }} />
-        <b>Studio couldn&apos;t load</b>
+        <h1>Studio couldn&apos;t load</h1>
         <span>{load.message}</span>
         <div style={{ marginTop: 14 }}><button className="btn sm" type="button" onClick={() => { setLoad({ kind: "loading" }); setRetry((n) => n + 1); }}>Try again</button></div>
       </div>
@@ -151,7 +150,7 @@ function OwnerStudio({ address }: { address: string }) {
       <div className="cols">
         <Sources acts={history.activity} names={history.names} now={history.readAt} handle={handle} />
         <div className="pn">
-          <h3>Share kit <span className="chip">print it, stick it</span></h3>
+          <h2>Share kit <span className="chip">print it, stick it</span></h2>
           <div className="kit">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <div className="qrbox">{qr && <img src={qr} alt={`QR code for ${gnoweb}`} width={140} height={140} />}</div>
@@ -170,9 +169,9 @@ function OwnerStudio({ address }: { address: string }) {
       <div className="cols">
         <ActivityList acts={history.activity} names={history.names} now={history.readAt} unit={unit} />
         <div className="pn">
-          <h3>Alerts &amp; keys</h3>
+          <h2>Alerts &amp; keys</h2>
           <AlertsPanel owner={address} />
-          <h3 style={{ borderTop: "1px solid var(--hair)" }}>Quick edits</h3>
+          <h2 style={{ borderTop: "1px solid var(--hair)" }}>Quick edits</h2>
           <div style={{ padding: "4px 18px 18px" }}>
             {page.fields ? <QuickEdits owner={address} homePath={page.homePath} onChange={noop} /> : <p className="hint">Quick edits need your page&apos;s home realm. Open it from the editor first.</p>}
           </div>

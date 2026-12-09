@@ -74,7 +74,7 @@ export function Street({ cards }: { cards: StreetCard[] }) {
                 </span>
               </div>
               <div className="bd">
-                <h3>{c.name}</h3>
+                <h2>{c.name}</h2>
                 <div className="h">gno.land/u/{c.handle}</div>
                 <p>{c.bio || "A little page on gno.land."}</p>
                 <div className="meta">

@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import QRCode from "qrcode";
 import { useEffect, useRef, useState } from "react";
 
 import { send, WalletError, networkName } from "@/lib/adena";
@@ -15,6 +14,7 @@ import { sendWithSession, SessionError } from "@/lib/session";
 
 import { Koban, type Face } from "../Koban";
 import { burstFrom, toast } from "../Toast";
+import { useModal } from "../useModal";
 
 import { toContent, toSettings, type Draft } from "./draft";
 
@@ -115,7 +115,7 @@ export function PublishDialog({ plan, onClose, onDone }: { plan: PublishPlan; on
       mark(liveIndex, "ok");
       setLive(true);
       setFace("happy");
-      setQr(await QRCode.toDataURL(gnowebUrl, { margin: 1, width: 168, color: { dark: "#2a2440", light: "#ffffff" } }));
+      setQr(await (await import("qrcode")).toDataURL(gnowebUrl, { margin: 1, width: 168, color: { dark: "#2a2440", light: "#ffffff" } }));
       burstFrom(cat.current, 22);
       onDone(plan);
     } catch (e) {
@@ -133,15 +133,12 @@ export function PublishDialog({ plan, onClose, onDone }: { plan: PublishPlan; on
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && (live || error) && onClose();
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [live, error, onClose]);
+  const box = useRef<HTMLDivElement>(null);
+  useModal(box, { onClose, canClose: live || !!error });
 
   return (
     <div className="pubm" role="presentation">
-      <div className="pubc" role="dialog" aria-modal="true" aria-labelledby="pubm-h">
+      <div className="pubc" role="dialog" aria-modal="true" aria-labelledby="pubm-h" tabIndex={-1} ref={box}>
         <span ref={cat} style={{ width: 104, display: "block", margin: "-66px auto 0" }}><Koban face={face} /></span>
         <h3 id="pubm-h">{live ? "できた! Done!" : error ? "Nothing changed" : plan.mode === "claim" ? "Opening your page…" : "Publishing…"}</h3>
         <ol className="steps2">

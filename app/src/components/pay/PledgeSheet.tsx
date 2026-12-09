@@ -68,7 +68,7 @@ export function PledgeSheet({
         <div className="done">
           <Koban face="happy" style={{ width: 110, display: "block", margin: "0 auto" }} />
           <div className="bigstamp" ref={stamp}><div><b>応援</b>BACKER</div></div>
-          <h5>You back “{md(goal.title)}”!</h5>
+          <h2 className="st5">You back “{md(goal.title)}”!</h2>
           <p>{gnot(phase.ugnot)} GNOT held by the hub until {until} · <TxLink hash={phase.hash} /></p>
           <div className="plain">If the goal reaches {gnot(goal.targetUgnot)} GNOT, {first} receives it. If it misses or is cancelled, come back to this page and take your pledge back.</div>
           <SealPrompt fanHasPage={phase.fanHasPage} />
@@ -77,7 +77,7 @@ export function PledgeSheet({
       ) : (
         <div className="sb">
           <Koban face={face} style={{ width: 80, display: "block", margin: "0 auto -2px" }} />
-          <h5>Back “{md(goal.title)}”</h5>
+          <h2 className="st5">Back “{md(goal.title)}”</h2>
           <p>{gnot(goal.raisedUgnot)} of {gnot(goal.targetUgnot)} GNOT{left > 0 ? ` · ${gnot(left)} to go` : " · reached"} · until {until}</p>
           <WalletBar wallet={wallet} what="Backing a goal" />
           {account && (
@@ -85,7 +85,7 @@ export function PledgeSheet({
               <div className="amts" role="group" aria-label="Amount">
                 {PICKS.map((g) => (
                   <button key={g} type="button" aria-pressed={amount === String(g)} onClick={() => setAmount(String(g))}>
-                    {g}<small>GNOT</small>
+                    {g}<span className="vh"> </span><small>GNOT</small>
                   </button>
                 ))}
               </div>

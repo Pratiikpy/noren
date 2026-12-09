@@ -61,7 +61,7 @@ export function TipSheet({ hub, name, wallet, onClose, onPaid }: { hub: HubPage;
         <div className="done">
           <Koban face="happy" style={{ width: 110, display: "block", margin: "0 auto" }} />
           <div className="bigstamp" ref={stamp}><div><b>応援</b>SUPPORTER</div></div>
-          <h5>You support {first}!</h5>
+          <h2 className="st5">You support {first}!</h2>
           <p>{gnot(phase.ugnot)} GNOT sent straight to their wallet · <TxLink hash={phase.hash} /></p>
           {hub.thanks && <blockquote className="thx">{md(hub.thanks)}<cite>{name}</cite></blockquote>}
           <SealPrompt fanHasPage={phase.fanHasPage} />
@@ -70,7 +70,7 @@ export function TipSheet({ hub, name, wallet, onClose, onPaid }: { hub: HubPage;
       ) : (
         <div className="sb">
           <Koban face={face} style={{ width: 80, display: "block", margin: "0 auto -2px" }} />
-          <h5>Buy {first} a {u.name}</h5>
+          <h2 className="st5">Buy {first} a {u.name}</h2>
           <p>Straight to their wallet · 0% Noren fee</p>
           <WalletBar wallet={wallet} what="Tipping" />
           {account && (
@@ -78,7 +78,7 @@ export function TipSheet({ hub, name, wallet, onClose, onPaid }: { hub: HubPage;
               <div className="amts" role="group" aria-label="How many">
                 {QUANTITIES.map((q) => (
                   <button key={q} type="button" aria-pressed={choice.custom === "" && choice.quantity === q} onClick={() => setChoice({ quantity: q, custom: "" })}>
-                    <Icon name={u.key} className="ib" />×{q}
+                    <Icon name={u.key} className="ib" />×{q}<span className="vh"> {u.name}, </span>
                     <small>{gnot(q * hub.priceUgnot)} GNOT</small>
                   </button>
                 ))}

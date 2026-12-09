@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { HTML_LIMITED_BOT_UA_RE } from "next/dist/shared/lib/router/utils/html-bots";
 
 // Security headers for every response (ADR-20; node_modules/next/dist/docs,
 // guides, content-security-policy.md). Scripts may come only from this site.
@@ -37,7 +38,14 @@ const csp = [
   ...(isDev ? [] : ["upgrade-insecure-requests"]),
 ].join("; ");
 
+// Link-preview fetchers that read <head> without running JavaScript must get
+// the share card's tags in <head> (generate-metadata.md, "Streaming
+// metadata"). Next's own list covers Facebook, X, LinkedIn, Slack, Discord,
+// WhatsApp and Telegram; these are the ones it lacks.
+const previewBots = new RegExp(`${HTML_LIMITED_BOT_UA_RE.source}|Cardyb|Mastodon|Embedly|Iframely|Pinterest`, "i");
+
 const nextConfig: NextConfig = {
+  htmlLimitedBots: previewBots,
   cacheComponents: true,
   partialPrefetching: true,
   // A separate output folder lets a production build be checked while the dev server runs.

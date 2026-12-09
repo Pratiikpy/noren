@@ -262,7 +262,7 @@ function PageEditor({ start }: { start: EditorStart }) {
           </div>
 
           <div className="fs">
-            <h3><em className={nameReady ? "ok" : ""}>{nameReady ? "✓" : "1"}</em>Your gno.land name<small>名前</small></h3>
+            <h2><em className={nameReady ? "ok" : ""}>{nameReady ? "✓" : "1"}</em>Your gno.land name<small>名前</small></h2>
             {existing || nameLocked ? (
               <>
                 <div className="namestate"><span className="chip on"><Icon name="check" /> {existing?.name || ownedName || shortAddress(address)}</span><span>Your page lives at gno.land/u/{existing?.name || ownedName || address}</span></div>
@@ -302,7 +302,7 @@ function PageEditor({ start }: { start: EditorStart }) {
           </div>
 
           <div className="fs">
-            <h3><em className={touched.has("look") || existing ? "ok" : ""}>{touched.has("look") || existing ? "✓" : "2"}</em>Curtain &amp; photo<small>暖簾</small></h3>
+            <h2><em className={touched.has("look") || existing ? "ok" : ""}>{touched.has("look") || existing ? "✓" : "2"}</em>Curtain &amp; photo<small>暖簾</small></h2>
             <div className="themes" role="group" aria-label="Curtain">
               {THEMES.map((t) => (
                 <button key={t.key} type="button" aria-pressed={draft.theme === t.key} onClick={() => set("look", "theme", t.key)}>
@@ -331,14 +331,14 @@ function PageEditor({ start }: { start: EditorStart }) {
           </div>
 
           <div className="fs">
-            <h3><em className={touched.has("about") || existing ? "ok" : ""}>{touched.has("about") || existing ? "✓" : "3"}</em>About you<small>紹介</small></h3>
+            <h2><em className={touched.has("about") || existing ? "ok" : ""}>{touched.has("about") || existing ? "✓" : "3"}</em>About you<small>紹介</small></h2>
             <label className="f">Display name<input className="inp" value={draft.name} maxLength={40} placeholder={EXAMPLE_DRAFT.name} onChange={(e) => set("about", "name", e.target.value)} /></label>
             {touched.has("about") && errors.name && <p className="hint" role="alert">{errors.name}</p>}
             <label className="f">Bio<textarea className="inp" rows={2} maxLength={160} value={draft.bio} placeholder={EXAMPLE_DRAFT.bio} onChange={(e) => set("about", "bio", e.target.value.replace(/\n/g, " "))} /></label>
           </div>
 
           <div className="fs">
-            <h3><em className={touched.has("tips") || existing ? "ok" : ""}>{touched.has("tips") || existing ? "✓" : "4"}</em>What do fans buy you?<small>投げ銭</small></h3>
+            <h2><em className={touched.has("tips") || existing ? "ok" : ""}>{touched.has("tips") || existing ? "✓" : "4"}</em>What do fans buy you?<small>投げ銭</small></h2>
             <div className="units" role="group" aria-label="Tip unit">
               {UNITS.map((u) => (
                 <button key={u.key} type="button" aria-pressed={draft.unit === u.key} onClick={(e) => { set("tips", "unit", u.key); burstFrom(e.currentTarget, 6); }}>
@@ -355,7 +355,7 @@ function PageEditor({ start }: { start: EditorStart }) {
           </div>
 
           <div className="fs">
-            <h3><em className={touched.has("links") || existing ? "ok" : ""}>{touched.has("links") || existing ? "✓" : "5"}</em>Links<small>部品</small></h3>
+            <h2><em className={touched.has("links") || existing ? "ok" : ""}>{touched.has("links") || existing ? "✓" : "5"}</em>Links<small>部品</small></h2>
             <div className="ll">
               {draft.links.length === 0 && <small style={{ color: "var(--ink3)" }}>No links yet. Add your shop, videos or socials.</small>}
               {draft.links.map((l, i) => (
@@ -391,28 +391,28 @@ function PageEditor({ start }: { start: EditorStart }) {
 
           {existing && (
             <div className="fs">
-              <h3><em className={existing.hub?.goal ? "ok" : ""}>{existing.hub?.goal ? "✓" : "6"}</em>Goal<small>目標</small></h3>
+              <h2><em className={existing.hub?.goal ? "ok" : ""}>{existing.hub?.goal ? "✓" : "6"}</em>Goal<small>目標</small></h2>
               <GoalPanel owner={address} hub={existing.hub} onChanged={() => setReload((n) => n + 1)} />
             </div>
           )}
 
           {existing && (
             <div className="fs">
-              <h3><em className={existing.hub?.wishes.length ? "ok" : ""}>{existing.hub?.wishes.length ? "✓" : "7"}</em>Wishlist<small>願い</small></h3>
+              <h2><em className={existing.hub?.wishes.length ? "ok" : ""}>{existing.hub?.wishes.length ? "✓" : "7"}</em>Wishlist<small>願い</small></h2>
               <WishPanel key={JSON.stringify(existing.hub?.wishes ?? [])} owner={address} hub={existing.hub} onChanged={() => setReload((n) => n + 1)} />
             </div>
           )}
 
           {existing && (
             <div className="fs">
-              <h3><em className={existing.hub?.paidLinks.length ? "ok" : ""}>{existing.hub?.paidLinks.length ? "✓" : "8"}</em>Paid links<small>限定</small></h3>
+              <h2><em className={existing.hub?.paidLinks.length ? "ok" : ""}>{existing.hub?.paidLinks.length ? "✓" : "8"}</em>Paid links<small>限定</small></h2>
               <PaidLinkPanel owner={address} hub={existing.hub} onChanged={() => setReload((n) => n + 1)} />
             </div>
           )}
 
           {existing?.home === "current" && address && (
             <div className="fs">
-              <h3><em className={quickOn ? "ok" : ""}>{quickOn ? "✓" : "9"}</em>Quick edits<small>らくらく</small></h3>
+              <h2><em className={quickOn ? "ok" : ""}>{quickOn ? "✓" : "9"}</em>Quick edits<small>らくらく</small></h2>
               <QuickEdits owner={address} homePath={existing.homePath} onChange={setQuickOn} />
             </div>
           )}

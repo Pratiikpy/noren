@@ -36,6 +36,24 @@ function useReducedMotion(): boolean {
   );
 }
 
+/**
+ * Mounts decorative previews only when they come near the screen. Until then
+ * a placeholder of the same size holds their place, so the first paint skips
+ * their DOM and React skips hydrating them, with no layout shift.
+ */
+function WhenNear({ children, minHeight }: { children: React.ReactNode; minHeight?: number }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    const el = box.current;
+    if (!el || near) return;
+    const io = new IntersectionObserver(([e]) => e.isIntersecting && setNear(true), { rootMargin: "600px 0px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [near]);
+  return <div ref={box} style={near ? undefined : { minHeight }}>{near && children}</div>;
+}
+
 export function ClaimForm({ ink = false }: { ink?: boolean }) {
   const router = useRouter();
   const [value, setValue] = useState("");
@@ -100,9 +118,11 @@ export function Petals() {
   return (
     <div id="petals" aria-hidden="true">
       {Array.from({ length: 8 }, (_, k) => (
-        <svg key={k} className="fall" viewBox="0 0 40 40" style={{ left: `${k * 12 + 3}%`, top: -40, animationDuration: `${10 + (k % 4) * 2}s`, animationDelay: `-${k * 1.4}s` }}>
-          <use href="#petal" />
-        </svg>
+        // The animated element is an HTML span, so the browser runs the fall on
+        // the compositor; animating the svg itself would restyle the page every frame.
+        <span key={k} className="fall" style={{ left: `${k * 12 + 3}%`, top: -40, animationDuration: `${10 + (k % 4) * 2}s`, animationDelay: `-${k * 1.4}s` }}>
+          <svg viewBox="0 0 40 40" width="22" height="22"><use href="#petal" /></svg>
+        </span>
       ))}
     </div>
   );
@@ -113,7 +133,7 @@ export function Gallery() {
     <div className="gal">
       {TEMPLATES.map((t) => (
         <div className="tp" key={t.theme}>
-          <div className="phone"><div className="screen"><div className="notch" /><div className="scroll" inert><PageCard data={t.data} /></div></div></div>
+          <div className="phone"><div className="screen"><div className="notch" /><div className="scroll" inert><WhenNear minHeight={480}><PageCard data={t.data} /></WhenNear></div></div></div>
           <b>{t.label}</b>
           <small>like {t.data.name}</small>
           <Link className="btn sm" href={`/make?theme=${t.theme}`}>Use this curtain</Link>
@@ -132,7 +152,7 @@ export function TryIt() {
   return (
     <div className="try">
       <div className="tb">
-        <h4><Icon name="sparkle" />Try it right here</h4>
+        <h3><Icon name="sparkle" />Try it right here</h3>
         <label className="f">Your name<input className="inp" value={name} maxLength={24} onChange={(e) => setName(e.target.value)} /></label>
         <div className="f">Curtain</div>
         <div className="dots" role="group" aria-label="Curtain colour">
@@ -153,8 +173,8 @@ export function TryIt() {
         <Link className="btn b-shu" href={href} style={{ marginTop: 18 }}>Keep going in the editor</Link>
       </div>
       <div className="tb" style={{ background: "var(--washi)" }}>
-        <h4>Your page, live</h4>
-        <div className="mini" ref={preview} inert><PageCard data={tryCard(name, theme)} /></div>
+        <h3>Your page, live</h3>
+        <div className="mini" ref={preview} inert><WhenNear minHeight={520}><PageCard data={tryCard(name, theme)} /></WhenNear></div>
       </div>
     </div>
   );

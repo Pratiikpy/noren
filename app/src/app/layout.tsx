@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
-import { Figtree, M_PLUS_Rounded_1c, Zen_Maru_Gothic } from "next/font/google";
+import { Figtree } from "next/font/google";
+import localFont from "next/font/local";
 
 import { Footer } from "@/components/Footer";
 import { Nav } from "@/components/Nav";
@@ -15,12 +16,29 @@ export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
 };
 
-// Self-hosted at build time (next/font), so no visitor request goes to Google
-// and the CSP needs no font or style hosts. The Japanese glyphs come in
-// unicode-range slices, so a page loads only the slices it uses; preloading is
-// off for the Japanese faces because every slice would be preloaded.
-const round = M_PLUS_Rounded_1c({ weight: ["500", "700", "800"], subsets: ["latin"], display: "swap", preload: false, variable: "--font-round" });
-const maru = Zen_Maru_Gothic({ weight: ["500", "700", "900"], subsets: ["latin"], display: "swap", preload: false, variable: "--font-maru" });
+// Fonts are served from this site (next/font), so no visitor request goes to
+// Google and the CSP needs no font host. The two Japanese faces are subsets
+// built by scripts/subset-fonts.py: Latin, kana, CJK punctuation and the kanji
+// the interface uses, three small files instead of hundreds of @font-face
+// slices. Other kanji a user types fall back to the system's Japanese font.
+const round = localFont({
+  src: [{ path: "./fonts/mplus-rounded-800.woff2", weight: "700 900", style: "normal" }],
+  display: "swap",
+  variable: "--font-round",
+  fallback: ["system-ui", "sans-serif"],
+});
+const maru = localFont({
+  src: [
+    { path: "./fonts/zen-maru-500.woff2", weight: "300 600", style: "normal" },
+    { path: "./fonts/zen-maru-700.woff2", weight: "700 900", style: "normal" },
+  ],
+  display: "swap",
+  // Only Japanese characters in body text use it, so it doesn't compete with
+  // the heading and body fonts for the first paint.
+  preload: false,
+  variable: "--font-maru",
+  fallback: ["system-ui", "sans-serif"],
+});
 const figtree = Figtree({ weight: ["400", "500", "600", "700"], subsets: ["latin"], display: "swap", variable: "--font-figtree" });
 
 export const viewport: Viewport = { themeColor: "#fffaf3", colorScheme: "light" };

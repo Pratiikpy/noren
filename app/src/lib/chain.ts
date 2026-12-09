@@ -2,7 +2,7 @@
 // server and in the browser. The chain is the source of truth (ADR-5): pages,
 // money and supporters are read here, never from a Noren database.
 
-import { GnoJSONRPCProvider } from "@gnolang/gno-js-client";
+import type { GnoJSONRPCProvider } from "@gnolang/gno-js-client";
 
 import { config } from "./config";
 import { isAddress, isNymName, REACTIONS } from "./gno";
@@ -14,7 +14,9 @@ let providerPromise: Promise<GnoJSONRPCProvider> | null = null;
 
 export function provider(): Promise<GnoJSONRPCProvider> {
   if (!providerPromise) {
-    providerPromise = GnoJSONRPCProvider.create(config.rpcUrl).catch((e: unknown) => {
+    // The client library (protobuf and crypto) loads on the first chain read,
+    // so a page that never reads the chain from the browser never downloads it.
+    providerPromise = import("@gnolang/gno-js-client").then(({ GnoJSONRPCProvider }) => GnoJSONRPCProvider.create(config.rpcUrl)).catch((e: unknown) => {
       providerPromise = null;
       throw e;
     });
@@ -77,9 +79,19 @@ export async function addressOf(name: string): Promise<string> {
   return typeof addr === "string" ? addr : "";
 }
 
-export async function nameOf(addr: string): Promise<string> {
-  const [name] = await evalJSON(config.hubPath, `NameOf(${arg(addr)})`);
-  return typeof name === "string" ? name : "";
+/** gno.land names change rarely; each is read at most every five minutes per process. */
+const NAME_TTL_MS = 5 * 60_000;
+const NAME_CACHE_MAX = 5_000;
+const names = new Map<string, { at: number; name: Promise<string> }>();
+
+export function nameOf(addr: string): Promise<string> {
+  const hit = names.get(addr);
+  if (hit && Date.now() - hit.at < NAME_TTL_MS) return hit.name;
+  const name = evalJSON(config.hubPath, `NameOf(${arg(addr)})`).then(([n]) => (typeof n === "string" ? n : ""));
+  if (names.size >= NAME_CACHE_MAX) names.delete(names.keys().next().value as string);
+  names.set(addr, { at: Date.now(), name });
+  name.catch(() => names.delete(addr));
+  return name;
 }
 
 /**
@@ -153,19 +165,17 @@ export async function resolvePage(handle: string): Promise<ResolvedPage | null> 
     return null;
   }
   const candidates = name ? [homePath(name), homePath(address)] : [homePath(address)];
+  // Both home candidates and the hub are read at once; the name's home wins.
+  const [statuses, hub] = await Promise.all([Promise.all(candidates.map((c) => getHomeStatus(c))), getHubPage(address)]);
   let fields: HomeFields | null = null;
   let path = candidates[0];
-  let otherHome = false;
-  for (const c of candidates) {
-    const st = await getHomeStatus(c);
-    if (st.kind === "noren") {
-      fields = st.fields;
-      path = c;
-      break;
-    }
-    if (st.kind === "other" && c === candidates[0]) otherHome = true;
+  const found = statuses.findIndex((st) => st.kind === "noren");
+  if (found >= 0) {
+    const st = statuses[found];
+    fields = st.kind === "noren" ? st.fields : null;
+    path = candidates[found];
   }
-  const hub = await getHubPage(address);
+  const otherHome = found !== 0 && statuses[0].kind === "other";
   if (!fields && !hub && !otherHome) return null;
   return { address, name, homePath: path, fields, hub, otherHome };
 }

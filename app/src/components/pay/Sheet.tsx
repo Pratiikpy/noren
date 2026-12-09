@@ -5,7 +5,7 @@
 // The forms (tip, pledge, refund) only decide what to send.
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
 import { send, WalletError } from "@/lib/adena";
 import { resolvePage } from "@/lib/chain";
@@ -17,6 +17,7 @@ import type { useWallet } from "@/lib/use-wallet";
 import type { Face } from "../Koban";
 import { Icon } from "../Sprite";
 import { toast } from "../Toast";
+import { useModal } from "../useModal";
 
 export type Wallet = ReturnType<typeof useWallet>;
 
@@ -53,12 +54,7 @@ export function usePayment(wallet: Wallet, onPaid: () => void) {
 
 export function SheetShell({ label, busy, onClose, children }: { label: string; busy: boolean; onClose: () => void; children: React.ReactNode }) {
   const sheet = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !busy && onClose();
-    document.addEventListener("keydown", onKey);
-    sheet.current?.focus();
-    return () => document.removeEventListener("keydown", onKey);
-  }, [busy, onClose]);
+  useModal(sheet, { onClose, canClose: !busy });
   return (
     <div className="tipm" role="presentation" onClick={(e) => e.target === e.currentTarget && !busy && onClose()}>
       <div className="sheet on" role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} ref={sheet}>

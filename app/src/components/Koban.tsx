@@ -92,6 +92,7 @@ export function Koban({ face = "normal", track = false, hop = 0, className, styl
 
   return (
     <span ref={root} className={`koban${className ? ` ${className}` : ""}`} style={style} aria-hidden="true">
+      <span className="kb">
       <svg viewBox="0 0 200 206">
         <defs>
           <radialGradient id={kb} cx=".38" cy=".3" r=".85">
@@ -137,12 +138,18 @@ export function Koban({ face = "normal", track = false, hop = 0, className, styl
           <path d="M58 124 Q100 140 142 124 L142 134 Q100 150 58 134Z" fill="#df4a3d" stroke="#2a2440" strokeWidth="3.5" strokeLinejoin="round" />
           <circle cx="100" cy="144" r="9" fill={`url(#${kg})`} stroke="#2a2440" strokeWidth="3.5" />
           <path d="M100 146 L100 151" stroke="#2a2440" strokeWidth="2.5" strokeLinecap="round" />
-          <g className="paw">
-            <path d="M44 150 C30 132 30 110 40 98 C50 88 66 94 66 110 C66 124 60 138 58 150Z" fill={`url(#${kb})`} stroke="#2a2440" strokeWidth="5" strokeLinejoin="round" />
-            <path d="M42 104 C46 100 52 100 56 104" fill="none" stroke="#ffb7c8" strokeWidth="4" strokeLinecap="round" />
-          </g>
         </g>
       </svg>
+      {/* The paw is its own layer over the body, in the same coordinates, so
+          its beckon is an HTML transform the browser runs on the compositor;
+          animating it inside the SVG restyled the whole page every frame. */}
+      <span className="pawl">
+        <svg viewBox="0 0 200 206">
+          <path d="M44 150 C30 132 30 110 40 98 C50 88 66 94 66 110 C66 124 60 138 58 150Z" fill={`url(#${kb})`} stroke="#2a2440" strokeWidth="5" strokeLinejoin="round" />
+          <path d="M42 104 C46 100 52 100 56 104" fill="none" stroke="#ffb7c8" strokeWidth="4" strokeLinecap="round" />
+        </svg>
+      </span>
+      </span>
     </span>
   );
 }

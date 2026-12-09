@@ -265,3 +265,11 @@ Why each technical choice was made. Each record says what was decided, why, what
 - **Choice:** the card's two faces (M PLUS Rounded 1c ExtraBold, Zen Maru Gothic Medium, SIL OFL 1.1, unmodified, `app/src/server/fonts/OFL.txt`) ship with the server, about 7.4 MB, read once per process. A handle with no page gets one fixed Noren card, so nothing typed into a URL is drawn. Finished cards are cached per page for 5 minutes. Owner photos go through the guard in S-18.
 - **Why not Google Fonts subsets per card:** each new text was a fresh fetch from Google, which an attacker could force with endless made-up handles, and the card depended on an outside service being up.
 - **Indexer note, found while fixing the alert reader:** the onyx tx-indexer's `_or` drops rows when combined with other filters, a negative number in a filter matches nothing, and an empty result is `null`, not `[]`. The reader uses only height ranges and single-block index paging, checked against the live indexer.
+
+## ADR-24: Japanese fonts are subset to what the site uses
+
+- **Decided:** 2026-12-09, from the 6.2 speed pass.
+- **Choice:** the two Japanese faces are served as three WOFF2 subsets (about 150 KB in all), built by `app/scripts/subset-fonts.py` from the bundled full fonts: ASCII and Latin-1, punctuation, arrows, CJK punctuation, full kana, full-width forms, and every kanji in `src/` (50 today). `src/app/fonts/charset.test.ts` fails when interface text adds a kanji the subsets lack. Only the heading face preloads.
+- **Why:** served as Google's unicode-range slices, the two faces at three weights each produced about 700 `@font-face` rules in two render-blocking stylesheets of about 100 KB each, 99.97% unused (Lighthouse), and most of the landing's 5.7 s of style work.
+- **Cost:** kanji a user types that the subsets lack (in a name or bio) show in the system's Japanese font. Kana and the interface are always in the brand faces.
+- **Also:** an animation inside an SVG runs on the main thread in Chrome, so the mascot's paw and the falling petals now animate HTML layers. The landing's decorative page previews mount only near the screen. The chain client library loads on the first chain read.

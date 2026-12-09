@@ -13,7 +13,7 @@ import { Icon } from "../Sprite";
 import { toast } from "../Toast";
 
 const DAY = 86_400;
-const HUES = ["#df4a3d", "#4a6fa8", "#5f8a4a", "#c9962a", "#7a5bc4", "#e46a7f"];
+const HUES = ["#cc3c30", "#4a6fa8", "#5f8a4a", "#c9962a", "#7a5bc4", "#e46a7f"];
 
 export function nameFor(addr: string, names: Record<string, string>): string {
   return names[addr] ? `@${names[addr]}` : `${addr.slice(0, 8)}…${addr.slice(-4)}`;
@@ -92,14 +92,14 @@ export function Sources({ acts, names, now, handle }: { acts: Activity[]; names:
 
   return (
     <div className="pn">
-      <h3>
+      <h2>
         Where it came from
         <span className="rng" role="group" aria-label="Range">
           {RANGES.map((r) => (
             <button key={r.key} type="button" aria-pressed={range === r.key} onClick={() => setRange(r.key)}>{r.label}</button>
           ))}
         </span>
-      </h3>
+      </h2>
       <div className="src">
         {rows.map((r) => (
           <div className="sr" key={r.label}>
@@ -147,7 +147,7 @@ export function ActivityList({ acts, names, now, unit }: { acts: Activity[]; nam
   const recent = [...acts].reverse();
   return (
     <div className="pn">
-      <h3>Recent activity <span className="chip on">from the chain</span></h3>
+      <h2>Recent activity <span className="chip on">from the chain</span></h2>
       {recent.length === 0 && <p className="hint" style={{ padding: "12px 18px" }}>Nothing yet. Share your page and the first tip lands here.</p>}
       {recent.slice(0, shown).map((a, i) => {
         const d = describe(a, names, unit);

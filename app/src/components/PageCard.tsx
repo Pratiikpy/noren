@@ -81,7 +81,7 @@ function timeLeft(deadline: number, height: number, blockSeconds: number): strin
   return hours >= 1.5 ? `${Math.round(hours)} hours left` : "less than an hour left";
 }
 
-const HUES = ["#df4a3d", "#4a6fa8", "#5f8a4a", "#c9962a", "#7a5bc4"];
+const HUES = ["#cc3c30", "#4a6fa8", "#5f8a4a", "#c9962a", "#7a5bc4"];
 
 function Hanko({ seed }: { seed: string }) {
   const c = HUES[[...seed].reduce((a, ch) => a + ch.charCodeAt(0), 0) % HUES.length];
@@ -106,6 +106,10 @@ function goalState(goal: NonNullable<HubPage["goal"]>, height: number, blockSeco
 
 export function PageCard({ data, actions = {}, live = false }: { data: PageCardData; actions?: PageCardActions; live?: boolean }) {
   const hub = data.hub;
+  // On its own page the card is the page, so its name is the h1; as a preview
+  // inside another page it sits one level below that page's heading.
+  const NameTag = live ? "h1" : "h2";
+  const BoxTag = live ? "h2" : "h3";
   const u = unitOf(hub?.unit ?? "matcha");
   const firstWord = data.name.split(" ")[0] || data.name;
   // An address or a long single word does not fit in a sentence or a button.
@@ -131,7 +135,7 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
           <Koban track={live} />
         )}
       </div>
-      <h3>{data.name}</h3>
+      <NameTag className="pname">{data.name}</NameTag>
       <div className="hd">gno.land/u/{data.handle}</div>
       {data.bio && <p className="bio">{data.bio}</p>}
       <div className="chips2">
@@ -170,7 +174,7 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
 
         {goal && (
           <div className="box">
-            <h4>{md(goal.title)} <span>all-or-nothing</span></h4>
+            <BoxTag className="bh">{md(goal.title)} <span>all-or-nothing</span></BoxTag>
             <span className="bar"><i style={{ width: `${pct}%` }} /></span>
             <small>
               <span><b>{gnot(goal.raisedUgnot)}</b> / {gnot(goal.targetUgnot)} GNOT</span>
@@ -195,7 +199,7 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
 
         {hub && hub.wishes.length > 0 && (
           <div className="box">
-            <h4>Wishlist <span>what your {u.name} buys</span></h4>
+            <BoxTag className="bh">Wishlist <span>what your {u.name} buys</span></BoxTag>
             {hub.wishes.map((w, i) => (
               <div className="wish" key={`${w.name}-${i}`}>
                 <span className="we"><Icon name={w.icon} /></span>
@@ -208,7 +212,7 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
 
         {hub && (
           <div className="box">
-            <h4>Recent supporters <span>{hub.supporters === 1 ? "1 person" : `${hub.supporters} people`}</span></h4>
+            <BoxTag className="bh">Recent supporters <span>{hub.supporters === 1 ? "1 person" : `${hub.supporters} people`}</span></BoxTag>
             <div className="sups">
               {hub.recent.length === 0 && <small style={{ display: "block", color: "var(--ink3)" }}>Be the first to buy {first} a {u.name}.</small>}
               {hub.recent.slice(0, 5).map((r, i) => (
@@ -232,7 +236,7 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
                 type="button"
                 className={actions.reacted?.has(r.key) ? "me" : ""}
                 aria-pressed={actions.reacted?.has(r.key) ?? false}
-                aria-label={`React with ${r.key}`}
+                aria-label={`React with ${r.key}, ${hub.reactions[i] ?? 0} so far`}
                 disabled={!!actions.busy}
                 onClick={() => actions.onReact?.(r.key)}
               >
@@ -245,7 +249,7 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
 
         {hub && (
           <div className="box">
-            <h4>Ema wall <span>絵馬 · wishes</span></h4>
+            <BoxTag className="bh">Ema wall <span>絵馬 · wishes</span></BoxTag>
             {actions.onHang && <HangForm first={first} busy={actions.busy === "hang"} onHang={actions.onHang} />}
             <div className="emas">
               {wall.length === 0 && <small style={{ color: "var(--ink3)" }}>No wishes yet.</small>}
@@ -268,7 +272,7 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
         )}
         {data.seals && data.seals.length > 0 && (
           <div className="box">
-            <h4>応援 seals <span>pages {data.name.split(" ")[0]} supports</span></h4>
+            <BoxTag className="bh">応援 seals <span>pages {data.name.split(" ")[0]} supports</span></BoxTag>
             <div className="stamps">
               {data.seals.map((seal) => (
                 <a key={seal.address} className="stamp" href={`/${seal.handle}`} title={`Supports ${seal.handle}`}>
