@@ -1,2 +1,6 @@
-*.gno text eol=lf
-*.toml text eol=lf
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ico binary
+*.woff2 binary
+*.ttf binary
