@@ -28,8 +28,10 @@ func Attr(s string) string {
 func RenderHeader(p Profile) string {
 	var b strings.Builder
 	b.WriteString("![" + Text(p.Name) + "'s noren curtain](" + BannerDataURI(p.Theme, p.Name) + ")\n\n")
+	// Every field is checked again here, so a Profile built by any caller is
+	// drawn safely; anything invalid falls back to a safe default.
 	avatar := p.Avatar
-	if avatar == "" {
+	if avatar == "" || CheckAvatar(avatar) != nil {
 		avatar = KobanDataURI()
 	}
 	b.WriteString("![" + Text(p.Name) + "](" + avatar + ")\n\n")

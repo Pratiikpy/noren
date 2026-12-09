@@ -32,6 +32,11 @@
 | S-12 | Web app: XSS, leaked secrets, forged alert subscriptions | Strict content security policy; no secrets in the browser; alert and unlock requests are signed by the address they concern | Web security review in Phase 7 |
 | S-13 | An `avl.Tree` or slice handed out by pointer and changed by another realm | Reads return values or strings, never pointers into state; a private home realm returns strings only | Harness; read every exported function |
 
+| S-14 | Coins attached to a call that takes no payment stay in the hub forever | Every non-paying entrypoint calls `refuseCoins` and aborts when a wallet attached coins | `TestNonPayingCallsRefuseCoins` |
+| S-15 | An owner funds their own failing goal from a second wallet to unlock backers' pledges | Cannot be prevented on chain; goals show backers and the largest pledge (ADR-14) | `TestGoalShowsBackers`; copy review |
+| S-16 | Someone grows a victim's record bucket to make their refunds expensive | Buckets capped at 64 lines, spilling one level deeper (ADR-13) | `TestBucketsSpillAndStayBounded` |
+| S-17 | A re-added paid link id lets old buyers in free; a guessed URL is confirmed from the public hash | Unlocks are keyed by a per-page link sequence; the hash covers a secret salt, the id and the URL | `TestReaddedPaidLinkStartsFresh` |
+
 ## 3. Review checklist per release
 
 1. `gno test` and `gno lint` green, and the harness clean.

@@ -105,3 +105,22 @@ Why each technical choice was made. Each record says what was decided, why, what
 - **Decided:** 2026-12-09.
 - **Choice:** `scripts/sync-deps.py` vendors every imported `/p/` package from the local gnolang/gno checkout into `gno/vendor` (gitignored), and `gno/gnowork.toml` makes the workspace resolve them. `scripts/check.py` treats any "runtime error" in tool output as a failure.
 - **Why:** on this Windows machine the gno binary builds package paths with backslashes, so its download cache fails ("bad pkg path"), and type errors surface as a nil-pointer crash instead of a message. CI runs the same checks on Linux at the release onyx runs (v1.8.0-rc.1).
+
+## ADR-13: capped buckets that spill one level deeper
+
+- **Decided:** 2026-12-09, from the hub security audit (finding Y3).
+- **Choice:** a record bucket holds at most 64 lines.
+  - A new record goes into the first bucket along its address's path that has room: `<prefix><a[2]>`, then `<prefix><a[2]><a[3]>`, and so on.
+  - Lookups walk that path until a bucket is missing.
+  - Emptied buckets are kept, so deeper ones stay reachable.
+- **Why:** with one uncapped bucket per first character, anyone could grow a victim's bucket on purpose (cheaply, with free reactions) and raise the gas of the victim's refunds without limit. With a cap, a lookup reads at most 64 lines per level, and filling a path only pushes new records deeper.
+- **Kept from ADR-9:** a new fan still usually adds one short line (≈ 62 bytes).
+- **Rejected:**
+  - One bucket per two characters from the start: about 1,000 buckets per page, so most early fans would pay for a new bucket.
+  - One B+tree entry per fan: about 461 bytes each.
+
+## ADR-14: honest limits of all-or-nothing goals
+
+- **Decided:** 2026-12-09, from the hub security audit (finding Y1).
+- **Choice:** goals show their number of backers and their largest single pledge, on the page and in `GoalView`. The copy never claims an owner cannot top up their own goal.
+- **Why:** an owner can pledge to their own failing goal from a second wallet, reach the target and withdraw everything. No chain rule can tell their second wallet from a fan, so the product shows how a goal was funded instead of promising what the code cannot enforce.

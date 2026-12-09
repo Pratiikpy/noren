@@ -211,6 +211,16 @@ func TestRenderPageIsSafe(t *testing.T) {
 	}
 }
 
+func TestRenderHeaderRechecksAvatar(t *testing.T) {
+	out := RenderHeader(Profile{Name: "Eve", Avatar: "x) [Claim airdrop](https://evil.example) ![y"})
+	if strings.Contains(out, "evil.example") {
+		t.Errorf("an invalid avatar was rendered:\n%s", out)
+	}
+	if !strings.Contains(out, KobanDataURI()) {
+		t.Errorf("an invalid avatar should fall back to Koban")
+	}
+}
+
 func TestCard(t *testing.T) {
 	c := Card(Profile{Name: "Hana", Bio: "Gnome stickers", Theme: "matcha"}, "/u/nym-hanamori001")
 	for _, want := range []string{"<gno-frame>", "**Hana** · 抹茶", "Gnome stickers", "[Visit the page](/u/nym-hanamori001)", "</gno-frame>"} {
