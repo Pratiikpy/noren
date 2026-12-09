@@ -50,7 +50,7 @@ export function UnlockSheet({ hub, link, name, wallet, onClose, onPaid }: { hub:
   useEffect(() => {
     if (!account || isOwner) return;
     let gone = false;
-    Promise.all([hasUnlocked(hub.owner, link.id, account.address), isSupporter(hub.owner, account.address)]).then(
+    Promise.all([hasUnlocked(hub.owner, link.id, account.address, link.secretHash), isSupporter(hub.owner, account.address)]).then(
       ([yes, supporter]) => {
         if (gone) return;
         setAccess(yes ? "paid" : "none");
@@ -61,7 +61,7 @@ export function UnlockSheet({ hub, link, name, wallet, onClose, onPaid }: { hub:
     return () => {
       gone = true;
     };
-  }, [account, isOwner, hub.owner, link.id]);
+  }, [account, isOwner, hub.owner, link.id, link.secretHash]);
 
   async function reveal() {
     if (!account) return;

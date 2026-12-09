@@ -6,7 +6,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
-import { gnot, THEMES } from "@/lib/gno";
+import { avatarSrc, gnot, THEMES } from "@/lib/gno";
 import type { StreetCard } from "@/lib/street-server";
 
 import { Koban } from "./Koban";
@@ -65,9 +65,9 @@ export function Street({ cards }: { cards: StreetCard[] }) {
               <div className="top">
                 <span className="rod" /><b /><b /><b style={{ background: "#fff" }} /><b /><b />
                 <span className="hanko" style={{ background: hue }}>
-                  {/^https:\/\//.test(c.avatar) ? (
+                  {avatarSrc(c.avatar) ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={c.avatar} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "inherit" }} />
+                    <img src={avatarSrc(c.avatar)} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "inherit" }} />
                   ) : (
                     [...c.name.trim()][0]?.toUpperCase() ?? "?"
                   )}

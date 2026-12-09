@@ -2,8 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 
-import { getHomeSource, isNameTaken, nameOf, resolvePage } from "@/lib/chain";
-import { config } from "@/lib/config";
+import { carryFrom, carryStorageBytes, type Carry } from "@/lib/carry";
+import { getHomeSource, getPreviousHubPage, isNameTaken, nameOf, resolvePage } from "@/lib/chain";
+import { config, webPath } from "@/lib/config";
 import { decodeLinks, gnot, parseGnot, shortAddress, THEMES, UNITS, type Link } from "@/lib/gno";
 import { depositUgnot, feeUgnot, storage } from "@/lib/costs";
 import { homePath, isCurrentTemplate } from "@/lib/home-source";
@@ -83,6 +84,8 @@ function PageEditor({ start }: { start: EditorStart }) {
   const [bulk, setBulk] = useState("");
   const [plan, setPlan] = useState<PublishPlan | null>(null);
   const [quickOn, setQuickOn] = useState(false);
+  /** The page's settings on an earlier hub, carried over at the next publish (ADR-28). */
+  const [carry, setCarry] = useState<Carry | null>(null);
 
   const address = wallet.status === "connected" ? wallet.account.address : "";
 
@@ -107,6 +110,11 @@ function PageEditor({ start }: { start: EditorStart }) {
           if (gone) return;
         }
         setExisting({ name: page.name, homePath: page.homePath, hub: page.hub, home });
+        // Not on the current hub yet: read its settings from the earlier one it lives on.
+        const previous = page.hub ? null : await getPreviousHubPage(address);
+        if (gone) return;
+        setCarry(previous ? carryFrom(previous.hubPath, previous.page) : null);
+        const settingsFrom = page.hub ?? previous?.page ?? null;
         if (page.fields) {
           setDraft((d) => ({
             ...d,
@@ -115,10 +123,10 @@ function PageEditor({ start }: { start: EditorStart }) {
             avatar: page.fields!.avatar,
             theme: (THEMES.find((t) => t.key === page.fields!.theme)?.key ?? "sakura"),
             links: decodeLinks(page.fields!.links),
-            unit: (UNITS.find((u) => u.key === page.hub?.unit)?.key ?? d.unit),
-            price: page.hub ? gnot(page.hub.priceUgnot) : d.price,
-            thanks: page.hub ? md(page.hub.thanks) : d.thanks,
-            listed: page.hub?.listed ?? d.listed,
+            unit: (UNITS.find((u) => u.key === settingsFrom?.unit)?.key ?? d.unit),
+            price: settingsFrom ? gnot(settingsFrom.priceUgnot) : d.price,
+            thanks: settingsFrom ? md(settingsFrom.thanks) : d.thanks,
+            listed: settingsFrom?.listed ?? d.listed,
           }));
         }
       } catch {
@@ -241,6 +249,7 @@ function PageEditor({ start }: { start: EditorStart }) {
       namespace: ns,
       homePath: existing?.homePath ?? homePath(ns),
       draft,
+      carry: hub ? null : carry,
     });
   }
 
@@ -424,10 +433,11 @@ function PageEditor({ start }: { start: EditorStart }) {
               <div>
                 <b style={{ fontFamily: "var(--round)" }}>{existing ? "Publish your changes" : "Ready to open?"}</b>
                 <small style={{ display: "block" }}>
-                  {existing?.home === "outdated" ? `One signature in Adena · moves your page to the newest Noren template, keeping your content · up to ${gnot(upgradeCostUgnot())} GNOT of network fee and storage` : existing?.home === "current" ? (quickOn ? "Quick edits are on · content publishes with no wallet window; price, thanks or listing changes ask Adena once" : "One signature in Adena · a small network fee") : `One signature in Adena · up to ${gnot(claimCostUgnot(!nameLocked && !draft.useAddress))} GNOT of network fee and storage deposit, paid to gno.land, not Noren. Part of it is taken when gno.land switches on your page a moment later, so Adena shows less; it charges only what is used.`}
+                  {existing?.home === "outdated" ? `One signature in Adena · moves your page to the newest Noren template, keeping your content · up to ${gnot(upgradeCostUgnot() + depositUgnot(carry ? carryStorageBytes(carry) : 0))} GNOT of network fee and storage` : existing?.home === "current" ? (quickOn ? "Quick edits are on · content publishes with no wallet window; price, thanks or listing changes ask Adena once" : "One signature in Adena · a small network fee") : `One signature in Adena · up to ${gnot(claimCostUgnot(!nameLocked && !draft.useAddress))} GNOT of network fee and storage deposit, paid to gno.land, not Noren. Part of it is taken when gno.land switches on your page a moment later, so Adena shows less; it charges only what is used.`}
                 </small>
               </div>
             </div>
+            {carry && <CarryNote carry={carry} owner={address} />}
             <div className="row2" style={{ marginTop: 12 }}>
               <button className="btn b-shu" type="button" onClick={startPublish}>{existing ? "Publish changes" : "Open my page"}</button>
               {wallet.status === "connected" && <span className="chip"><Icon name="wallet" />Adena · {gnot(wallet.account.balanceUgnot)} GNOT</span>}
@@ -463,6 +473,27 @@ function WalletLine({ wallet, onConnect }: { wallet: ReturnType<typeof useWallet
   return (
     <div className="example"><Koban face="happy" style={{ width: 40, display: "block", flex: "none" }} />
       <span>Connected as <b>{shortAddress(wallet.account.address)}</b>{!wallet.rightNetwork && " · Adena will ask to switch to the gno.land testnet"}</span>
+    </div>
+  );
+}
+
+/** What moves to the current hub at this publish, and what stays where it is (ADR-28). */
+function CarryNote({ carry, owner }: { carry: Carry; owner: string }) {
+  const moving = [
+    "your tip settings",
+    ...(carry.wishCount ? [`your wishlist (${carry.wishCount})`] : []),
+    ...(carry.paidLinks.length ? [`${carry.paidLinks.length} paid link${carry.paidLinks.length === 1 ? "" : "s"}, still open for everyone who paid`] : []),
+  ];
+  return (
+    <div className="carry" role="note">
+      <b>Your page moves to the new Noren hub.</b> Coming along in the same signature: {moving.join(", ")}.
+      {carry.supporters > 0 && <> Your {carry.supporters} supporter{carry.supporters === 1 ? "" : "s"} so far stay recorded on the earlier hub; new support counts here.</>}
+      {carry.goal && (
+        <>
+          {" "}Your goal &ldquo;{md(carry.goal.title)}&rdquo; settles where it was pledged:{" "}
+          <a href={`${config.gnowebUrl}${webPath(carry.fromHub)}:page/${owner}`} target="_blank" rel="noopener noreferrer">see it on the earlier hub ↗</a>
+        </>
+      )}
     </div>
   );
 }

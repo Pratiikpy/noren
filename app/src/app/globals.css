@@ -501,6 +501,7 @@ p{margin:0}
 .qrbox img,.qrbox canvas{border:6px solid #fff;border-radius:12px;box-shadow:0 0 0 1.5px var(--hair2)}
 .pbtns{display:flex;gap:10px;justify-content:center;margin-top:10px;flex-wrap:wrap}
 .pnote{font-size:13px;color:var(--ink2);margin-top:10px}
+.carry{font-size:13px;line-height:1.5;color:var(--ink2);background:var(--paper);border:1.5px dashed var(--hair2);border-radius:14px;padding:10px 12px;margin-top:12px}
 
 /* discover */
 .filters{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}

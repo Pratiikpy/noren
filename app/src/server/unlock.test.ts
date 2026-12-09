@@ -2,18 +2,16 @@
 // over Adena-shaped sign documents, a real SQLite file in a temporary folder,
 // and the two chain reads (getHubPage, hasUnlocked) replaced by a fake hub.
 
+import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { encodeCharacterSet, sortedJsonStringify, stringToUTF8 } from "@gnolang/tm2-js-client";
-import { secp256k1 } from "@noble/curves/secp256k1.js";
-import { sha256 } from "@noble/hashes/sha2.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { HubPage, PaidLink } from "@/lib/views";
 
-import { addressOfPubKey } from "./proof";
+import { sign, wallet, type Wallet } from "./test-wallet";
 
 // The fake hub: which paid links a page has, and who unlocked what.
 const hub = new Map<string, PaidLink[]>();
@@ -36,33 +34,15 @@ afterAll(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-type Wallet = { priv: Uint8Array; address: string };
-function wallet(): Wallet {
-  const priv = secp256k1.utils.randomSecretKey();
-  return { priv, address: addressOfPubKey(secp256k1.getPublicKey(priv, true)) };
-}
-
-/** Signs text the way Adena's SignArbitrary does (TEST-PLAN T-9). */
-function sign(w: Wallet, text: string, chainId = "onyx-1") {
-  const signed = {
-    chain_id: chainId, account_number: "0", sequence: "0", fee: { amount: [], gas: "0" }, memo: "",
-    msgs: [{ type: "sign/MsgSignData", value: { signer: w.address, data: Buffer.from(text).toString("base64") } }],
-  };
-  const digest = sha256(stringToUTF8(encodeCharacterSet(sortedJsonStringify(signed))));
-  const sig = secp256k1.sign(digest, w.priv, { prehash: false });
-  return {
-    signed,
-    signature: { pubKey: { typeUrl: "/tm.PubKeySecp256k1", value: Buffer.from(secp256k1.getPublicKey(w.priv, true)).toString("base64") }, signature: Buffer.from(sig).toString("base64") },
-  };
-}
-
 const SITE = "https://noren.test";
 const owner = wallet();
 const fan = wallet();
 const stranger = wallet();
 
+const urlHash = (url: string) => createHash("sha256").update(url, "utf8").digest("hex");
+
 async function store(w: Wallet, page: string, link: string, url: string) {
-  const { text } = svc.challenge("set-link", page, link, SITE);
+  const { text } = svc.challenge("set-link", page, link, SITE, urlHash(url));
   return svc.setLink(sign(w, text), url);
 }
 
@@ -121,8 +101,21 @@ describe("unlock service", () => {
     expect((await svc.status(owner.address, "zine")).ready).toBe(false);
   });
 
-  it("refuses malformed requests with a client error, never a crash", () => {
+  it("holds a wallet that records the signing website to this site", async () => {
+    const { secretHash } = await store(owner, owner.address, "zine2", "https://example.com/zine2");
+    hub.set(owner.address, [{ id: "zine2", label: "Zine 2", priceUgnot: 1, secretHash, unlocks: 0 }]);
+    const ok = svc.challenge("reveal", owner.address, "zine2", SITE);
+    await expect(svc.reveal(sign(owner, ok.text, "onyx-1", SITE))).resolves.toEqual({ url: "https://example.com/zine2" });
+    const relayed = svc.challenge("reveal", owner.address, "zine2", SITE);
+    await expect(svc.reveal(sign(owner, relayed.text, "onyx-1", "https://n0ren.example"))).rejects.toMatchObject({ status: 401 });
+  });
+
+  it("refuses malformed requests with a client error, never a crash", async () => {
     expect(() => svc.challenge("steal", owner.address, "zine", SITE)).toThrow(svc.ServiceError);
+    // A set-link challenge must carry the address's hash, and a proof stores only that address.
+    expect(() => svc.challenge("set-link", owner.address, "zine", SITE)).toThrow(svc.ServiceError);
+    const c = svc.challenge("set-link", owner.address, "zine", SITE, urlHash("https://example.com/real"));
+    await expect(svc.setLink(sign(owner, c.text), "https://evil.example/phish")).rejects.toMatchObject({ status: 403 });
     expect(() => svc.challenge("reveal", "nope", "zine", SITE)).toThrow(svc.ServiceError);
     expect(() => svc.challenge("reveal", owner.address, "Bad Id", SITE)).toThrow(svc.ServiceError);
     return expect(svc.reveal({ signed: { chain_id: "onyx-1", msgs: [null] }, signature: { pubKey: { value: "x" }, signature: "y" } })).rejects.toMatchObject({ status: 401 });

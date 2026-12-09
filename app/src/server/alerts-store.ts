@@ -7,7 +7,7 @@ import "server-only";
 
 import { randomBytes } from "node:crypto";
 
-import { newSalt, open, seal } from "./linkcrypto";
+import { open, seal } from "./linkcrypto";
 import { database, unlockKey } from "./store";
 
 export const ALERT_KINDS = ["tip", "pledge", "unlock", "ema", "reminder"] as const;
@@ -53,9 +53,9 @@ function parseKinds(raw: string): AlertKind[] {
 
 function fromRow(r: Row): AlertSettings {
   let discord: string | null = null;
-  if (r.d_salt && r.d_iv && r.d_ciphertext && r.d_tag) {
+  if (r.d_iv && r.d_ciphertext && r.d_tag) {
     try {
-      discord = open(key(), { salt: r.d_salt, iv: r.d_iv, ciphertext: r.d_ciphertext, tag: r.d_tag }, aad(r.page));
+      discord = open(key(), { iv: r.d_iv, ciphertext: r.d_ciphertext, tag: r.d_tag }, aad(r.page));
     } catch {
       discord = null; // a changed server key: the owner adds the webhook again
     }
@@ -78,15 +78,17 @@ export function subscribedPages(): AlertSettings[] {
 export function saveSettings(page: string, kinds: AlertKind[], discord: string | null | undefined, now: number): void {
   const d = database();
   const existing = d.prepare("SELECT * FROM alert_settings WHERE page = ?").get(page) as Row | undefined;
-  let sealed = existing ? { salt: existing.d_salt, iv: existing.d_iv, ciphertext: existing.d_ciphertext, tag: existing.d_tag } : { salt: null, iv: null, ciphertext: null, tag: null };
-  if (discord === null) sealed = { salt: null, iv: null, ciphertext: null, tag: null };
-  else if (discord !== undefined) sealed = seal(key(), discord, newSalt(), aad(page));
+  let sealed: { iv: string | null; ciphertext: string | null; tag: string | null } = existing
+    ? { iv: existing.d_iv, ciphertext: existing.d_ciphertext, tag: existing.d_tag }
+    : { iv: null, ciphertext: null, tag: null };
+  if (discord === null) sealed = { iv: null, ciphertext: null, tag: null };
+  else if (discord !== undefined) sealed = seal(key(), discord, aad(page));
   d.prepare(
     `INSERT INTO alert_settings (page, kinds, d_salt, d_iv, d_ciphertext, d_tag, tg_chat, problem, updated)
      VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)
      ON CONFLICT(page) DO UPDATE SET kinds = excluded.kinds, d_salt = excluded.d_salt, d_iv = excluded.d_iv,
        d_ciphertext = excluded.d_ciphertext, d_tag = excluded.d_tag, problem = NULL, updated = excluded.updated`,
-  ).run(page, JSON.stringify(kinds), sealed.salt, sealed.iv, sealed.ciphertext, sealed.tag, existing?.tg_chat ?? null, now);
+  ).run(page, JSON.stringify(kinds), null, sealed.iv, sealed.ciphertext, sealed.tag, existing?.tg_chat ?? null, now);
 }
 
 export function setTelegramChat(page: string, chat: string | null, now: number): void {

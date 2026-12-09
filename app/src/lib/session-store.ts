@@ -1,10 +1,12 @@
 "use client";
 
 // Where a quick-edit key lives in this browser: IndexedDB, sealed with an
-// AES-GCM key that WebCrypto keeps non-extractable. That protects the bytes at
-// rest from anything that reads the profile's files; it does not protect them
-// from script running on this origin, which is why the app sets a strict CSP
-// and the chain bounds what the key can do (ADR-10, ADR-20).
+// AES-GCM key that WebCrypto keeps non-extractable. Non-extractable means
+// page script cannot read the wrapping key out; it is not a defence against
+// someone who copies the browser profile, because the browser stores that
+// key in the same profile. The protection that holds in every case is on
+// chain: the session key can only publish to this owner's home realm and
+// spend at most 0.5 GNOT a day, and it expires (ADR-10, ADR-20, S-9).
 //
 // Each owner has an active slot and a pending slot per chain. A new key waits
 // in the pending slot until Adena confirms the session, so a cancelled or

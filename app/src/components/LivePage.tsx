@@ -6,7 +6,8 @@ import { useEffect, useState } from "react";
 
 import { hasUnlocked } from "@/lib/chain";
 
-import { config } from "@/lib/config";
+import { config, webPath } from "@/lib/config";
+import { md } from "@/lib/text";
 import { useWallet } from "@/lib/use-wallet";
 
 import { PageCard, type PageCardData } from "./PageCard";
@@ -22,7 +23,10 @@ import { useCommunity } from "./useCommunity";
  * server; after a fan acts, the page is read again so the new supporter,
  * seal and totals come from the chain, not from a local guess.
  */
-export function LivePage({ initial, hasHome }: { initial: PageCardData; hasHome: boolean }) {
+/** The page on an earlier hub version (ADR-28): not moved yet, or a goal settling there. */
+export type EarlierHub = { hubPath: string; moved: boolean; goalTitle: string };
+
+export function LivePage({ initial, hasHome, earlier = null }: { initial: PageCardData; hasHome: boolean; earlier?: EarlierHub | null }) {
   const router = useRouter();
   const wallet = useWallet();
   const [sheet, setSheet] = useState<"tip" | "pledge" | "refund" | null>(null);
@@ -53,12 +57,14 @@ export function LivePage({ initial, hasHome }: { initial: PageCardData; hasHome:
   const [recheck, setRecheck] = useState(0);
   const [unlockedFor, setUnlocked] = useState<{ viewer: string; ids: Set<string> }>({ viewer: "", ids: new Set() });
   const viewer = wallet.state.status === "connected" ? wallet.state.account.address : "";
-  const linkIds = (hub?.paidLinks ?? []).map((l) => l.id).join(",");
+  // id:hash pairs, so an unlock carried from an earlier hub is recognised (hasUnlocked).
+  const linkIds = (hub?.paidLinks ?? []).map((l) => `${l.id}:${l.secretHash}`).join(",");
   useEffect(() => {
     if (!viewer || !hub || !linkIds) return;
     let gone = false;
-    const ids = linkIds.split(",");
-    Promise.all(ids.map((id) => (viewer === hub.owner ? Promise.resolve(true) : hasUnlocked(hub.owner, id, viewer)))).then(
+    const pairs = linkIds.split(",").map((p) => p.split(":"));
+    const ids = pairs.map(([id]) => id);
+    Promise.all(pairs.map(([id, hash]) => (viewer === hub.owner ? Promise.resolve(true) : hasUnlocked(hub.owner, id, viewer, hash)))).then(
       (yes) => !gone && setUnlocked({ viewer, ids: new Set(ids.filter((_, i) => yes[i])) }),
       () => undefined,
     );
@@ -86,6 +92,7 @@ export function LivePage({ initial, hasHome }: { initial: PageCardData; hasHome:
           <a className="btn sm" href={gnoweb} target="_blank" rel="noopener noreferrer"><Icon name="home" /> See it on gno.land ↗</a>
           <Link className="btn b-shu sm" href="/make">Make your own page</Link>
         </div>
+        {earlier && <EarlierNote earlier={earlier} owner={initial.address} />}
         {!hasHome && (
           <p className="hint" style={{ textAlign: "center" }}>This wallet uses the Noren hub but has no home page yet, so gno.land shows only its tips.</p>
         )}
@@ -99,5 +106,19 @@ export function LivePage({ initial, hasHome }: { initial: PageCardData; hasHome:
       )}
       {sheet === "refund" && hub?.goal && <RefundSheet hub={hub} goal={hub.goal} wallet={wallet} onClose={close} onPaid={reread} />}
     </section>
+  );
+}
+
+function EarlierNote({ earlier, owner }: { earlier: EarlierHub; owner: string }) {
+  const href = `${config.gnowebUrl}${webPath(earlier.hubPath)}:page/${owner}`;
+  return (
+    <p className="carry" role="note" style={{ maxWidth: 520, margin: "14px auto 0" }}>
+      {earlier.moved ? (
+        <>An earlier goal, &ldquo;{md(earlier.goalTitle)}&rdquo;, settles on the earlier Noren hub: the owner withdraws and backers take their pledges back there.{" "}</>
+      ) : (
+        <>This page has not moved to the new Noren hub yet. Until its owner publishes again, it takes tips on the earlier hub.{" "}</>
+      )}
+      <a href={href} target="_blank" rel="noopener noreferrer">Open the earlier hub ↗</a>
+    </p>
   );
 }

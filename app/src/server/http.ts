@@ -14,8 +14,14 @@ import { ServiceError } from "./errors";
 
 export const MAX_BODY = 16_384;
 const WINDOW_MS = 60_000;
+/** Requests one client may make per bucket per minute. */
 const PER_CLIENT = 30;
-const GLOBAL = 600;
+/**
+ * Requests the whole server takes per bucket per minute, counting only the
+ * requests that a client's own limit let through, so one client can spend at
+ * most its own share of these.
+ */
+const GLOBAL: Record<Bucket, number> = { read: 3_000, sign: 1_200, unlock: 1_200 };
 const hits = new Map<string, { start: number; n: number }>();
 let lastPrune = 0;
 
@@ -36,10 +42,12 @@ function count(key: string, now: number): number {
 }
 
 /**
- * Separate budgets, so a flood of free reads (history, status, share cards)
- * can never lock owners and fans out of the signed actions, or the reverse.
+ * Separate budgets, so a flood of one kind never locks people out of
+ * another: free reads (history, status, share cards); owners' signed actions
+ * (challenges, paid-link storage, alerts); and fans opening a link they paid
+ * for, which must keep working whatever else is busy.
  */
-export type Bucket = "read" | "sign";
+export type Bucket = "read" | "sign" | "unlock";
 
 /** Whether a request from a client (its forwarded-for header) is over its bucket's limits. */
 export function overLimit(bucket: Bucket, xff: string | null): boolean {
@@ -48,10 +56,17 @@ export function overLimit(bucket: Bucket, xff: string | null): boolean {
     lastPrune = now;
     for (const [k, v] of hits) if (now - v.start > WINDOW_MS) hits.delete(k);
   }
-  if (count(`*:${bucket}`, now) > GLOBAL) return true;
-  const hops = Number(process.env.NOREN_TRUSTED_PROXY_HOPS ?? "0");
+  const hops = Number(process.env.NOREN_TRUSTED_PROXY_HOPS || "0");
   const ip = clientOf(xff, Number.isFinite(hops) ? hops : 0);
-  return ip !== null && count(`ip:${bucket}:${ip}`, now) > PER_CLIENT;
+  // The client's own limit first: a refused request does not touch the shared budget.
+  if (ip !== null && count(`ip:${bucket}:${ip}`, now) > PER_CLIENT) return true;
+  return count(`*:${bucket}`, now) > GLOBAL[bucket];
+}
+
+/** Clears every counter (tests only). */
+export function resetLimits(): void {
+  hits.clear();
+  lastPrune = 0;
 }
 
 /** Reads the body as text, refusing anything over MAX_BODY bytes without buffering it. */

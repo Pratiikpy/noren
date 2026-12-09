@@ -24,6 +24,8 @@ const MAX_BYTES = 2 * 1024 * 1024;
 const MAX_SIDE = 2048;
 const CACHE_MS = 5 * 60_000;
 const CACHE_ENTRIES = 500;
+/** What the cached photos (data URLs) may hold in all, so a flood of distinct photo links cannot exhaust memory. */
+const CACHE_BYTES = 64 * 1024 * 1024;
 
 function v4Public(b: number[]): boolean {
   const [a, c] = b;
@@ -192,7 +194,31 @@ function fetchOnce(url: URL): Promise<string | null> {
   });
 }
 
-const cache = new Map<string, { at: number; value: Promise<string | null> }>();
+type Cached = { at: number; value: Promise<string | null>; bytes: number };
+const cache = new Map<string, Cached>();
+let cachedBytes = 0;
+
+function forget(key: string): void {
+  const e = cache.get(key);
+  if (!e) return;
+  cachedBytes -= e.bytes;
+  cache.delete(key);
+}
+
+/** Drops expired photos, then the oldest, until the cache fits its limits. */
+function makeRoom(now: number): void {
+  for (const [k, e] of cache) if (now - e.at >= CACHE_MS) forget(k);
+  while (cache.size >= CACHE_ENTRIES || cachedBytes > CACHE_BYTES) {
+    const oldest = cache.keys().next().value;
+    if (oldest === undefined) break;
+    forget(oldest);
+  }
+}
+
+/** For tests: how much the cache holds. */
+export function photoCacheSize(): { entries: number; bytes: number } {
+  return { entries: cache.size, bytes: cachedBytes };
+}
 
 /** The photo as a data URL, or null when it can't be fetched safely. */
 export function fetchPhoto(raw: string): Promise<string | null> {
@@ -207,10 +233,20 @@ export function fetchPhoto(raw: string): Promise<string | null> {
   if (isIP(host) && !isPublicAddress(host)) return Promise.resolve(null);
 
   const key = url.href;
+  const now = Date.now();
   const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < CACHE_MS) return hit.value;
+  if (hit && now - hit.at < CACHE_MS) return hit.value;
+  forget(key);
+  makeRoom(now);
   const value = fetchOnce(url);
-  if (cache.size >= CACHE_ENTRIES) cache.delete(cache.keys().next().value as string);
-  cache.set(key, { at: Date.now(), value });
+  const entry: Cached = { at: now, value, bytes: 0 };
+  cache.set(key, entry);
+  // Count the photo's size once it arrives, if it is still the cached one.
+  void value.then((v) => {
+    if (cache.get(key) !== entry || !v) return;
+    entry.bytes = v.length;
+    cachedBytes += v.length;
+    makeRoom(Date.now());
+  });
   return value;
 }

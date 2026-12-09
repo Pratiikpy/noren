@@ -52,7 +52,8 @@ describe("link crypto", () => {
     expect(secretHash(newSalt(), "zine", "https://example.com/zine.pdf")).not.toBe(h);
   });
   it("round-trips a URL and refuses a wrong key or binding", () => {
-    const s = seal(key, "https://example.com/暖簾?a=1", "salt", "page|zine|hash");
+    const s = seal(key, "https://example.com/暖簾?a=1", "page|zine|hash");
+    expect(Object.keys(s).sort()).toEqual(["ciphertext", "iv", "tag"]); // no salt kept beside the hash
     expect(open(key, s, "page|zine|hash")).toBe("https://example.com/暖簾?a=1");
     expect(() => open(randomBytes(32), s, "page|zine|hash")).toThrow();
     expect(() => open(key, s, "page|other|hash")).toThrow();

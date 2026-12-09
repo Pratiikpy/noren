@@ -6,6 +6,8 @@ export type ChainConfig = {
   rpcUrl: string;
   gnowebUrl: string;
   hubPath: string;
+  /** Earlier hub versions, newest first: pages there are carried to hubPath when their owner next publishes. */
+  previousHubPaths: string[];
   pkgPath: string;
   nameRegistry: string;
   indexerUrl: string;
@@ -15,15 +17,17 @@ export type ChainConfig = {
 };
 
 export const config: ChainConfig = {
-  chainId: process.env.NEXT_PUBLIC_CHAIN_ID ?? "onyx-1",
-  rpcUrl: process.env.NEXT_PUBLIC_RPC_URL ?? "https://rpc.onyx.testnets.gno.land:443",
-  gnowebUrl: process.env.NEXT_PUBLIC_GNOWEB_URL ?? "https://onyx.testnets.gno.land",
-  hubPath: process.env.NEXT_PUBLIC_HUB_PATH ?? "gno.land/r/nym-noren001/hub/v3",
-  pkgPath: process.env.NEXT_PUBLIC_PKG_PATH ?? "gno.land/p/nym-noren001/noren/v0",
+  chainId: process.env.NEXT_PUBLIC_CHAIN_ID || "onyx-1",
+  rpcUrl: process.env.NEXT_PUBLIC_RPC_URL || "https://rpc.onyx.testnets.gno.land:443",
+  gnowebUrl: process.env.NEXT_PUBLIC_GNOWEB_URL || "https://onyx.testnets.gno.land",
+  hubPath: process.env.NEXT_PUBLIC_HUB_PATH || "gno.land/r/nym-noren001/hub/v3",
+  // Unset means the hubs before v3; set but empty means none (a fresh chain such as mainnet).
+  previousHubPaths: (process.env.NEXT_PUBLIC_PREVIOUS_HUB_PATHS ?? "gno.land/r/nym-noren001/hub/v2").split(",").map((s) => s.trim()).filter(Boolean),
+  pkgPath: process.env.NEXT_PUBLIC_PKG_PATH || "gno.land/p/nym-noren001/noren/v0",
   nameRegistry: "gno.land/r/sys/namereg/v0",
-  indexerUrl: process.env.INDEXER_URL ?? "https://indexer.onyx.testnets.gno.land/graphql/query",
+  indexerUrl: process.env.INDEXER_URL || "https://indexer.onyx.testnets.gno.land/graphql/query",
   faucetUrl: "https://faucet.gno.land",
-  blockSeconds: Number(process.env.NEXT_PUBLIC_BLOCK_SECONDS ?? "4.4"),
+  blockSeconds: Number(process.env.NEXT_PUBLIC_BLOCK_SECONDS || "4.4"),
 };
 
 /** The gnoweb path of a realm, e.g. /r/nym-noren001/hub/v3. */

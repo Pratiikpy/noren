@@ -4,7 +4,7 @@ import { getWholeStreet, nameOf } from "@/lib/chain";
 
 /** The public pages: home, the street, and every page that chose to be listed on it. */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const site = (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").replace(/\/$/, "");
+  const site = (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
   const listed = await getWholeStreet().catch(() => []);
   const handles = await Promise.all(listed.map(async (p) => (await nameOf(p.owner).catch(() => "")) || p.owner));
   return [

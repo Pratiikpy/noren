@@ -117,6 +117,20 @@ export function checkAvatar(a: string): string | null {
   return ok ? null : bad;
 }
 
+/** Where page photos are fetched from: the hosts the realm accepts (checkAvatar). */
+export const IPFS_GATEWAY = "https://ipfs.filebase.io/ipfs/";
+export const AVATAR_HOSTS = ["https://avatars.githubusercontent.com", "https://i.imgur.com", "https://ipfs.filebase.io"] as const;
+
+/**
+ * The address to load a page photo from, or "" to draw no photo. A home realm
+ * that is not a Noren page can expose any text as its photo, so the rule the
+ * realm enforces is checked again here before a visitor's browser fetches it.
+ */
+export function avatarSrc(a: string): string {
+  if (!a || checkAvatar(a) !== null) return "";
+  return a.startsWith("ipfs://") ? IPFS_GATEWAY + a.slice("ipfs://".length) : a;
+}
+
 export type Link = { label: string; url: string };
 
 export function encodeLinks(links: Link[]): string {

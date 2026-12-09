@@ -9,7 +9,7 @@ import { bindingFor, savePayload, sha256Hex } from "@/lib/alerts-binding";
 import { getHubPage } from "@/lib/chain";
 import { isAddress } from "@/lib/gno";
 
-import { DISCORD_WEBHOOK, sendDiscord, telegramBotName, telegramReady } from "./alert-senders";
+import { DISCORD_WEBHOOK, sendDiscord, sendTelegram, telegramBotName, telegramReady } from "./alert-senders";
 import { ALERT_KINDS, getSettings, newTelegramCode, saveSettings, setTelegramChat, TG_CODE_SECONDS, type AlertKind } from "./alerts-store";
 import { ServiceError } from "./errors";
 import { unlockKey } from "./store";
@@ -79,7 +79,15 @@ export async function saveAlerts(proof: unknown, kinds: unknown, discord: unknow
     if (test.kind === "retry") throw new ServiceError(502, "Discord didn't answer. Try again in a moment.");
     webhook = url;
   }
+  const before = getSettings(page)?.discord ?? null;
   saveSettings(page, k, webhook, now());
+  // Tell the channel that is losing the alerts, so a change the owner did not
+  // make (a signature relayed by a look-alike site, S-25) cannot go unnoticed.
+  if (before && webhook !== undefined && webhook !== before) {
+    await sendDiscord(before, webhook === null
+      ? "Noren alerts for this page were switched off for this channel. If you didn't do this, open Studio on Noren and connect the channel again."
+      : "Noren alerts for this page now go to another Discord channel. If you didn't do this, open Studio on Noren and connect this channel again.").catch(() => undefined);
+  }
   return alertStatus(page);
 }
 
@@ -93,6 +101,10 @@ export async function telegramLink(proof: unknown): Promise<{ url: string; expir
 
 export async function telegramOff(proof: unknown): Promise<AlertStatus> {
   const page = await owner(proof, bindingFor("telegram-off"));
+  const before = getSettings(page)?.telegramChat ?? null;
   setTelegramChat(page, null, now());
+  if (before) {
+    await sendTelegram(before, "Noren alerts for your page were switched off for this chat. If you didn't do this, open Studio on Noren and connect Telegram again.").catch(() => undefined);
+  }
   return alertStatus(page);
 }

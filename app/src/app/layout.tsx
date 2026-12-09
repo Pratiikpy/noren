@@ -13,7 +13,7 @@ export const metadata: Metadata = {
   title: { default: "Noren 暖簾 · your little page on gno.land", template: "%s · Noren 暖簾" },
   description:
     "One lovely page for your links, tips, goals and guestbook. It fills your official gno.land profile, lives in your own corner of the chain, and nobody can shut it down or take a cut.",
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"),
 };
 
 // Fonts are served from this site (next/font), so no visitor request goes to

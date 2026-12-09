@@ -2,12 +2,14 @@
 //   - the hub stores secretHash = SHA-256(salt ‖ id ‖ url) in hex, so a guessed
 //     URL cannot be confirmed from the chain without the salt (SECURITY S-17);
 //   - the unlock service stores the URL encrypted with AES-256-GCM under a
-//     server key, with the salt beside it, and finds it again by that hash.
+//     server key and finds it again by that hash. The salt is used once, to
+//     make the hash, and is not kept: kept beside the hash, it would let anyone
+//     holding a copy of the database file test guessed URLs.
 // Pure (node:crypto only), so it is unit-tested.
 
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 
-export type Sealed = { salt: string; iv: string; ciphertext: string; tag: string };
+export type Sealed = { iv: string; ciphertext: string; tag: string };
 
 export function newSalt(): string {
   return randomBytes(32).toString("hex");
@@ -26,12 +28,12 @@ export function parseKey(b64: string | undefined): Buffer | null {
   return key.length === 32 && new Set(key).size >= 16 ? key : null;
 }
 
-export function seal(key: Buffer, url: string, salt: string, aad: string): Sealed {
+export function seal(key: Buffer, url: string, aad: string): Sealed {
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", key, iv);
   cipher.setAAD(Buffer.from(aad, "utf8"));
   const ciphertext = Buffer.concat([cipher.update(url, "utf8"), cipher.final()]);
-  return { salt, iv: iv.toString("base64"), ciphertext: ciphertext.toString("base64"), tag: cipher.getAuthTag().toString("base64") };
+  return { iv: iv.toString("base64"), ciphertext: ciphertext.toString("base64"), tag: cipher.getAuthTag().toString("base64") };
 }
 
 /** Decrypts; throws if the data, its binding (aad) or the key do not match. */

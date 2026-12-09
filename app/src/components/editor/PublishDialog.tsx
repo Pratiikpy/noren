@@ -9,6 +9,7 @@ import { isCurrentTemplate } from "@/lib/home-source";
 import { config } from "@/lib/config";
 import { gnot } from "@/lib/gno";
 import { depositUgnot, STORAGE, storage } from "@/lib/costs";
+import { carryMessages, carryStorageBytes, type Carry } from "@/lib/carry";
 import { claimMessages, openPage, publish } from "@/lib/tx";
 import { sendWithSession, SessionError } from "@/lib/session";
 
@@ -31,6 +32,8 @@ export type PublishPlan = {
   settingsChanged: boolean;
   /** Edit mode only: quick edits are on, so content can be signed without Adena (F5). */
   quick: boolean;
+  /** A page moving from an earlier hub: its wishlist and paid links, set in the same signature (ADR-28). */
+  carry: Carry | null;
 };
 
 function labelsFor(plan: PublishPlan, quick: boolean): string[] {
@@ -94,20 +97,20 @@ export function PublishDialog({ plan, onClose, onDone }: { plan: PublishPlan; on
           return run(false);
         }
       } else {
-        const messages =
-          plan.mode !== "edit"
+        const carried = plan.carry ? carryMessages(plan.owner, plan.carry) : [];
+        const messages = [
+          ...(plan.mode !== "edit"
             ? claimMessages({ owner: plan.owner, namespace: plan.namespace, register: !!plan.register, content, settings })
-            : [publish(plan.owner, plan.homePath, content), ...(plan.settingsChanged ? [openPage(plan.owner, settings)] : [])];
+            : [publish(plan.owner, plan.homePath, content), ...(plan.settingsChanged ? [openPage(plan.owner, settings)] : [])]),
+          ...carried,
+        ];
+        const carriedBytes = plan.carry ? carryStorageBytes(plan.carry) : 0;
         // The network switch happens inside send; the register is part of the
         // same signature, so both steps complete when Adena returns.
         mark(0, "ok");
         for (let i = 1; i < approveIndex; i++) mark(i, "ok");
-        hash = await send(messages, { storageBytes:
-            plan.mode === "edit"
-              ? contentBytes
-              : plan.mode === "upgrade"
-                ? storage.upgrade()
-                : storage.claim(!!plan.register), memo: "noren publish" });
+        const baseBytes = plan.mode === "edit" ? contentBytes : plan.mode === "upgrade" ? storage.upgrade() : storage.claim(!!plan.register);
+        hash = await send(messages, { storageBytes: baseBytes + carriedBytes, memo: "noren publish" });
       }
       setTx(hash);
       mark(approveIndex, "ok");

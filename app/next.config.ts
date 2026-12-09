@@ -1,11 +1,16 @@
 import type { NextConfig } from "next";
 import { HTML_LIMITED_BOT_UA_RE } from "next/dist/shared/lib/router/utils/html-bots";
 
+import { AVATAR_HOSTS } from "./src/lib/gno";
+
 // Security headers for every response (ADR-20; node_modules/next/dist/docs,
-// guides, content-security-policy.md). Scripts may come only from this site.
-// Network requests may go only to this site and the chain's RPC and indexer,
-// which also limits where injected script could send anything. Images may come
-// from any https host, because page photos are links the owner chooses.
+// guides, content-security-policy.md). Script files may come only from this
+// site, but inline scripts are allowed (see script-src), so the CSP is a
+// second line behind the real defence: no place where chain or user text
+// becomes HTML (SECURITY.md S-9). Network requests may go only to this site
+// and the chain's RPC; images only from this site and the three photo hosts
+// the realm accepts (AVATAR_HOSTS), so injected script could not send data
+// out through either. A top-level navigation cannot be limited by CSP.
 
 const isDev = process.env.NODE_ENV === "development";
 
@@ -18,7 +23,6 @@ function origin(url: string | undefined, fallback: string): string {
 }
 
 const rpc = origin(process.env.NEXT_PUBLIC_RPC_URL, "https://rpc.onyx.testnets.gno.land:443");
-const indexer = origin(process.env.INDEXER_URL, "https://indexer.onyx.testnets.gno.land/graphql/query");
 
 const csp = [
   "default-src 'self'",
@@ -28,9 +32,10 @@ const csp = [
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
   // React style={{}} attributes need inline styles; they cannot run script.
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https:",
+  `img-src 'self' data: blob: ${AVATAR_HOSTS.join(" ")}`,
   "font-src 'self'",
-  `connect-src 'self' ${rpc} ${rpc.replace(/^http/, "ws")} ${indexer}`,
+  // The indexer is read by the server only, so the browser does not need it.
+  `connect-src 'self' ${rpc} ${rpc.replace(/^http/, "ws")}`,
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -57,6 +62,8 @@ const nextConfig: NextConfig = {
         headers: [
           { key: "Content-Security-Policy", value: csp },
           { key: "X-Content-Type-Options", value: "nosniff" },
+          // HTTPS only, from the first visit on; the dev server runs on plain http.
+          ...(isDev ? [] : [{ key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" }]),
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=()" },
           { key: "X-Frame-Options", value: "DENY" },

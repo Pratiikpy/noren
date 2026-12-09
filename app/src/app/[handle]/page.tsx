@@ -4,7 +4,8 @@ import { connection } from "next/server";
 import { cache } from "react";
 
 import { LivePage } from "@/components/LivePage";
-import { chainHeight, getEma, getSeals, nameOf, resolvePage } from "@/lib/chain";
+import { goalStillHolds } from "@/lib/carry";
+import { chainHeight, getEma, getPreviousHubPage, getSeals, nameOf, resolvePage } from "@/lib/chain";
 import { config } from "@/lib/config";
 
 /** One chain lookup per request, shared by the metadata and the page. */
@@ -27,11 +28,16 @@ export default async function HandlePage({ params }: Props) {
   const { handle } = await params;
   const page = await resolveOnce(decodeURIComponent(handle));
   if (!page) notFound();
-  const [ema, height, seals] = await Promise.all([
+  const [ema, height, seals, previous] = await Promise.all([
     page.hub ? getEma(page.address, 30) : Promise.resolve([]),
     chainHeight(),
     getSeals(page.address),
+    // A page on an earlier hub (ADR-28): not moved yet, or with a goal that settles there.
+    config.previousHubPaths.length ? getPreviousHubPage(page.address).catch(() => null) : Promise.resolve(null),
   ]);
+  const earlier = previous && (!page.hub || (previous.page.goal && goalStillHolds(previous.page.goal)))
+    ? { hubPath: previous.hubPath, moved: !!page.hub, goalTitle: previous.page.goal && goalStillHolds(previous.page.goal) ? previous.page.goal.title : "" }
+    : null;
   // Show supporters and wish-hangers by their gno.land names, as gnoweb does.
   const wallets = [...new Set([...(page.hub?.recent ?? []).map((r) => r.fan), ...ema.map((e) => e.fan)])];
   const names = Object.fromEntries(
@@ -57,6 +63,7 @@ export default async function HandlePage({ params }: Props) {
           blockSeconds: config.blockSeconds,
         }}
         hasHome={!!page.fields}
+        earlier={earlier}
       />
     </main>
   );

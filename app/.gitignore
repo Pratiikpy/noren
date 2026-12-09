@@ -45,3 +45,6 @@ next-env.d.ts
 
 # unlock service data (sealed paid-link URLs, challenges)
 /.data/
+
+# scratch files
+*.tmp.*

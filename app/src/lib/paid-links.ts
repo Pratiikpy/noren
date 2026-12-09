@@ -1,12 +1,14 @@
 // The browser side of paid links: a signed owner or buyer proof (noren-api.ts)
 // goes with each request. See src/server/unlock.ts for what the server checks.
 
+import { sha256Hex } from "./alerts-binding";
 import { checkLine, checkUrl, gnot, HUB, LIMITS, parseGnot } from "./gno";
 import { post, prove } from "./noren-api";
 
 /** The owner stores a link's URL; returns the hash for SetPaidLink. */
 export async function storePaidLink(owner: string, link: string, url: string): Promise<string> {
-  const proof = await prove("set-link", owner, owner, link);
+  // The signature covers this exact address (its SHA-256), so it can store no other.
+  const proof = await prove("set-link", owner, owner, link, await sha256Hex(url));
   const { secretHash } = await post<{ secretHash: string }>("/api/paid-links", { proof, url });
   return secretHash;
 }
@@ -16,22 +18,22 @@ export async function paidLinkStatus(page: string, link: string): Promise<{ read
   return post("/api/paid-links/status", { page, link });
 }
 
+/**
+ * Links already opened in this tab, kept in memory only: a paid address is
+ * not written to the browser's storage, so it leaves with the tab.
+ */
+const opened = new Map<string, string>();
+
 /** Opens a paid link for the owner or a wallet that unlocked it. */
 export async function openPaidLink(signer: string, page: string, link: string): Promise<string> {
-  const key = `noren:paid:${page}:${link}:${signer}`;
-  try {
-    const cached = sessionStorage.getItem(key);
-    if (cached) return cached;
-  } catch {
-    /* storage can be blocked; signing again is fine */
-  }
+  const key = `${page}:${link}:${signer}`;
+  const cached = opened.get(key);
+  if (cached) return cached;
   const proof = await prove("reveal", signer, page, link);
   const { url } = await post<{ url: string }>("/api/unlock", { proof });
-  try {
-    sessionStorage.setItem(key, url);
-  } catch {
-    /* ignore */
-  }
+  // The server stores only http(s) addresses; check again before it becomes a link.
+  if (typeof url !== "string" || checkUrl(url) !== null) throw new Error("The Noren server sent back an address that is not a web link.");
+  opened.set(key, url);
   return url;
 }
 

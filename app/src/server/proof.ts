@@ -22,7 +22,11 @@ export type SignedProof = {
   signature: { pubKey: { type?: string; value: string }; signature: string };
 };
 
-export type ProofResult = { ok: true; signer: string; data: string } | { ok: false; reason: string };
+/**
+ * origin is the website the wallet itself wrote into the signed message, when
+ * it does (Adena's master adds it; 1.23.1 does not). undefined when absent.
+ */
+export type ProofResult = { ok: true; signer: string; data: string; origin?: string } | { ok: false; reason: string };
 
 export function addressOfPubKey(pub: Uint8Array): string {
   return bech32.encode("g", bech32.toWords(ripemd160(sha256(pub))));
@@ -69,5 +73,7 @@ export function verifyProof(proof: unknown, chainId: string): ProofResult {
   }
   if (!valid) return { ok: false, reason: "bad signature" };
   const text = Buffer.from(data, "base64").toString("utf8");
-  return { ok: true, signer, data: text };
+  const origin = (signed.msgs[0].value as { origin?: unknown }).origin;
+  if (origin !== undefined && typeof origin !== "string") return { ok: false, reason: "malformed origin" };
+  return { ok: true, signer, data: text, ...(origin !== undefined ? { origin } : {}) };
 }

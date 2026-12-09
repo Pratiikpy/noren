@@ -43,8 +43,29 @@ function isMissingPackage(e: unknown): boolean {
 
 /** The hub's view of a page, or null when the address has no Noren page. */
 export async function getHubPage(owner: string): Promise<HubPage | null> {
-  const [view, ok] = await evalJSON(config.hubPath, `GetPage(${arg(owner)})`);
+  return getHubPageAt(config.hubPath, owner);
+}
+
+/** A page as one particular hub version sees it (older versions have fewer fields). */
+export async function getHubPageAt(hubPath: string, owner: string): Promise<HubPage | null> {
+  const [view, ok] = await evalJSON(hubPath, `GetPage(${arg(owner)})`);
   return ok === true ? toHubPage(view) : null;
+}
+
+/**
+ * The page on the newest earlier hub that has it, for an owner whose page is
+ * not on the current hub yet. A hub version that is not on this chain is skipped.
+ */
+export async function getPreviousHubPage(owner: string): Promise<{ hubPath: string; page: HubPage } | null> {
+  for (const hubPath of config.previousHubPaths) {
+    try {
+      const page = await getHubPageAt(hubPath, owner);
+      if (page) return { hubPath, page };
+    } catch (e) {
+      if (!isMissingPackage(e)) throw e;
+    }
+  }
+  return null;
 }
 
 export async function getEma(owner: string, count = 30): Promise<Ema[]> {
@@ -223,10 +244,27 @@ export async function pledgeOf(page: string, goalId: number, fan: string): Promi
   return typeof held === "number" ? held : 0;
 }
 
-/** Whether fan has paid to unlock a page's paid link (hub HasUnlocked). */
-export async function hasUnlocked(page: string, link: string, fan: string): Promise<boolean> {
+/**
+ * Whether fan has paid to unlock a page's paid link (hub HasUnlocked). With
+ * the link's current secretHash, an unlock paid on an earlier hub counts too,
+ * as long as that hub held the very same link (same id and hash): it is the
+ * same link the fan paid for, carried over when the page moved.
+ */
+export async function hasUnlocked(page: string, link: string, fan: string, secretHash?: string): Promise<boolean> {
   const [yes] = await evalJSON(config.hubPath, `HasUnlocked(${arg(page)}, ${arg(link)}, ${arg(fan)})`);
-  return yes === true;
+  if (yes === true) return true;
+  if (!secretHash) return false;
+  for (const hubPath of config.previousHubPaths) {
+    try {
+      const old = await getHubPageAt(hubPath, page);
+      if (!old?.paidLinks.some((l) => l.id === link && l.secretHash === secretHash)) continue;
+      const [paid] = await evalJSON(hubPath, `HasUnlocked(${arg(page)}, ${arg(link)}, ${arg(fan)})`);
+      if (paid === true) return true;
+    } catch (e) {
+      if (!isMissingPackage(e)) throw e;
+    }
+  }
+  return false;
 }
 
 /**

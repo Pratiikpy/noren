@@ -5,7 +5,7 @@
 // the actions (tip, unlock, react, hang a wish) so the same card serves the
 // live page, the editor preview and the landing gallery.
 
-import { decodeLinks, gnot, REACTIONS, unit as unitOf } from "@/lib/gno";
+import { avatarSrc, decodeLinks, gnot, REACTIONS, unit as unitOf } from "@/lib/gno";
 import { md } from "@/lib/text";
 import type { Seal } from "@/lib/chain";
 import type { Ema, HubPage } from "@/lib/views";
@@ -130,9 +130,9 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
         <div className="mn"><b /><b /><b className="cr" /><b /><b /></div>
       </div>
       <div className="av">
-        {data.avatar ? (
+        {avatarSrc(data.avatar) ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={data.avatar.replace(/^ipfs:\/\//, "https://ipfs.filebase.io/ipfs/")} alt={data.name} />
+          <img src={avatarSrc(data.avatar)} alt={data.name} />
         ) : (
           <Koban track={live} />
         )}

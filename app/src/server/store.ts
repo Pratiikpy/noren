@@ -18,14 +18,14 @@ let db: DatabaseSync | null = null;
 
 export function database(): DatabaseSync {
   if (db) return db;
-  const dir = process.env.NOREN_DATA_DIR ?? join(process.cwd(), ".data");
+  const dir = process.env.NOREN_DATA_DIR || join(process.cwd(), ".data");
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const file = join(dir, "noren.db");
   const fresh = !existsSync(file);
   db = new DatabaseSync(file);
   if (fresh) {
     try {
-      chmodSync(file, 0o600); // the sealed URLs and salts: owner only
+      chmodSync(file, 0o600); // the sealed URLs and webhooks: owner only
     } catch {
       /* not supported on every file system; the key still protects the URLs */
     }
@@ -78,6 +78,9 @@ export function database(): DatabaseSync {
     CREATE TABLE IF NOT EXISTS alert_sent (dedupe TEXT PRIMARY KEY, at INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS alert_state (name TEXT PRIMARY KEY, value TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS alert_tg_codes (code TEXT PRIMARY KEY, page TEXT NOT NULL, exp INTEGER NOT NULL);
+    -- Salts are no longer kept (linkcrypto.ts); clear any an earlier version stored.
+    UPDATE links SET salt = '' WHERE salt <> '';
+    UPDATE alert_settings SET d_salt = NULL WHERE d_salt IS NOT NULL;
   `);
   return db;
 }
@@ -135,11 +138,11 @@ export function saveLink(page: string, link: string, hash: string, s: Sealed, no
   const distinct = d.prepare("SELECT COUNT(DISTINCT link) AS n FROM links WHERE page = ? AND link != ?").get(page, link) as { n: number };
   if (Number(distinct.n) >= LINKS_PER_PAGE) throw new ServiceError(409, "This page already has the most paid links it can hold.");
   d.prepare("INSERT OR REPLACE INTO links (page, link, hash, salt, iv, ciphertext, tag, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-    .run(page, link, hash, s.salt, s.iv, s.ciphertext, s.tag, now);
+    .run(page, link, hash, "", s.iv, s.ciphertext, s.tag, now);
 }
 
 export function findLink(page: string, link: string, hash: string): Sealed | null {
-  const row = database().prepare("SELECT salt, iv, ciphertext, tag FROM links WHERE page = ? AND link = ? AND hash = ?").get(page, link, hash) as Sealed | undefined;
+  const row = database().prepare("SELECT iv, ciphertext, tag FROM links WHERE page = ? AND link = ? AND hash = ?").get(page, link, hash) as Sealed | undefined;
   return row ?? null;
 }
 
