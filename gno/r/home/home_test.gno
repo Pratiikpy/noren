@@ -7,11 +7,10 @@ import (
 	"gno.land/p/nt/testutils/v0"
 	"gno.land/p/nt/uassert/v0"
 
-	"gno.land/p/nym-noren001/noren/v0"
 )
 
 func TestInitContent(t *testing.T) {
-	n, b, a, th, l := Fields()
+	n, b, a, th, l := pg.Fields()
 	uassert.Equal(t, "Noren 暖簾", n)
 	uassert.True(t, b != "")
 	uassert.Equal(t, "", a)
@@ -37,8 +36,8 @@ func TestPublishAndRender(cur realm, t *testing.T) {
 	for _, want := range []string{"# Hana Mori", "Illustrator of tiny gnomes", `label="Sticker shop"`, `href="https://youtube.com/@hana"`, "This page has not opened its Noren tips yet"} {
 		uassert.True(t, strings.Contains(out, want), "page is missing "+want)
 	}
-	uassert.True(t, strings.Contains(Card(), "**Hana Mori**"))
-	uassert.True(t, strings.Contains(Card(), "(/u/nym-noren001)"))
+	uassert.True(t, strings.Contains(pg.Card(), "**Hana Mori**"))
+	uassert.True(t, strings.Contains(pg.Card(), "(/u/nym-noren001)"))
 }
 
 func TestFieldValidation(cur realm, t *testing.T) {
@@ -58,43 +57,8 @@ func TestFieldValidation(cur realm, t *testing.T) {
 	uassert.True(t, strings.Contains(Render(""), "# Before"))
 }
 
-func TestManifestTracksFields(cur realm, t *testing.T) {
-	testing.SetRealm(testing.NewUserRealm(owner))
-	Set(cross(cur), "name", "One")
-	m1 := Manifest()
-	Set(cross(cur), "name", "Two")
-	m2 := Manifest()
-	uassert.NotEqual(t, m1, m2)
-	uassert.Equal(t, 5, len(strings.Split(strings.TrimSpace(m2), "\n")))
-	uassert.True(t, strings.HasPrefix(m2, "name "))
-}
-
 func TestEditForm(cur realm, t *testing.T) {
 	out := Render("edit")
 	uassert.True(t, strings.Contains(out, `<gno-form exec="Set">`))
 	uassert.True(t, strings.Contains(out, `<gno-select name="key" value="links" />`))
-}
-
-func TestSizedAvatar(t *testing.T) {
-	cases := []struct{ in, want string }{
-		{"https://avatars.githubusercontent.com/u/1?v=4", "https://avatars.githubusercontent.com/u/1?v=4&s=128"},
-		{"https://avatars.githubusercontent.com/u/1", "https://avatars.githubusercontent.com/u/1?s=128"},
-		{"https://avatars.githubusercontent.com/u/1?s=999&v=4", "https://avatars.githubusercontent.com/u/1?v=4&s=128"},
-		{"https://i.imgur.com/abc1234.png", "https://i.imgur.com/abc1234t.png"},
-		{"https://i.imgur.com/a/album.png", "https://i.imgur.com/a/album.png"},
-		{"https://i.imgur.com/abc1234.png?x=1", "https://i.imgur.com/abc1234.png?x=1"},
-		{"ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi", "ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi"},
-		{"", ""},
-	}
-	for _, c := range cases {
-		if got := sizedAvatar(c.in); got != c.want {
-			t.Errorf("sizedAvatar(%q) = %q, want %q", c.in, got, c.want)
-		}
-	}
-	// A sized URL still passes the package's avatar check.
-	for _, c := range cases {
-		if err := noren.CheckAvatar(sizedAvatar(c.in)); err != nil {
-			t.Errorf("CheckAvatar(%q): %v", sizedAvatar(c.in), err)
-		}
-	}
 }

@@ -1,4 +1,4 @@
-// The wishlist, as the hub stores it (r/hub/v1 SetWishes): at most 10 items,
+// The wishlist, as the hub stores it (r/hub/v2 SetWishes): at most 10 items,
 // one per line, "<name>\t<icon>\t<cost in ugnot>". Tips received after the
 // list is saved fill the items in order. Saving a new list starts that
 // progress again from zero, so the editor says so before the owner saves.

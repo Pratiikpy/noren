@@ -1,0 +1,114 @@
+import "server-only";
+
+// The unlock service (TEST-PLAN T-9, SECURITY S-8, S-17, ADR-17). Steps:
+//   challenge  the server issues the exact text a wallet must sign: the site,
+//              purpose, page, link, a single-use nonce and an expiry. Adena
+//              does not bind the website into SignArbitrary, so the nonce does,
+//              and the text names the site so a wallet owner can see where a
+//              request really comes from.
+//   setLink    the page owner proves their address; the server seals the URL
+//              and returns the hash the owner puts on chain with SetPaidLink.
+//   status     whether the server can deliver a link as it is on chain now;
+//              the app checks it before a fan pays.
+//   reveal     a wallet proves its address; if it is the owner or the hub
+//              records that it paid to unlock the link, the URL is returned.
+
+import { randomUUID } from "node:crypto";
+
+import { getHubPage, hasUnlocked } from "@/lib/chain";
+import { config } from "@/lib/config";
+import { checkUrl, isAddress } from "@/lib/gno";
+
+import { ServiceError } from "./errors";
+import { newSalt, open, seal, secretHash } from "./linkcrypto";
+import { verifyProof } from "./proof";
+import { findLink, saveChallenge, saveLink, spendChallenge, unlockKey } from "./store";
+
+export { ServiceError };
+
+export const CHALLENGE_SECONDS = 300;
+const LINK_ID = /^[a-z0-9-]{1,24}$/;
+
+export type Purpose = "set-link" | "reveal";
+
+const now = () => Math.floor(Date.now() / 1000);
+
+function need<T>(v: T | null | undefined | false, status: number, message: string): T {
+  if (v === null || v === undefined || v === false) throw new ServiceError(status, message);
+  return v as T;
+}
+
+function checkTarget(page: unknown, link: unknown): { page: string; link: string } {
+  need(typeof page === "string" && isAddress(page), 400, "Not a page address.");
+  need(typeof link === "string" && LINK_ID.test(link), 400, "Not a paid-link id.");
+  return { page: page as string, link: link as string };
+}
+
+/** site is the origin the app is served from, shown inside the signed text. */
+export function challenge(purpose: unknown, page: unknown, link: unknown, site: string): { text: string; exp: number } {
+  need(purpose === "set-link" || purpose === "reveal", 400, "Unknown purpose.");
+  const t = checkTarget(page, link);
+  const exp = now() + CHALLENGE_SECONDS;
+  const nonce = randomUUID();
+  // The wallet shows this text before signing, so it reads as a sentence.
+  const text = JSON.stringify({
+    noren: purpose === "reveal" ? "Open a paid link I unlocked" : "Store my paid link's address",
+    site,
+    warning: `Only sign this on ${site}`,
+    purpose, page: t.page, link: t.link, nonce, exp, chain: config.chainId,
+  });
+  saveChallenge({ nonce, text, purpose: purpose as string, page: t.page, link: t.link, exp }, now());
+  return { text, exp };
+}
+
+/** Verifies a signed proof and spends its challenge; returns who signed what. */
+function spend(proof: unknown, purpose: Purpose) {
+  const v = verifyProof(proof, config.chainId);
+  if (!v.ok) throw new ServiceError(401, `The signature did not check out (${v.reason}).`);
+  let nonce = "";
+  try {
+    const parsed = JSON.parse(v.data) as { nonce?: unknown } | null;
+    nonce = parsed && typeof parsed.nonce === "string" ? parsed.nonce : "";
+  } catch {
+    throw new ServiceError(400, "That is not a Noren challenge.");
+  }
+  const c = need(spendChallenge(nonce, now()), 401, "This request expired or was already used. Try again.");
+  need(c.text === v.data && c.purpose === purpose, 401, "That is not the challenge this server issued.");
+  return { signer: v.signer, page: c.page, link: c.link };
+}
+
+export async function setLink(proof: unknown, url: unknown): Promise<{ secretHash: string }> {
+  const key = need(unlockKey(), 503, "Paid links are not set up on this Noren server yet.");
+  const { signer, page, link } = spend(proof, "set-link");
+  need(signer === page, 403, "Only the page's owner can store its paid links.");
+  need(typeof url === "string" && checkUrl(url) === null, 400, "Paid links must be http:// or https:// addresses.");
+  const hub = need(await getHubPage(page), 404, "Open your Noren page before adding paid links.");
+  const salt = newSalt();
+  const hash = secretHash(salt, link, url as string);
+  const onChain = new Map(hub.paidLinks.map((l) => [l.id, l.secretHash]));
+  saveLink(page, link, hash, seal(key, url as string, salt, `${page}|${link}|${hash}`), now(), onChain);
+  return { secretHash: hash };
+}
+
+/** Whether this server holds the URL for the link as it is on chain now. */
+export async function status(page: unknown, link: unknown): Promise<{ ready: boolean; reason?: string }> {
+  if (!unlockKey()) return { ready: false, reason: "Paid links are not set up on this Noren server yet." };
+  const t = checkTarget(page, link);
+  const hub = await getHubPage(t.page);
+  const onChain = hub?.paidLinks.find((l) => l.id === t.link);
+  if (!onChain) return { ready: false, reason: "This paid link no longer exists." };
+  if (!findLink(t.page, t.link, onChain.secretHash)) {
+    return { ready: false, reason: "The owner hasn't finished setting up this link, so it can't open yet. Don't pay for it now." };
+  }
+  return { ready: true };
+}
+
+export async function reveal(proof: unknown): Promise<{ url: string }> {
+  const key = need(unlockKey(), 503, "Paid links are not set up on this Noren server yet.");
+  const { signer, page, link } = spend(proof, "reveal");
+  const hub = need(await getHubPage(page), 404, "This page has no Noren hub page.");
+  const onChain = need(hub.paidLinks.find((l) => l.id === link), 404, "This paid link no longer exists.");
+  need(signer === page || (await hasUnlocked(page, link, signer)), 402, "This wallet has not unlocked this link yet.");
+  const sealed = need(findLink(page, link, onChain.secretHash), 404, "This link's address is not stored on this Noren server.");
+  return { url: open(key, sealed, `${page}|${link}|${onChain.secretHash}`) };
+}

@@ -112,6 +112,7 @@ export function removePaidLink(owner: string, id: string): AdenaMessage {
   return hubCall(owner, "RemovePaidLink", [id]);
 }
 
-export function unlock(fan: string, page: string, id: string, priceUgnot: number): AdenaMessage {
-  return hubCall(fan, "Unlock", [page, id], priceUgnot);
+/** secretHash is the link's hash as the buyer saw it; the hub refuses if it changed. */
+export function unlock(fan: string, page: string, id: string, secretHash: string, priceUgnot: number): AdenaMessage {
+  return hubCall(fan, "Unlock", [page, id, secretHash], priceUgnot);
 }

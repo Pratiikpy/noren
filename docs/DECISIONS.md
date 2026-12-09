@@ -171,3 +171,50 @@ Why each technical choice was made. Each record says what was decided, why, what
   - refund: −49 to −51 (the pledge line; the supporter record and seal stay);
   - fees 8,636–81,856 ugnot.
 - **Consequence:** opening a page with a new name costs about 0.6 GNOT, not 0.35. The copy says both cases.
+
+## ADR-17: the unlock service runs inside the app, on Node's built-in SQLite
+
+- **Decided:** 2026-12-09, Phase 3.3.
+- **Choice:** the unlock service is three Next.js route handlers (`/api/challenge`, `/api/paid-links`, `/api/unlock`) over `src/server/`.
+  - Storage is one `node:sqlite` file (Node 24, no native dependency) holding single-use challenges and paid-link URLs sealed with AES-256-GCM.
+  - The sealing key is `NOREN_UNLOCK_KEY` (32 bytes, base64). Without it the routes answer 503 and the rest of Noren works.
+  - The authenticated data binds each sealed URL to its page, link and on-chain hash.
+- **Why:** paid links need exactly one secret-holding component (T-9). Running it in the app keeps one deployment (ARCHITECTURE). SQLite in-process is durable, transactional and has no server to operate. `spendChallenge` marks a challenge used in a single `UPDATE … WHERE used = 0`, so a proof works once even under concurrent requests.
+- **Trust boundary:** the service decides nothing about money. Who paid is read from the hub (`HasUnlocked`), and which URL is current is fixed by the hash the owner put on chain. Losing the database means owners re-enter their URLs; buyers keep their on-chain unlocks.
+- **Rejected:**
+  - Storing the URL encrypted on chain: anyone with the key, or any future leak of it, exposes every link forever, and the ciphertext is public.
+  - A separate service process: one more deployment, for no gain at this size.
+
+## ADR-18: hub v2 packs the ema wall, pins a paid link's hash at unlock, and adds Street
+
+- **Decided:** 2026-12-09, Phases 3 and 4.
+- **Ema wall:** each wish was a struct in a chunk (measured on v1: 666 bytes for a one-character wish, 2,225 for a page's first). Chunks are now one packed string, `id|fan|height|hidden|text`, like recent supporters (ADR-15). Measured on v2: 82 bytes for a one-character wish.
+- **Unlock pins the hash:** `Unlock(page, id, secretHash)` refuses if the link's hash changed since the buyer opened it. Without this, an owner could swap a link's URL in the same block a fan pays (security review). The gnoweb Unlock button carries the hash too.
+- **Street:** `Pages(offset, count)` mixed offsets over all pages with a count of listed ones, so paging could skip pages. `Street(cursor, count)` returns listed pages with the stats Discover sorts by (supporters, tipped, reactions, opened, goal) and the cursor for the next call, reading at most 4 × count pages per call. A test walks five pages, three listed, two at a time.
+- **Path:** v1 is public on onyx and cannot change, so the release hub is v2. Pages move by the editor's upgrade flow (ADR-15).
+
+## ADR-19: page logic lives in p/page/v0; the code's deposit is charged at enable and the app budgets for it
+
+- **Decided:** 2026-12-09.
+- **Finding:** on onyx (inert code submission), gno.land's approver charges the package's storage deposit to the submitter when it enables the code, after the transaction. Adena never shows this charge.
+  - Opening a page therefore really cost about 2.3 GNOT, not 0.6: the home template locked 17,681 bytes of code.
+  - A wallet that could not pay it was left with a redeploy parked forever. The approver checks a redeploy over a live package once; nym-sealfan001 went live only after it was funded and resubmitted.
+- **Measured** (deployer balance change around each enable, minus the fee):
+
+  | realm | bytes |
+  |---|---|
+  | empty realm | 1,757 |
+  | old template (own logic) | 17,681 |
+  | logic moved to a package | 10,006 |
+  | same, without the hub import | 9,859 |
+  | a Page value plus Render only | 3,726 |
+  | final template | **7,158** |
+
+- **Choice:**
+  - The page logic moves to `gno.land/p/nym-noren001/page/v0`: validation, Set and Publish, Manifest, Card, Render, the edit form and photo sizing. It is stored once and paid by Noren.
+  - A page realm keeps its owner, a `page.Page` value (never returned), Set, Publish and Render. The app reads content with qeval `pg.Fields()`, falling back to `Fields()` for older templates.
+  - Per-page `Card` and `Manifest` are dropped. The package's `Card` serves other projects (F15), and template detection replaced Manifest.
+  - `Set` stays so gno.land's edit form keeps working. Prefilling a five-field Publish form with tab-separated links is NOT VERIFIED to round-trip.
+- **App:** `costs.ts` budgets `homeCode` 7,600 bytes for every claim and upgrade, so the balance check covers the enable charge. The editor tells users part of the cost comes after Adena. A parked upgrade is detected (`vm/qpkgmeta_json` `pending`) and explained, including "add GNOT, then Try again" when the wallet is short.
+- **True cost of a page now:** about 1.3 GNOT with a new name (2,342 + 3,147 + 7,158 bytes, plus fees), about 1.05 GNOT with an owned name.
+- **Rejected:** keeping page content in a shared Noren realm, which would be cheaper. It breaks the promise that a page lives in its owner's own realm.

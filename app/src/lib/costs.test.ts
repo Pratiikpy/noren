@@ -17,14 +17,17 @@ describe("measured costs", () => {
   });
 
   it("budgets storage above every measured transaction", () => {
-    expect(storage.claim(true)).toBeGreaterThan(2_342 + 3_147);
-    expect(storage.claim(false)).toBeGreaterThan(3_206);
+    expect(storage.claim(true)).toBeGreaterThan(2_342 + 3_147 + 7_158);
+    expect(storage.claim(false)).toBeGreaterThan(3_206 + 7_158);
+    expect(storage.upgrade()).toBeGreaterThan(3_094 + 7_158);
     expect(storage.tip(true, "")).toBeGreaterThan(1_105);
     expect(storage.tip(false, "")).toBeGreaterThan(89);
     // A supporter's first pledge to a goal: 581 (bucket new) and 125 (bucket existing).
     expect(storage.pledge(false, true, "")).toBeGreaterThan(581);
     expect(storage.goal("Storage test goal")).toBeGreaterThan(1_487);
     expect(STORAGE.publish).toBeGreaterThan(67);
+    expect(storage.paidLink("Zine PDF (full issue)")).toBeGreaterThan(1_081);
+    expect(storage.unlock(true)).toBeGreaterThan(709);
     expect(storage.wishes(2, ["Risograph ink", "brush", "2000000"].join("\t") + "\n" + ["Stapler 暖簾", "gift", "3000000"].join("\t"))).toBeGreaterThan(1_385);
   });
 

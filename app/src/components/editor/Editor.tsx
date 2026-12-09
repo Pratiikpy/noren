@@ -19,6 +19,7 @@ import { burstFrom, toast } from "../Toast";
 
 import { EXAMPLE_DRAFT, nymName, parseBulk, validate, type Draft } from "./draft";
 import { GoalPanel } from "./GoalPanel";
+import { PaidLinkPanel } from "./PaidLinkPanel";
 import { WishPanel } from "./WishPanel";
 import { PublishDialog, type PublishPlan } from "./PublishDialog";
 
@@ -40,6 +41,11 @@ function claimCostUgnot(registersName: boolean): number {
     settings: { unit: "matcha", priceUgnot: 1_000_000, thanks: "", listed: true },
   });
   return feeUgnot(sample) + depositUgnot(storage.claim(registersName));
+}
+
+/** The most moving a page onto the current template can cost. */
+function upgradeCostUgnot(): number {
+  return claimCostUgnot(false) - depositUgnot(storage.claim(false)) + depositUgnot(storage.upgrade());
 }
 
 /** What the landing page hands the editor: a name stem and a curtain. */
@@ -378,13 +384,20 @@ export function Editor({ start = {} }: { start?: EditorStart }) {
             </div>
           )}
 
+          {existing && (
+            <div className="fs">
+              <h3><em className={existing.hub?.paidLinks.length ? "ok" : ""}>{existing.hub?.paidLinks.length ? "✓" : "8"}</em>Paid links<small>限定</small></h3>
+              <PaidLinkPanel owner={address} hub={existing.hub} onChanged={() => setReload((n) => n + 1)} />
+            </div>
+          )}
+
           <div className="pub">
             <div className="row2">
               <span className="hanko" style={{ width: 36, height: 36, fontSize: 16 }}>開</span>
               <div>
                 <b style={{ fontFamily: "var(--round)" }}>{existing ? "Publish your changes" : "Ready to open?"}</b>
                 <small style={{ display: "block" }}>
-                  {existing?.home === "outdated" ? "One signature in Adena · moves your page to the newest Noren template, keeping your content" : existing?.home === "current" ? "One signature in Adena · a small network fee" : `One signature in Adena · up to ${gnot(claimCostUgnot(!nameLocked && !draft.useAddress))} GNOT of network fee and storage deposit, paid to gno.land, not Noren. It charges only what is used.`}
+                  {existing?.home === "outdated" ? `One signature in Adena · moves your page to the newest Noren template, keeping your content · up to ${gnot(upgradeCostUgnot())} GNOT of network fee and storage` : existing?.home === "current" ? "One signature in Adena · a small network fee" : `One signature in Adena · up to ${gnot(claimCostUgnot(!nameLocked && !draft.useAddress))} GNOT of network fee and storage deposit, paid to gno.land, not Noren. Part of it is taken when gno.land switches on your page a moment later, so Adena shows less; it charges only what is used.`}
                 </small>
               </div>
             </div>

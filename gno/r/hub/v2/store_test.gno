@@ -96,3 +96,17 @@ func TestRecentsPackAndCap(t *testing.T) {
 	pushRecent(p, recent{fan: address(fakeAddr("rr", 99)), ugnot: 1, at: 1, kind: "pledge", msg: ""})
 	uassert.Equal(t, "", recentsOf(p)[0].msg)
 }
+
+func TestEmaPacking(t *testing.T) {
+	in := []emaEntry{
+		{id: 1, fan: address(fakeAddr("ee", 1)), at: 10, text: "a|b"},
+		{id: 2, fan: address(fakeAddr("ee", 2)), at: 11, hidden: true, text: "暖簾"},
+	}
+	out := decodeEma(encodeEma(in))
+	uassert.Equal(t, 2, len(out))
+	uassert.Equal(t, "a|b", out[0].text)
+	uassert.True(t, out[1].hidden)
+	uassert.Equal(t, int64(11), out[1].at)
+	uassert.Equal(t, 2, out[1].id)
+	uassert.Equal(t, 0, len(decodeEma("")))
+}

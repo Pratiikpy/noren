@@ -5,10 +5,11 @@ import QRCode from "qrcode";
 import { useEffect, useRef, useState } from "react";
 
 import { send, WalletError, networkName } from "@/lib/adena";
-import { getHomeFields, getHomeSource, getHubPage } from "@/lib/chain";
+import { balanceUgnot, getHomeFields, getHomeSource, getHubPage, isRedeployPending } from "@/lib/chain";
 import { isCurrentTemplate } from "@/lib/home-source";
 import { config } from "@/lib/config";
-import { storage } from "@/lib/costs";
+import { gnot } from "@/lib/gno";
+import { depositUgnot, STORAGE, storage } from "@/lib/costs";
 import { claimMessages, openPage, publish } from "@/lib/tx";
 
 import { Koban, type Face } from "../Koban";
@@ -72,7 +73,9 @@ export function PublishDialog({ plan, onClose, onDone }: { plan: PublishPlan; on
       const hash = await send(messages, { storageBytes:
           plan.mode === "edit"
             ? storage.publish(Object.values(content).join(""))
-            : storage.claim(!!plan.register), memo: "noren publish" });
+            : plan.mode === "upgrade"
+              ? storage.upgrade()
+              : storage.claim(!!plan.register), memo: "noren publish" });
       setTx(hash);
       mark(approveIndex, "ok");
       await waitLive(plan, content.name);
@@ -165,6 +168,16 @@ async function waitLive(plan: PublishPlan, expectedName: string): Promise<void> 
       /* the node can lag a block behind; keep waiting */
     }
     await new Promise((r) => setTimeout(r, 3000));
+  }
+  if (plan.mode !== "edit" && (await isRedeployPending(plan.homePath).catch(() => false))) {
+    // gno.land takes the code's storage deposit when it enables it; a wallet
+    // that cannot pay it leaves the code parked (ADR-19).
+    const code = depositUgnot(STORAGE.homeCode);
+    const held = await balanceUgnot(plan.owner).catch(() => code);
+    if (held < code) {
+      throw new Error(`Your transaction went through, but gno.land needs about ${gnot(code)} GNOT in your wallet to switch on your page's code, and it holds ${gnot(held)} GNOT. Add GNOT (the testnet faucet is free), then press Try again.`);
+    }
+    throw new Error("The transaction went through, but gno.land's approver didn't switch your page to the new code, so it won't look again by itself. Press Try again to send it once more: it costs only the network fee, and your page keeps working meanwhile.");
   }
   throw new Error("The transaction went through, but gno.land hasn't enabled the page yet. It usually takes a minute; refresh this page in a little while.");
 }

@@ -123,7 +123,7 @@ function NavView({ pathname }: { pathname: string }) {
             <Dropdown label="Product" items={PRODUCT}>
               <div className="promo">
                 <Koban face="wink" style={{ width: 80, display: "block" }} />
-                <div><b>Open in 2 minutes</b><small>Free name, one signature, about 0.6 GNOT of network fee and deposit.</small></div>
+                <div><b>Open in 2 minutes</b><small>Free name, one signature, about 1.3 GNOT of network fee and storage deposit.</small></div>
                 <Link className="btn b-shu sm" href="/make">Start</Link>
               </div>
             </Dropdown>

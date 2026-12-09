@@ -8,7 +8,7 @@ import { config } from "./config";
 import { isAddress, isNymName } from "./gno";
 import { homePath } from "./home-source";
 import { results, type Decoded, type TypedValue } from "./typed";
-import { toEma, toHubPage, type Ema, type HubPage } from "./views";
+import { toEma, toHubPage, toStreetPage, type Ema, type HubPage, type StreetPage } from "./views";
 
 let providerPromise: Promise<GnoJSONRPCProvider> | null = null;
 
@@ -50,9 +50,26 @@ export async function getEma(owner: string, count = 30): Promise<Ema[]> {
   return Array.isArray(list) ? list.map(toEma) : [];
 }
 
-export async function listPages(offset = 0, count = 50): Promise<string[]> {
-  const [list] = await evalJSON(config.hubPath, `Pages(${offset}, ${count})`);
-  return Array.isArray(list) ? list.filter((x): x is string => typeof x === "string") : [];
+/**
+ * One call's worth of the Noren street: listed pages in opening order from
+ * cursor, and the cursor for the next call (0 when there are no more).
+ */
+export async function getStreet(cursor = 0, count = 50): Promise<{ pages: StreetPage[]; next: number }> {
+  const [list, next] = await evalJSON(config.hubPath, `Street(${Math.max(0, Math.trunc(cursor))}, ${Math.max(1, Math.min(50, Math.trunc(count)))})`);
+  return { pages: Array.isArray(list) ? list.map(toStreetPage) : [], next: typeof next === "number" ? next : 0 };
+}
+
+/** Every listed page, following the cursor (bounded to 40 calls, 2,000 pages). */
+export async function getWholeStreet(): Promise<StreetPage[]> {
+  const out: StreetPage[] = [];
+  let cursor = 0;
+  for (let i = 0; i < 40; i++) {
+    const { pages, next } = await getStreet(cursor, 50);
+    out.push(...pages);
+    if (!next) break;
+    cursor = next;
+  }
+  return out;
 }
 
 export async function addressOf(name: string): Promise<string> {
@@ -85,7 +102,12 @@ export type HomeStatus =
 /** What is deployed at a home realm path. */
 export async function getHomeStatus(path: string): Promise<HomeStatus> {
   try {
-    const r = await evalJSON(path, "Fields()");
+    // Pages on the current template keep their content in pg (page/v0);
+    // pages on older templates have a Fields() function instead.
+    const r = await evalJSON(path, "pg.Fields()").catch((e: unknown) => {
+      if (isMissingPackage(e)) throw e;
+      return evalJSON(path, "Fields()");
+    });
     const [name, bio, avatar, theme, links] = r.map((v) => (typeof v === "string" ? v : ""));
     return { kind: "noren", fields: { name, bio, avatar, theme, links } };
   } catch (e) {
@@ -189,4 +211,29 @@ export async function getHomeSource(path: string): Promise<string> {
 export async function pledgeOf(page: string, goalId: number, fan: string): Promise<number> {
   const [held] = await evalJSON(config.hubPath, `PledgeOf(${arg(page)}, ${Math.trunc(goalId)}, ${arg(fan)})`);
   return typeof held === "number" ? held : 0;
+}
+
+/** Whether fan has paid to unlock a page's paid link (hub HasUnlocked). */
+export async function hasUnlocked(page: string, link: string, fan: string): Promise<boolean> {
+  const [yes] = await evalJSON(config.hubPath, `HasUnlocked(${arg(page)}, ${arg(link)}, ${arg(fan)})`);
+  return yes === true;
+}
+
+/**
+ * Whether a newer version of a package is waiting for gno.land's approver
+ * (vm/qpkgmeta_json "pending"). The approver checks a redeploy over a live
+ * package once; if it did not enable it, only a resubmission is checked again
+ * (gnomcp networks reference, "Parking").
+ */
+export async function isRedeployPending(path: string): Promise<boolean> {
+  const p = await provider();
+  const r = await p.abciQuery({ path: "vm/qpkgmeta_json", data: new TextEncoder().encode(path), height: 0, prove: false });
+  const raw = r.response?.ResponseBase?.Data;
+  if (!raw) return false;
+  try {
+    const meta = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(raw), (c) => c.charCodeAt(0)))) as { pending?: boolean };
+    return meta.pending === true;
+  } catch {
+    return false;
+  }
 }

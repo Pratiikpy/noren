@@ -1,0 +1,28 @@
+{
+ "signed": {
+  "chain_id": "onyx-1",
+  "account_number": "0",
+  "sequence": "0",
+  "fee": {
+   "amount": [],
+   "gas": "0"
+  },
+  "msgs": [
+   {
+    "type": "sign/MsgSignData",
+    "value": {
+     "signer": "g15xvy5ahp06k54q3acne7z4vlsee9h6ec2yf8ey",
+     "data": "eyJwYWdlIjoiZzE3Nm5mdzh1Y3V5cnY3a3BkempxdWd4NHp2dWo4ZzJmOGR3dWQ1ZCIsImxpbmsiOiJjb21taXNzaW9ucyIsIm5vbmNlIjoiNGZmZTYwN2QtYjlhNS00MDFlLTg1OTItMDM1NzdmZGZmMTYxIiwiZXhwIjoxNzk2Nzg5NDY1fQ=="
+    }
+   }
+  ],
+  "memo": ""
+ },
+ "signature": {
+  "pubKey": {
+   "typeUrl": "/tm.PubKeySecp256k1",
+   "value": "Aw3kC+HZxp194gl5duXDRfLtSuYCTPafWUsHD2lvNORD"
+  },
+  "signature": "gf3S2HqrVc9aSStm8y92qUO3ui5MeQ7zvbYw+Qd/zzd+ohJwk40c6PYZywRAO49SujSVoM69qm4e3UMNz4aErA=="
+ }
+}

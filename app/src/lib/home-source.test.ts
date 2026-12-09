@@ -24,11 +24,12 @@ describe("homeFiles", () => {
     expect(files[0].body).toBe('module = "gno.land/r/nym-hanamori001/home"\ngno = "0.9"\nprivate = true\n');
     expect(src).toContain('const homePath = "gno.land/r/nym-hanamori001/home"');
     expect(src).toContain(`var owner = address("${OWNER}") // noren:owner`);
-    expect(src).toContain(`setField(noren.SlotName, ${goString(content.name)})`);
+    const args = [content.name, content.bio, content.avatar, content.theme, content.links].map(goString).join(", ");
+    expect(src).toContain(`pg = page.New(owner, homePath, ${args})`);
     expect(src).not.toContain("nym-noren001/home");
     expect(src).not.toContain("g176nfw8ucuyrv7kpdzjqugx4zvuj8g2f8dwud5d");
     // the hub import is not the template path and must stay
-    expect(src).toContain('"gno.land/r/nym-noren001/hub/v1"');
+    expect(src).toContain('"gno.land/r/nym-noren001/hub/v2"');
   });
 
   it("rejects bad namespaces and owners", () => {

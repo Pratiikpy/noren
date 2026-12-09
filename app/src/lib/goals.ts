@@ -1,4 +1,4 @@
-// The rules of an all-or-nothing goal, as the hub enforces them (r/hub/v1:
+// The rules of an all-or-nothing goal, as the hub enforces them (r/hub/v2:
 // SetGoal, Pledge, CancelGoal, Withdraw, Refund). Checking them here lets the
 // app explain a problem before Adena opens, instead of after the chain
 // refuses.

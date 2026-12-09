@@ -40,6 +40,6 @@ describe.runIf(process.env.NOREN_TEST_RPC !== "off")("chain reads", () => {
     expect(r?.address).toBe(TEST1);
     expect(r?.hub?.priceUgnot).toBe(1_000_000);
     expect(await chain.resolvePage("not a handle")).toBeNull();
-    expect(await chain.listPages()).toContain(TEST1);
+    expect((await chain.getWholeStreet()).map((p) => p.owner)).toContain(TEST1);
   });
 });

@@ -105,10 +105,6 @@ type emaEntry struct {
 	hidden bool
 }
 
-type emaChunk struct {
-	entries []emaEntry
-}
-
 type page struct {
 	owner      address
 	unit       string
@@ -128,14 +124,14 @@ type page struct {
 	linkSeq    int
 	emaSeq     int
 	emaFirst   int // index of the oldest chunk still kept
-	pinned     []emaEntry
+	pinnedLog  string // packed pinned wishes, see ema.gno
 }
 
 type state struct {
 	pages  *bptree.BPTree // owner address -> *page
 	order  *bptree.BPTree // zero-padded opening number -> owner address (directory)
 	opened int
-	ema    *bptree.BPTree // e/<page>/<chunk> -> *emaChunk
+	ema    *bptree.BPTree // e/<page>/<chunk> -> packed chunk string, see ema.gno
 	admin  address
 	frozen bool // stops new goals and new paid links in this version
 }

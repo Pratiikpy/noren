@@ -210,7 +210,7 @@ func Ema(page string, count int) []EmaView {
 	}
 	out := []EmaView{}
 	seen := map[int]bool{}
-	for _, e := range p.pinned {
+	for _, e := range pinnedOf(p) {
 		out = append(out, EmaView{ID: e.id, Fan: e.fan.String(), Text: e.text, Height: e.at, Hidden: e.hidden, Pinned: true})
 		seen[e.id] = true
 	}
@@ -222,20 +222,50 @@ func Ema(page string, count int) []EmaView {
 	return out
 }
 
-// Pages returns up to count listed pages in opening order, starting after
-// offset pages.
-func Pages(offset, count int) []string {
-	if count < 1 || count > 100 {
+// StreetView is one listed page on the Noren street (Discover).
+type StreetView struct {
+	Owner       string
+	Unit        string
+	PriceUgnot  int64
+	Supporters  int
+	TippedUgnot int64
+	Reactions   int
+	OpenedAt    int64
+	HasGoal     bool
+}
+
+// Street returns up to count listed pages in the order they opened, starting
+// at cursor (0 for the first call), and the cursor for the next call (0 when
+// there are no more). One call reads at most 4 × count pages, so its cost is
+// bounded however many pages are unlisted; a short result with a non-zero
+// next cursor only means the scan stopped there.
+func Street(cursor, count int) (pages []StreetView, next int) {
+	if count < 1 || count > 50 {
 		count = 20
 	}
-	out := []string{}
-	st.order.IterateByOffset(offset, count*4, func(_ string, v any) bool {
+	if cursor < 0 {
+		cursor = 0
+	}
+	out := []StreetView{}
+	scanned := 0
+	st.order.IterateByOffset(cursor, count*4, func(_ string, v any) bool {
+		scanned++
 		if p := getPage(v.(string)); p != nil && p.listed {
-			out = append(out, v.(string))
+			reactions := 0
+			for _, n := range p.reactions {
+				reactions += n
+			}
+			out = append(out, StreetView{
+				Owner: p.owner.String(), Unit: p.unit, PriceUgnot: p.price, Supporters: p.supporters,
+				TippedUgnot: p.tipped, Reactions: reactions, OpenedAt: p.openedAt, HasGoal: currentGoal(p) != nil,
+			})
 		}
 		return len(out) >= count
 	})
-	return out
+	if cursor+scanned < st.order.Size() {
+		next = cursor + scanned
+	}
+	return out, next
 }
 
 // Frozen reports whether this hub version still takes new goals and paid links.

@@ -1,4 +1,4 @@
-// Typed views of the Noren hub's getters (gno/r/hub/v1/reads.gno). The field
+// Typed views of the Noren hub's getters (gno/r/hub/v2/reads.gno). The field
 // lists must match the Go structs' field order exactly; views.test.ts checks
 // them against the Go source.
 
@@ -75,5 +75,21 @@ export function toHubPage(v: Decoded): HubPage {
     recent: list(f.Recent).map(toRecent), goal: toGoal(f.Goal), goals: n(f.Goals),
     wishes: list(f.Wishes).map(toWish), paidLinks: list(f.PaidLinks).map(toPaidLink),
     emaCount: n(f.EmaCount), height: n(f.Height),
+  };
+}
+
+export const STREET_FIELDS = ["Owner", "Unit", "PriceUgnot", "Supporters", "TippedUgnot", "Reactions", "OpenedAt", "HasGoal"] as const;
+
+/** One listed page on the Noren street (hub Street). */
+export type StreetPage = {
+  owner: string; unit: string; priceUgnot: number; supporters: number; tippedUgnot: number;
+  reactions: number; openedAt: number; hasGoal: boolean;
+};
+
+export function toStreetPage(v: Decoded): StreetPage {
+  const f = struct(v, STREET_FIELDS);
+  return {
+    owner: s(f.Owner), unit: s(f.Unit), priceUgnot: n(f.PriceUgnot), supporters: n(f.Supporters),
+    tippedUgnot: n(f.TippedUgnot), reactions: n(f.Reactions), openedAt: n(f.OpenedAt), hasGoal: b(f.HasGoal),
   };
 }

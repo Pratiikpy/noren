@@ -33,14 +33,8 @@ export function homeFiles(namespace: string, owner: string, content: HomeContent
   const path = homePath(namespace);
   if (!HOME_TEMPLATE.includes(TEMPLATE_OWNER)) throw new Error("home template has no owner marker");
   if (!CONTENT_RE.test(HOME_TEMPLATE)) throw new Error("home template has no content block");
-  const block =
-    "\t// noren:content-begin\n" +
-    `\tsetField(noren.SlotName, ${goString(content.name)})\n` +
-    `\tsetField(noren.SlotBio, ${goString(content.bio)})\n` +
-    `\tsetField(noren.SlotAvatar, ${goString(content.avatar)})\n` +
-    `\tsetField(noren.SlotTheme, ${goString(content.theme)})\n` +
-    `\tsetField(noren.SlotLinks, ${goString(content.links)})\n` +
-    "\t// noren:content-end\n";
+  const args = [content.name, content.bio, content.avatar, content.theme, content.links].map(goString).join(", ");
+  const block = "\t// noren:content-begin\n" + `\tpg = page.New(owner, homePath, ${args})\n` + "\t// noren:content-end\n";
   const source = HOME_TEMPLATE
     .split(TEMPLATE_PATH).join(path)
     .replace(TEMPLATE_OWNER, `var owner = address("${owner}") // noren:owner`)

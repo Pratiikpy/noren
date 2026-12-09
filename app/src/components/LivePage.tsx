@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+
+import { hasUnlocked } from "@/lib/chain";
 
 import { config } from "@/lib/config";
 import { useWallet } from "@/lib/use-wallet";
@@ -12,6 +14,7 @@ import { Icon } from "./Sprite";
 import { PledgeSheet } from "./pay/PledgeSheet";
 import { RefundSheet } from "./pay/RefundSheet";
 import { TipSheet } from "./pay/TipSheet";
+import { UnlockSheet } from "./pay/UnlockSheet";
 
 /**
  * A page as its visitors use it. The card is read from the chain on the
@@ -22,10 +25,36 @@ export function LivePage({ initial, hasHome }: { initial: PageCardData; hasHome:
   const router = useRouter();
   const wallet = useWallet();
   const [sheet, setSheet] = useState<"tip" | "pledge" | "refund" | null>(null);
+  const [paidLink, setPaidLink] = useState<string | null>(null);
   const gnoweb = `${config.gnowebUrl}/u/${initial.handle}`;
   const hub = initial.hub;
-  const close = () => setSheet(null);
-  const reread = () => router.refresh();
+  const close = () => {
+    setSheet(null);
+    setPaidLink(null);
+  };
+  const reread = () => {
+    router.refresh();
+    setRecheck((n) => n + 1);
+  };
+  // Which paid links the connected wallet has unlocked, read from the hub.
+  const [recheck, setRecheck] = useState(0);
+  const [unlockedFor, setUnlocked] = useState<{ viewer: string; ids: Set<string> }>({ viewer: "", ids: new Set() });
+  const viewer = wallet.state.status === "connected" ? wallet.state.account.address : "";
+  const linkIds = (hub?.paidLinks ?? []).map((l) => l.id).join(",");
+  useEffect(() => {
+    if (!viewer || !hub || !linkIds) return;
+    let gone = false;
+    const ids = linkIds.split(",");
+    Promise.all(ids.map((id) => (viewer === hub.owner ? Promise.resolve(true) : hasUnlocked(hub.owner, id, viewer)))).then(
+      (yes) => !gone && setUnlocked({ viewer, ids: new Set(ids.filter((_, i) => yes[i])) }),
+      () => undefined,
+    );
+    return () => {
+      gone = true;
+    };
+  }, [viewer, hub, linkIds, recheck]);
+  // Only ever show the unlocks of the wallet that is connected now.
+  const unlocked = viewer && unlockedFor.viewer === viewer ? unlockedFor.ids : new Set<string>();
 
   return (
     <section className="stage public">
@@ -33,7 +62,7 @@ export function LivePage({ initial, hasHome }: { initial: PageCardData; hasHome:
         <article className="pubcard" aria-label={`${initial.name}'s page`}>
           <PageCard
             data={initial}
-            actions={hub ? { onTip: () => setSheet("tip"), onPledge: () => setSheet("pledge"), onRefund: () => setSheet("refund") } : {}}
+            actions={hub ? { onTip: () => setSheet("tip"), onPledge: () => setSheet("pledge"), onRefund: () => setSheet("refund"), onUnlock: (id) => setPaidLink(id), onOpenPaid: (id) => setPaidLink(id), unlocked } : {}}
             live
           />
         </article>
@@ -48,6 +77,9 @@ export function LivePage({ initial, hasHome }: { initial: PageCardData; hasHome:
       {sheet === "tip" && hub && <TipSheet hub={hub} name={initial.name} wallet={wallet} onClose={close} onPaid={reread} />}
       {sheet === "pledge" && hub?.goal && (
         <PledgeSheet hub={hub} goal={hub.goal} name={initial.name} height={initial.height} blockSeconds={initial.blockSeconds} wallet={wallet} onClose={close} onPaid={reread} />
+      )}
+      {paidLink && hub?.paidLinks.some((l) => l.id === paidLink) && (
+        <UnlockSheet hub={hub} link={hub.paidLinks.find((l) => l.id === paidLink)!} name={initial.name} wallet={wallet} onClose={close} onPaid={reread} />
       )}
       {sheet === "refund" && hub?.goal && <RefundSheet hub={hub} goal={hub.goal} wallet={wallet} onClose={close} onPaid={reread} />}
     </section>

@@ -276,14 +276,20 @@ func unlockPrefix(p *page, l paidLink) string {
 }
 
 // Unlock pays a paid link's exact price to the page's owner and records that
-// the caller unlocked it. A wallet pays once per link.
-func Unlock(cur realm, page address, id string) {
+// the caller unlocked it. A wallet pays once per link. secretHash is the
+// link's hash as the buyer saw it: if the owner changed the link since (a new
+// URL means a new hash), the unlock is refused instead of paying for a link
+// the buyer did not choose.
+func Unlock(cur realm, page address, id, secretHash string) {
 	amount := receivedUgnot(0, cur)
 	p := mustPage(page.String())
 	fan := payerFor(0, cur, p)
 	i := findPaidLink(p, id)
 	if i < 0 {
 		panic("no such paid link")
+	}
+	if p.paidLinks[i].secretHash != secretHash {
+		panic("this paid link changed since you opened it; reload the page")
 	}
 	if amount != p.paidLinks[i].price {
 		panic("attach exactly the link's price")

@@ -68,6 +68,13 @@ function textBytes(s: string): number {
 export const STORAGE = {
   register: 2_500,
   page: 3_400,
+  /**
+   * The home realm's code. gno.land charges it to the page owner when its
+   * approver enables the code, a moment after the signature, and Adena does
+   * not show it (ADR-19). Measured: 7,158 bytes for the page/v0 template
+   * (17,681 for the template that carried its own logic).
+   */
+  homeCode: 7_600,
   publish: 120,
   tipFirst: 1_200,
   tipRepeat: 120,
@@ -78,7 +85,9 @@ export const STORAGE = {
 
 export const storage = {
   /** Opening a page, with or without registering a new name in the same signature. */
-  claim: (registersName: boolean) => STORAGE.page + (registersName ? STORAGE.register : 0),
+  claim: (registersName: boolean) => STORAGE.homeCode + STORAGE.page + (registersName ? STORAGE.register : 0),
+  /** Moving a page onto the current template: its code again, plus a hub page if new. */
+  upgrade: () => STORAGE.homeCode + STORAGE.page,
   /** Publishing content; new text can only grow storage by its own size. */
   publish: (contentText: string) => STORAGE.publish + textBytes(contentText),
   tip: (firstTime: boolean, message: string) => (firstTime ? STORAGE.tipFirst : STORAGE.tipRepeat) + textBytes(message),
@@ -88,6 +97,10 @@ export const storage = {
   goal: (title: string) => STORAGE.goal + textBytes(title),
   /** Measured: a first list of 2 wishes stored 1,385 bytes (one struct per wish). */
   wishes: (count: number, encoded: string) => 200 + count * 600 + textBytes(encoded),
+  /** Measured: a first paid link with a 21-character label stored 1,081 bytes. */
+  paidLink: (label: string) => 1_200 + textBytes(label),
+  /** An unlock counts as support and records the wallet per link. */
+  unlock: (newSupporter: boolean) => (newSupporter ? STORAGE.tipFirst : STORAGE.tipRepeat) + STORAGE.pledgeRecord,
 };
 
 /** The deposit for a number of bytes, in ugnot. */
