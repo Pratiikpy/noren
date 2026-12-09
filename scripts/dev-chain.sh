@@ -7,5 +7,5 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CHECKOUT="${1:-$ROOT/../gno}"
 python "$ROOT/scripts/sync-deps.py" "$CHECKOUT" >/dev/null
 exec gnodev local -no-examples -extra-root "$ROOT/gno" \
-  -paths gno.land/r/nym-noren001/hub/v0,gno.land/r/nym-noren001/home \
+  -paths gno.land/r/nym-noren001/hub/v1,gno.land/r/nym-noren001/home \
   -no-watch -web-listener 127.0.0.1:8899

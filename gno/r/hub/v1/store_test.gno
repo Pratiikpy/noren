@@ -59,3 +59,40 @@ func TestLineHelpers(t *testing.T) {
 	uassert.False(t, strings.Contains(dropLine(b, "g1a"), "g1a|"))
 	uassert.True(t, strings.Contains(dropLine(b, "g1a"), "g1ab|"))
 }
+
+func TestFirstRecordsShareTheTopBucket(t *testing.T) {
+	prefix := "t/top/"
+	// Fans whose addresses start differently still share level 0 until it
+	// holds BucketCap lines, so a new page's first supporters add one line
+	// each instead of one tree entry each.
+	for i, path := range []string{"aa", "qq", "zz", "77"} {
+		setRecord(prefix, fakeAddr(path, i), []string{"1"})
+	}
+	n := 0
+	buckets.Iterate(prefix, prefix+"~", func(k string, v any) bool {
+		n++
+		uassert.Equal(t, prefix, k)
+		uassert.Equal(t, 4, lineCount(v.(string)))
+		return false
+	})
+	uassert.Equal(t, 1, n)
+}
+
+func TestRecentsPackAndCap(t *testing.T) {
+	p := &page{}
+	uassert.Equal(t, 0, len(recentsOf(p)))
+	for i := 1; i <= RecentSize+3; i++ {
+		pushRecent(p, recent{fan: address(fakeAddr("rr", i)), ugnot: int64(i), at: int64(100 + i), kind: "tip", msg: "a|b " + strconv.Itoa(i)})
+	}
+	rs := recentsOf(p)
+	uassert.Equal(t, RecentSize, len(rs))
+	// Newest first, every field intact, "|" inside a message kept.
+	uassert.Equal(t, int64(RecentSize+3), rs[0].ugnot)
+	uassert.Equal(t, int64(100+RecentSize+3), rs[0].at)
+	uassert.Equal(t, "tip", rs[0].kind)
+	uassert.Equal(t, "a|b "+strconv.Itoa(RecentSize+3), rs[0].msg)
+	uassert.Equal(t, address(fakeAddr("rr", RecentSize+3)), rs[0].fan)
+	uassert.Equal(t, int64(4), rs[RecentSize-1].ugnot)
+	pushRecent(p, recent{fan: address(fakeAddr("rr", 99)), ugnot: 1, at: 1, kind: "pledge", msg: ""})
+	uassert.Equal(t, "", recentsOf(p)[0].msg)
+}

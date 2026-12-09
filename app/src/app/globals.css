@@ -195,11 +195,11 @@ p{margin:0}
 .bk .tag{margin-top:auto;font-family:var(--round);font-weight:800;font-size:12.5px;color:var(--shu)}
 .bk .tag.off{color:var(--ink3)}
 .steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:40px}
-.st{background:#fff;border:1.5px solid var(--hair);border-radius:24px;padding:24px;box-shadow:var(--soft)}
-.st .n{display:flex;align-items:baseline;gap:8px;font-family:var(--round);font-weight:800;color:var(--shu);font-size:30px;line-height:1}
-.st .n small{font-family:var(--jp);font-size:13px;color:var(--kin);letter-spacing:.1em}
-.st b{display:block;margin-top:12px;font-family:var(--round);font-weight:800;font-size:18px}
-.st p{color:var(--ink2);font-size:15px;margin-top:6px}
+.steps .st{background:#fff;border:1.5px solid var(--hair);border-radius:24px;padding:24px;box-shadow:var(--soft)}
+.steps .st .n{display:flex;align-items:baseline;gap:8px;font-family:var(--round);font-weight:800;color:var(--shu);font-size:30px;line-height:1}
+.steps .st .n small{font-family:var(--jp);font-size:13px;color:var(--kin);letter-spacing:.1em}
+.steps .st b{display:block;margin-top:12px;font-family:var(--round);font-weight:800;font-size:18px}
+.steps .st p{color:var(--ink2);font-size:15px;margin-top:6px}
 .try{margin:22px auto 0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
 @media (max-width:860px){.steps,.try{grid-template-columns:minmax(0,1fr)}}
 .tb{background:#fff;border:1.5px solid var(--hair);box-shadow:var(--soft);border-radius:26px;padding:22px;min-width:0}
@@ -583,3 +583,17 @@ p{margin:0}
 .try .mini .pgf{display:none}
 .try{align-items:start}
 .gal{gap:20px}
+/* The tip sheet rises over the whole page in the app (the prototype drew it
+   inside a phone frame). */
+.tipm{position:fixed;inset:0;z-index:60;background:rgba(42,36,64,.45);display:flex;align-items:flex-end;justify-content:center;animation:fadein .25s}
+.tipm .sheet{position:relative;width:min(460px,100%);max-height:92vh;transform:none;animation:sheetup .45s cubic-bezier(.2,.9,.2,1.1)}
+.tipm .sheet:focus{outline:none}
+.tipm .sheet input[type=text]:not(.pwyw input){width:100%;font:inherit;font-size:14px;border:1.5px solid var(--hair2);border-radius:999px;padding:9px 14px;margin-bottom:10px;background:#fff;color:var(--ink)}
+.tipm .go:disabled{opacity:.55;cursor:not-allowed}
+.tipm .warnbox{text-align:left;margin-bottom:12px}
+@keyframes sheetup{from{transform:translateY(105%)}}
+@keyframes fadein{from{opacity:0}}
+@media (prefers-reduced-motion:reduce){.tipm,.tipm .sheet{animation:none}}
+.stamps .stamp{font-size:.52rem;text-decoration:none;overflow:hidden}
+.stamps .stamp b{display:block;font-family:var(--jp);font-size:15px;line-height:1}
+.stamps a.stamp:hover{transform:rotate(0) scale(1.08)}

@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 
 import { LivePage } from "@/components/LivePage";
-import { chainHeight, getEma, resolvePage } from "@/lib/chain";
+import { chainHeight, getEma, getSeals, nameOf, resolvePage } from "@/lib/chain";
 import { config } from "@/lib/config";
 
 type Props = { params: Promise<{ handle: string }> };
@@ -23,7 +23,16 @@ export default async function HandlePage({ params }: Props) {
   const { handle } = await params;
   const page = await resolvePage(decodeURIComponent(handle));
   if (!page) notFound();
-  const [ema, height] = await Promise.all([page.hub ? getEma(page.address, 30) : Promise.resolve([]), chainHeight()]);
+  const [ema, height, seals] = await Promise.all([
+    page.hub ? getEma(page.address, 30) : Promise.resolve([]),
+    chainHeight(),
+    getSeals(page.address),
+  ]);
+  // Show supporters and wish-hangers by their gno.land names, as gnoweb does.
+  const wallets = [...new Set([...(page.hub?.recent ?? []).map((r) => r.fan), ...ema.map((e) => e.fan)])];
+  const names = Object.fromEntries(
+    (await Promise.all(wallets.map(async (a) => [a, await nameOf(a).catch(() => "")] as const))).filter(([, n]) => n),
+  );
   const ns = page.homePath.replace(/^gno\.land\/r\//, "").replace(/\/home$/, "");
   return (
     <main className="view on">
@@ -38,6 +47,8 @@ export default async function HandlePage({ params }: Props) {
           handle: ns,
           hub: page.hub,
           ema,
+          seals,
+          names,
           height,
           blockSeconds: config.blockSeconds,
         }}

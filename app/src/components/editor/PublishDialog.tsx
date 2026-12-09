@@ -5,7 +5,8 @@ import QRCode from "qrcode";
 import { useEffect, useRef, useState } from "react";
 
 import { send, WalletError, networkName } from "@/lib/adena";
-import { getHomeFields, getHubPage } from "@/lib/chain";
+import { getHomeFields, getHomeSource, getHubPage } from "@/lib/chain";
+import { isCurrentTemplate } from "@/lib/home-source";
 import { config } from "@/lib/config";
 import { claimMessages, DEPOSIT, openPage, publish } from "@/lib/tx";
 
@@ -15,7 +16,9 @@ import { burstFrom, toast } from "../Toast";
 import { toContent, toSettings, type Draft } from "./draft";
 
 export type PublishPlan = {
-  mode: "claim" | "edit";
+  /** claim: deploy a new home; upgrade: redeploy an older one on the current
+   *  template; edit: publish content to a current home. */
+  mode: "claim" | "upgrade" | "edit";
   owner: string;
   register: string | null;
   namespace: string;
@@ -32,8 +35,8 @@ export function PublishDialog({ plan, onClose, onDone }: { plan: PublishPlan; on
   const labels = [
     `Switch Adena to ${networkName()}`,
     ...(plan.register ? [`Register ${plan.register} (free)`] : []),
-    plan.mode === "claim" ? "Approve your page: one signature" : "Approve your changes: one signature",
-    plan.mode === "claim" ? "Going live: gno.land checks new pages (about a minute)" : "Saving on chain",
+    plan.mode === "claim" ? "Approve your page: one signature" : plan.mode === "upgrade" ? "Approve the update: one signature" : "Approve your changes: one signature",
+    plan.mode === "edit" ? "Saving on chain" : "Going live: gno.land checks new code (about a minute)",
   ];
   const [steps, setSteps] = useState<StepState[]>(labels.map((_, i) => (i === 0 ? "now" : "todo")));
   const [error, setError] = useState("");
@@ -58,14 +61,14 @@ export function PublishDialog({ plan, onClose, onDone }: { plan: PublishPlan; on
       const content = toContent(plan.draft);
       const settings = toSettings(plan.draft);
       const messages =
-        plan.mode === "claim"
+        plan.mode !== "edit"
           ? claimMessages({ owner: plan.owner, namespace: plan.namespace, register: !!plan.register, content, settings })
           : [publish(plan.owner, plan.homePath, content), openPage(plan.owner, settings)];
       // The network switch happens inside send; the register is part of the
       // same signature, so both steps complete when Adena returns.
       mark(0, "ok");
       for (let i = 1; i < approveIndex; i++) mark(i, "ok");
-      const hash = await send(messages, { depositUgnot: plan.mode === "claim" ? DEPOSIT.claim : DEPOSIT.publish, memo: "noren publish" });
+      const hash = await send(messages, { depositUgnot: plan.mode === "edit" ? DEPOSIT.publish : DEPOSIT.claim, memo: "noren publish" });
       setTx(hash);
       mark(approveIndex, "ok");
       await waitLive(plan, content.name);
@@ -145,8 +148,15 @@ async function waitLive(plan: PublishPlan, expectedName: string): Promise<void> 
   const start = Date.now();
   while (Date.now() - start < LIVE_TIMEOUT_MS) {
     try {
-      const [fields, hub] = await Promise.all([getHomeFields(plan.homePath), getHubPage(plan.owner)]);
-      if (fields && fields.name === expectedName && hub) return;
+      const [fields, hub, source] = await Promise.all([
+        getHomeFields(plan.homePath),
+        getHubPage(plan.owner),
+        plan.mode === "edit" ? Promise.resolve("") : getHomeSource(plan.homePath),
+      ]);
+      // A redeploy is live only once the chain serves the new source; until
+      // then the previous version keeps answering.
+      const codeLive = plan.mode === "edit" || isCurrentTemplate(source, plan.namespace, plan.owner);
+      if (fields && fields.name === expectedName && hub && codeLive) return;
     } catch {
       /* the node can lag a block behind; keep waiting */
     }

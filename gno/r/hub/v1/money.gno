@@ -59,11 +59,7 @@ func recordSupport(p *page, fan address, amount int64, msg, kind string) {
 		setRecord("f/"+fanKey+"/", pageKey, []string{i64(now)})
 	}
 	setRecord(sKey, fanKey, []string{i64(count + 1), i64(total + amount), i64(first)})
-	r := recent{fan: fan, ugnot: amount, msg: msg, at: now, kind: kind}
-	p.recents = append([]recent{r}, p.recents...)
-	if len(p.recents) > RecentSize {
-		p.recents = p.recents[:RecentSize]
-	}
+	pushRecent(p, recent{fan: fan, ugnot: amount, msg: msg, at: now, kind: kind})
 }
 
 func payerFor(_ int, rlm realm, p *page) address {

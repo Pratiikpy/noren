@@ -119,7 +119,7 @@ type page struct {
 	supporters int
 	tipped     int64 // tips and unlocks forwarded
 	withdrawn  int64 // goal money paid out
-	recents    []recent
+	recentLog  string // packed recent supporters, see recents.gno
 	goals      []*goal // all goals, oldest first; the last may be open
 	wishes     []wish
 	wishBase   int64 // tipped when the wishlist was last set

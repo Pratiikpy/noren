@@ -15,7 +15,7 @@
 | Component | Kind | Path (namespace per T-1) | Holds | Role |
 |---|---|---|---|---|
 | Noren package | `/p/` pure | `p/nym-noren001/noren/v0` (onyx; mainnet name H-9) | Nothing (stateless) | Types, validation (URL scheme, lengths, `nym-` format), sanitized rendering, the five curtain templates, the card, perk helpers |
-| Hub | `/r/` realm | `r/nym-noren001/hub/v0` (versioned, see §6; T-1) | Page settings, supporters, seals, goals and escrow, wishes, ema, reactions, paid-link records, directory | Every money and community action |
+| Hub | `/r/` realm | `r/nym-noren001/hub/v1` (versioned, see §6; T-1) | Page settings, supporters, seals, goals and escrow, wishes, ema, reactions, paid-link records, directory | Every money and community action |
 | Home realm | `/r/` realm, `private = true`, one per user | `r/<name or address>/home` | Profile slots: name, bio, avatar, links, theme, layout | The user's official `/u/` page |
 | Web app | Next.js (ADR-3) | Public URL (H-2) | Nothing durable | Editor, page view, Discover, Studio, landing |
 | Unlock service | Next.js server route plus a small store | Same deployment | Encrypted paid-link URLs | Releases a paid link to a payer who proves their address (T-9) |
@@ -94,7 +94,7 @@ How a wishlist is credited (a tip marked for a wish) is settled in USER-JOURNEYS
 
 ## 6. Upgrading the hub (T-19)
 
-Realm code cannot change once deployed, so the hub path carries a version: `hub/v0`, `hub/v1`.
+Realm code cannot change once deployed, so the hub path carries a version: `hub/v1`, `hub/v1`.
 
 - **Money is never migrated by code.** Open goals in `v0` settle in `v0`. `v0` keeps `Refund` and `Withdraw` working forever.
 - An admin switch in `v0` can stop new goals and new paid links, but it can never move or freeze anyone's coins.

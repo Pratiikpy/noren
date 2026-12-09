@@ -167,7 +167,7 @@ func GetPage(page string) (view PageView, ok bool) {
 		OpenedAt: p.openedAt, Supporters: p.supporters, TippedUgnot: p.tipped, WithdrawnUgnot: p.withdrawn,
 		Goals: len(p.goals), EmaCount: p.emaSeq, Height: runtime.ChainHeight()}
 	v.Reactions = append([]int{}, p.reactions...)
-	for _, r := range p.recents {
+	for _, r := range recentsOf(p) {
 		v.Recent = append(v.Recent, RecentView{Fan: r.fan.String(), Ugnot: r.ugnot, Message: r.msg, Height: r.at, Kind: r.kind})
 	}
 	if g := currentGoal(p); g != nil {

@@ -7,6 +7,7 @@
 
 import { decodeLinks, gnot, REACTIONS, unit as unitOf } from "@/lib/gno";
 import { md } from "@/lib/text";
+import type { Seal } from "@/lib/chain";
 import type { Ema, HubPage } from "@/lib/views";
 
 import { Koban } from "./Koban";
@@ -22,6 +23,10 @@ export type PageCardData = {
   handle: string; // what follows /u/ on gno.land
   hub: HubPage | null;
   ema: Ema[];
+  /** gno.land names of the wallets shown on the page, by address. */
+  names?: Record<string, string>;
+  /** Pages this wallet has supported: the 応援 seals it wears. */
+  seals?: Seal[];
   /** Block height now, to show deadlines. */
   height: number;
   blockSeconds: number;
@@ -38,6 +43,19 @@ export type PageCardActions = {
   unlocked?: Set<string>;
   reacted?: Set<string>;
 };
+
+/** How a wallet is shown: its gno.land name, or a shortened address. */
+function who(addr: string, names?: Record<string, string>): string {
+  const name = names?.[addr];
+  return name ? `@${name}` : `${addr.slice(0, 8)}…${addr.slice(-4)}`;
+}
+
+/** The short label inside a seal: nym-hanamori001 becomes hanamori. */
+function sealLabel(handle: string): string {
+  if (handle.startsWith("g1")) return `${handle.slice(2, 7)}…`;
+  const core = handle.replace(/^nym-/, "").replace(/\d{3}$/, "");
+  return core.length > 9 ? `${core.slice(0, 8)}…` : core;
+}
 
 function initial(name: string) {
   return [...name.trim()][0]?.toUpperCase() ?? "?";
@@ -166,9 +184,9 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
               {hub.recent.length === 0 && <small style={{ display: "block", color: "var(--ink3)" }}>Be the first to buy {first} a {u.name}.</small>}
               {hub.recent.slice(0, 5).map((r, i) => (
                 <div className="sup" key={`${r.fan}-${r.height}-${i}`}>
-                  <Hanko seed={r.fan} />
+                  <Hanko seed={data.names?.[r.fan] ?? r.fan} />
                   <span className="st">
-                    <b>{r.fan.slice(0, 10)}…</b> {r.kind === "pledge" ? "pledged" : r.kind === "unlock" ? "unlocked a link" : "tipped"} {gnot(r.ugnot)} GNOT
+                    <b>{who(r.fan, data.names)}</b> {r.kind === "pledge" ? "pledged" : r.kind === "unlock" ? "unlocked a link" : "tipped"} {gnot(r.ugnot)} GNOT
                     {r.message && <small>“{md(r.message)}”</small>}
                   </span>
                 </div>
@@ -204,9 +222,21 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
               {pinnedFirst.map((e) => (
                 <div key={e.id} className={`ema${e.pinned ? " pin" : ""}`}>
                   {e.pinned && <span className="pinb">★ pinned</span>}
-                  <b>{e.fan.slice(0, 10)}…</b>
+                  <b>{who(e.fan, data.names)}</b>
                   {md(e.text)}
                 </div>
+              ))}
+            </div>
+          </div>
+        )}
+        {data.seals && data.seals.length > 0 && (
+          <div className="box">
+            <h4>応援 seals <span>pages {data.name.split(" ")[0]} supports</span></h4>
+            <div className="stamps">
+              {data.seals.map((seal) => (
+                <a key={seal.address} className="stamp" href={`/${seal.handle}`} title={`Supports ${seal.handle}`}>
+                  <div><b>応援</b>{sealLabel(seal.handle)}</div>
+                </a>
               ))}
             </div>
           </div>

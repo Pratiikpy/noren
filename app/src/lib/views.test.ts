@@ -22,7 +22,7 @@ function goFields(src: string, typeName: string): string[] {
 }
 
 describe("hub views", () => {
-  const src = readFileSync(join(__dirname, "..", "..", "..", "gno", "r", "hub", "v0", "reads.gno"), "utf8");
+  const src = readFileSync(join(__dirname, "..", "..", "..", "gno", "r", "hub", "v1", "reads.gno"), "utf8");
 
   it("field lists match the Go structs", () => {
     expect([...RECENT_FIELDS]).toEqual(goFields(src, "RecentView"));

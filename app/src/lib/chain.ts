@@ -157,3 +157,30 @@ export async function balanceUgnot(address: string): Promise<number> {
   const p = await provider();
   return Number(await p.getBalance(address, "ugnot"));
 }
+
+/** Whether fan has paid page before (a first payment leaves a storage deposit). */
+export async function isSupporter(page: string, fan: string): Promise<boolean> {
+  const [yes] = await evalJSON(config.hubPath, `IsSupporter(${arg(page)}, ${arg(fan)})`);
+  return yes === true;
+}
+
+/** A 応援 seal: a page this wallet has supported, by its gno.land name when it has one. */
+export type Seal = { address: string; handle: string };
+
+/** The seals a wallet wears: every page it has supported, oldest first. */
+export async function getSeals(fan: string): Promise<Seal[]> {
+  const [list] = await evalJSON(config.hubPath, `SupportedPages(${arg(fan)})`);
+  const pages = Array.isArray(list) ? list.filter((x): x is string => typeof x === "string") : [];
+  const names = await Promise.all(pages.map((p) => nameOf(p).catch(() => "")));
+  return pages.map((address, i) => ({ address, handle: names[i] || address }));
+}
+
+/** The source of a deployed home realm's main file, or "" when there is none. */
+export async function getHomeSource(path: string): Promise<string> {
+  try {
+    return await (await provider()).getFileContent(`${path}/home.gno`);
+  } catch (e) {
+    if (isMissingPackage(e)) return "";
+    throw e;
+  }
+}

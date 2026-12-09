@@ -18,7 +18,7 @@ import (
 
 	"gno.land/p/nym-noren001/noren/v0"
 
-	"gno.land/r/nym-noren001/hub/v0"
+	"gno.land/r/nym-noren001/hub/v1"
 )
 
 // homePath is this realm's package path. The template generator replaces it.
@@ -45,7 +45,7 @@ func init() {
 	setField(noren.SlotBio, "Little pages on gno.land: links, tips, goals and a wall of wishes.")
 	setField(noren.SlotAvatar, "")
 	setField(noren.SlotTheme, "sakura")
-	setField(noren.SlotLinks, "Noren hub\thttps://gno.land/r/nym-noren001/hub/v0")
+	setField(noren.SlotLinks, "Noren hub\thttps://gno.land/r/nym-noren001/hub/v1")
 	// noren:content-end
 }
 

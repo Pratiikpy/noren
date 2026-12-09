@@ -124,3 +124,30 @@ Why each technical choice was made. Each record says what was decided, why, what
 - **Decided:** 2026-12-09, from the hub security audit (finding Y1).
 - **Choice:** goals show their number of backers and their largest single pledge, on the page and in `GoalView`. The copy never claims an owner cannot top up their own goal.
 - **Why:** an owner can pledge to their own failing goal from a second wallet, reach the target and withdraw everything. No chain rule can tell their second wallet from a fan, so the product shows how a goal was funded instead of promising what the code cannot enforce.
+
+## ADR-15: storage measured per tip; hub v1 with a shared top bucket and packed recents
+
+- **Decided:** 2026-12-09, from the first real tips on onyx.
+- **Finding:** a fan's tips on hub v0 locked far more storage deposit than ADR-9 suggested. Measured from the indexer's `StorageDepositEvent`:
+  - a repeat tip from the same fan: 675 bytes (0.07 GNOT);
+  - a new fan on a page that already had supporters: 1,662 bytes;
+  - the first supporter of a page: 2,023 bytes.
+  - Two causes:
+    - every payment prepended a struct to a slice, which stores a new object and a new array each time;
+    - buckets started at one per first address character, so a page's early supporters each opened their own B+tree entry (~460 bytes).
+- **Choice:**
+  - Records start at level 0, one bucket keyed by the prefix itself, shared by the first 64 records before spilling along the address path as in ADR-13.
+  - Recent supporters are one packed string of at most 10 lines, `fan|ugnot|height|kind|message`. The message is last and may contain `|`; line breaks are impossible because every message passes `noren.CheckLine`.
+- **Measured on hub v1** (same calls, onyx):
+
+  | case | v0 bytes | v1 bytes |
+  |---|---|---|
+  | repeat tip | 675 | 89 (62 from gno.land) |
+  | new fan, page with supporters | 1,662 | 622–627 |
+  | first supporter of a page | 2,023 | 691 |
+  | second page opened | — | 3,206 |
+
+  The very first page and first tip in a fresh hub allocate the tree itself (12,258 and 5,679 bytes); the deployer absorbs both at launch by opening Noren's own page and tipping it once.
+- **Path:** onyx's `hub/v0` is public and cannot be replaced, so v1 is the release path. Home realms import the hub, so an older home is redeployed onto the current template, with the owner's content, the next time they publish (`isCurrentTemplate`, `PublishPlan.mode = "upgrade"`).
+- **App estimates:** `tipStorageBytes` = 750 bytes for a first tip to a page, 120 for a repeat, plus 1.25 × the message's UTF-8 bytes, at 100 ugnot per byte. The chain charges only what is stored. A real app tip with a 37-character message stored 658 bytes against an estimate of 806.
+- **Rejected:** sharing seal buckets across fans (`f/` keyed by fan address chars). It would save ~460 bytes per new fan but make every tip rewrite other fans' records (more gas per tip, larger rewrites) and weaken the per-fan bound from ADR-13.

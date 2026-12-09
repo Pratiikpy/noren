@@ -13,7 +13,7 @@ export type AdenaMessage =
  * Storage deposits measured on onyx (TEST-PLAN T-13), with room to spare:
  * the one-signature claim locked 2,314 bytes (0.2314 GNOT) with a small page.
  */
-export const DEPOSIT = { claim: 350_000, publish: 60_000, fanFirst: 20_000 } as const;
+export const DEPOSIT = { claim: 350_000, publish: 60_000 } as const;
 
 /** Gas for each message kind, measured on onyx with room to spare. */
 export const GAS = { call: 15_000_000, addpkg: 40_000_000 } as const;

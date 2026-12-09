@@ -20,7 +20,7 @@ export const LIMITS = {
   avatar: 4096,
 } as const;
 
-/** Hub limits from gno.land/r/nym-noren001/hub/v0 (hub.gno). */
+/** Hub limits from gno.land/r/nym-noren001/hub/v1 (hub.gno). */
 export const HUB = {
   minUgnot: 10_000,
   minGoalBlocks: 100,

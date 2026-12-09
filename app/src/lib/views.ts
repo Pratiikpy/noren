@@ -1,4 +1,4 @@
-// Typed views of the Noren hub's getters (gno/r/hub/v0/reads.gno). The field
+// Typed views of the Noren hub's getters (gno/r/hub/v1/reads.gno). The field
 // lists must match the Go structs' field order exactly; views.test.ts checks
 // them against the Go source.
 

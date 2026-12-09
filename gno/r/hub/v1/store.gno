@@ -18,6 +18,7 @@ import (
 // first level, along the path spelled by its address, whose bucket had room
 // when the record was created:
 //
+//	level 0: <prefix>                 (shared by the first BucketCap records)
 //	level 1: <prefix><a[2]>           (the character after "g1")
 //	level 2: <prefix><a[2]><a[3]>
 //	...
@@ -43,6 +44,9 @@ const BucketCap = 64
 const maxLevels = 38
 
 func levelKey(prefix, id string, level int) string {
+	if level == 0 {
+		return prefix
+	}
 	if len(id) < 2+level {
 		return prefix + "_" + strconv.Itoa(level)
 	}
@@ -96,7 +100,7 @@ func dropLine(bucket, id string) string {
 
 // locate returns the bucket key holding id's record, or "" when there is none.
 func locate(prefix, id string) string {
-	for level := 1; level <= maxLevels; level++ {
+	for level := 0; level <= maxLevels; level++ {
 		key := levelKey(prefix, id, level)
 		v := buckets.Get(key)
 		if v == nil {
@@ -125,7 +129,7 @@ func setRecord(prefix, id string, fields []string) {
 		buckets.Set(key, putLine(buckets.Get(key).(string), id, fields))
 		return
 	}
-	for level := 1; level <= maxLevels; level++ {
+	for level := 0; level <= maxLevels; level++ {
 		key := levelKey(prefix, id, level)
 		bucket := ""
 		if v := buckets.Get(key); v != nil {

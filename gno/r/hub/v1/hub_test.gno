@@ -1,0 +1,454 @@
+package hub
+
+import (
+	"chain"
+	"chain/banker"
+	"strings"
+	"testing"
+
+	"gno.land/p/nt/testutils/v0"
+	"gno.land/p/nt/uassert/v0"
+)
+
+// Tests switch the caller with testing.SetRealm in the test body itself: the
+// realm it sets belongs to the calling frame, so a helper cannot do it.
+
+var hubAddr = chain.PackageAddress("gno.land/r/nym-noren001/hub/v1")
+
+func bal(a address) int64 { return banker.NewReadonlyBanker().GetCoins(a).AmountOf("ugnot") }
+
+// fund prepares a payment of n ugnot. The test VM does not move the
+// envelope, so the hub is given the coins the caller attaches.
+func fund(n int64) {
+	testing.IssueCoins(hubAddr, chain.Coins{{"ugnot", n}})
+	testing.SetOriginSend(chain.Coins{{"ugnot", n}})
+}
+
+func noSend() { testing.SetOriginSend(chain.Coins{}) }
+
+// heldTotal is what the hub should hold: pledges not yet paid out or refunded.
+func heldTotal() int64 {
+	total := int64(0)
+	st.pages.Iterate("", "", func(_ string, v any) bool {
+		for _, g := range v.(*page).goals {
+			if g.state != goalWithdrawn {
+				total += g.raised - g.refunded
+			}
+		}
+		return false
+	})
+	return total
+}
+
+func TestOpenPage(cur realm, t *testing.T) {
+	owner := testutils.TestAddress("open-owner")
+	testing.SetRealm(testing.NewUserRealm(owner))
+	uassert.AbortsWithMessage(t, cur, "noren: unknown tip unit", func() { OpenPage(cross(cur), "caviar", 1_000_000, "", true) })
+	uassert.AbortsWithMessage(t, cur, "the amount must be at least 0.01 GNOT", func() { OpenPage(cross(cur), "matcha", 9_999, "", true) })
+	uassert.AbortsWithMessage(t, cur, "thank-you note: noren: text has line breaks or control characters", func() {
+		OpenPage(cross(cur), "matcha", 1_000_000, "hi\n# fake", true)
+	})
+	OpenPage(cross(cur), "matcha", 1_000_000, "Thanks! *you* rock", true)
+	v, ok := GetPage(owner.String())
+	uassert.True(t, ok)
+	uassert.Equal(t, "matcha", v.Unit)
+	uassert.Equal(t, `Thanks\! \*you\* rock`, v.Thanks)
+	OpenPage(cross(cur), "ramen", 2_000_000, "", false)
+	v, _ = GetPage(owner.String())
+	uassert.Equal(t, "ramen", v.Unit)
+	uassert.Equal(t, int64(2_000_000), v.PriceUgnot)
+	uassert.False(t, v.Listed)
+	uassert.False(t, HasPage(testutils.TestAddress("nobody").String()))
+}
+
+func TestTip(cur realm, t *testing.T) {
+	owner, fan := testutils.TestAddress("tip-owner"), testutils.TestAddress("tip-fan")
+	testing.SetRealm(testing.NewUserRealm(owner))
+	OpenPage(cross(cur), "matcha", 1_000_000, "", true)
+
+	testing.SetRealm(testing.NewUserRealm(fan))
+	fund(3_000_000)
+	Tip(cross(cur), owner, "For the *tablet*! <gno-button href=\"/r/evil\" label=\"x\" />")
+	noSend()
+	uassert.Equal(t, int64(3_000_000), bal(owner))
+	uassert.True(t, IsSupporter(owner.String(), fan.String()))
+	count, total, _ := Support(owner.String(), fan.String())
+	uassert.Equal(t, 1, count)
+	uassert.Equal(t, int64(3_000_000), total)
+	pages := SupportedPages(fan.String())
+	uassert.Equal(t, 1, len(pages))
+	uassert.Equal(t, owner.String(), pages[0])
+
+	// A second tip from the same fan adds to the record, not to the count.
+	fund(1_000_000)
+	Tip(cross(cur), owner, "")
+	noSend()
+	v, _ := GetPage(owner.String())
+	uassert.Equal(t, 1, v.Supporters)
+	uassert.Equal(t, int64(4_000_000), v.TippedUgnot)
+	uassert.Equal(t, 2, len(v.Recent))
+	uassert.False(t, strings.Contains(v.Recent[1].Message, "<gno-button"), "message was not escaped: "+v.Recent[1].Message)
+
+	blocks := PageBlocks(owner.String())
+	uassert.False(t, strings.Contains(strings.ReplaceAll(blocks, `\<`, ""), `<gno-button href="/r/evil`), "hostile message rendered")
+	uassert.True(t, strings.Contains(blocks, "func=Tip&amp;page="+owner.String()), "tip link missing: "+blocks)
+	uassert.True(t, strings.Contains(blocks, ".send=3000000ugnot"), "×3 amount missing")
+}
+
+func TestTipRefusals(cur realm, t *testing.T) {
+	owner, fan := testutils.TestAddress("ref-owner"), testutils.TestAddress("ref-fan")
+	testing.SetRealm(testing.NewUserRealm(owner))
+	OpenPage(cross(cur), "dango", 1_000_000, "", true)
+	fund(1_000_000)
+	uassert.AbortsWithMessage(t, cur, "you cannot pay your own page", func() { Tip(cross(cur), owner, "") })
+
+	testing.SetRealm(testing.NewCodeRealm("gno.land/r/evil/proxy"))
+	uassert.AbortsWithMessage(t, cur, "payments must come straight from a wallet", func() { Tip(cross(cur), owner, "") })
+
+	testing.SetRealm(testing.NewUserRealm(fan))
+	uassert.AbortsWithMessage(t, cur, "there is no Noren page for "+testutils.TestAddress("none").String(), func() {
+		Tip(cross(cur), testutils.TestAddress("none"), "")
+	})
+	noSend()
+	uassert.AbortsWithMessage(t, cur, "attach ugnot, and only ugnot", func() { Tip(cross(cur), owner, "") })
+	fund(9_999)
+	uassert.AbortsWithMessage(t, cur, "the amount must be at least 0.01 GNOT", func() { Tip(cross(cur), owner, "") })
+	testing.SetOriginSend(chain.Coins{{"ugnot", 1_000_000}, {"foo", 1}})
+	uassert.AbortsWithMessage(t, cur, "attach ugnot, and only ugnot", func() { Tip(cross(cur), owner, "") })
+	fund(1_000_000)
+	uassert.AbortsWithMessage(t, cur, "message: noren: text is too long", func() { Tip(cross(cur), owner, strings.Repeat("a", 121)) })
+	noSend()
+}
+
+func TestGoalSucceedsAndOverfunds(cur realm, t *testing.T) {
+	owner, a, b := testutils.TestAddress("g1-owner"), testutils.TestAddress("g1-a"), testutils.TestAddress("g1-b")
+	testing.SetRealm(testing.NewUserRealm(owner))
+	OpenPage(cross(cur), "matcha", 1_000_000, "", true)
+	uassert.AbortsWithMessage(t, cur, "a goal lasts between 100 and 3,600,000 blocks", func() { SetGoal(cross(cur), "Tablet", 5_000_000, 10) })
+	SetGoal(cross(cur), "New *tablet*", 5_000_000, 200)
+	uassert.AbortsWithMessage(t, cur, "finish the current goal first", func() { SetGoal(cross(cur), "Another", 5_000_000, 200) })
+	uassert.AbortsWithMessage(t, cur, "the goal has not reached its target", func() { Withdraw(cross(cur)) })
+
+	testing.SetRealm(testing.NewUserRealm(a))
+	fund(3_000_000)
+	Pledge(cross(cur), owner, "go!")
+	testing.SetRealm(testing.NewUserRealm(b))
+	fund(4_000_000)
+	Pledge(cross(cur), owner, "")
+	// Reaching the target does not close pledges before the deadline.
+	fund(1_000_000)
+	Pledge(cross(cur), owner, "")
+	noSend()
+	uassert.Equal(t, int64(5_000_000), PledgeOf(owner.String(), 1, b.String()))
+	g, _ := GetGoal(owner.String(), 1)
+	uassert.Equal(t, "succeeded", g.Status)
+	uassert.Equal(t, int64(8_000_000), g.RaisedUgnot)
+	uassert.Equal(t, heldTotal(), int64(8_000_000))
+	uassert.AbortsWithMessage(t, cur, "refunds open only when a goal is missed or cancelled", func() { Refund(cross(cur), owner, 1) })
+
+	testing.SetRealm(testing.NewUserRealm(a))
+	uassert.AbortsWithMessage(t, cur, "there is no Noren page for "+a.String(), func() { Withdraw(cross(cur)) }) // a fan cannot withdraw a page's goal
+	testing.SetRealm(testing.NewUserRealm(owner))
+	before := bal(owner)
+	Withdraw(cross(cur))
+	uassert.Equal(t, before+8_000_000, bal(owner))
+	uassert.AbortsWithMessage(t, cur, "the goal has not reached its target", func() { Withdraw(cross(cur)) })
+	g, _ = GetGoal(owner.String(), 1)
+	uassert.Equal(t, "withdrawn", g.Status)
+	testing.SetRealm(testing.NewUserRealm(a))
+	fund(1_000_000)
+	uassert.AbortsWithMessage(t, cur, "this page has no open goal", func() { Pledge(cross(cur), owner, "") })
+	noSend()
+	// A new goal can start once the last one is withdrawn.
+	testing.SetRealm(testing.NewUserRealm(owner))
+	SetGoal(cross(cur), "Zine", 2_000_000, 300)
+}
+
+func TestGoalFailsAndRefunds(cur realm, t *testing.T) {
+	owner, a, b := testutils.TestAddress("g2-owner"), testutils.TestAddress("g2-a"), testutils.TestAddress("g2-b")
+	testing.SetRealm(testing.NewUserRealm(owner))
+	OpenPage(cross(cur), "matcha", 1_000_000, "", true)
+	SetGoal(cross(cur), "Lens", 10_000_000, 100)
+	testing.SetRealm(testing.NewUserRealm(a))
+	fund(2_000_000)
+	Pledge(cross(cur), owner, "")
+	testing.SetRealm(testing.NewUserRealm(b))
+	fund(3_000_000)
+	Pledge(cross(cur), owner, "")
+	noSend()
+	uassert.AbortsWithMessage(t, cur, "refunds open only when a goal is missed or cancelled", func() { Refund(cross(cur), owner, 1) })
+	testing.SkipHeights(101)
+	g, _ := GetGoal(owner.String(), 1)
+	uassert.Equal(t, "failed", g.Status)
+	fund(1_000_000)
+	uassert.AbortsWithMessage(t, cur, "this page has no open goal", func() { Pledge(cross(cur), owner, "") })
+	noSend()
+	testing.SetRealm(testing.NewUserRealm(owner))
+	uassert.AbortsWithMessage(t, cur, "the goal has not reached its target", func() { Withdraw(cross(cur)) })
+
+	held := heldTotal()
+	testing.SetRealm(testing.NewUserRealm(a))
+	Refund(cross(cur), owner, 1)
+	uassert.Equal(t, int64(2_000_000), bal(a))
+	uassert.AbortsWithMessage(t, cur, "you have nothing to take back from this goal", func() { Refund(cross(cur), owner, 1) })
+	testing.SetRealm(testing.NewUserRealm(testutils.TestAddress("g2-stranger")))
+	uassert.AbortsWithMessage(t, cur, "you have nothing to take back from this goal", func() { Refund(cross(cur), owner, 1) })
+	testing.SetRealm(testing.NewUserRealm(b))
+	Refund(cross(cur), owner, 1)
+	uassert.Equal(t, int64(3_000_000), bal(b))
+	uassert.Equal(t, held-5_000_000, heldTotal())
+	g, _ = GetGoal(owner.String(), 1)
+	uassert.Equal(t, int64(5_000_000), g.RefundedUgnot)
+	uassert.True(t, strings.Contains(PageBlocks(owner.String()), "Take my pledge back"))
+}
+
+func TestCancelGoal(cur realm, t *testing.T) {
+	owner, a := testutils.TestAddress("g3-owner"), testutils.TestAddress("g3-a")
+	testing.SetRealm(testing.NewUserRealm(owner))
+	OpenPage(cross(cur), "matcha", 1_000_000, "", true)
+	SetGoal(cross(cur), "Mic", 10_000_000, 500)
+	testing.SetRealm(testing.NewUserRealm(a))
+	fund(1_000_000)
+	Pledge(cross(cur), owner, "")
+	noSend()
+	uassert.AbortsWithMessage(t, cur, "there is no Noren page for "+a.String(), func() { CancelGoal(cross(cur)) }) // a fan cannot cancel a page's goal
+	testing.SetRealm(testing.NewUserRealm(owner))
+	CancelGoal(cross(cur))
+	testing.SetRealm(testing.NewUserRealm(a))
+	Refund(cross(cur), owner, 1)
+	uassert.Equal(t, int64(1_000_000), bal(a))
+}
+
+func TestFrozenStopsNewGoalsOnly(cur realm, t *testing.T) {
+	owner, a := testutils.TestAddress("fz-owner"), testutils.TestAddress("fz-a")
+	testing.SetRealm(testing.NewUserRealm(owner))
+	OpenPage(cross(cur), "matcha", 1_000_000, "", true)
+	SetGoal(cross(cur), "Desk", 10_000_000, 100)
+	testing.SetRealm(testing.NewUserRealm(a))
+	fund(1_000_000)
+	Pledge(cross(cur), owner, "")
+	noSend()
+
+	uassert.AbortsWithMessage(t, cur, "only the hub admin can do this", func() { SetFrozen(cross(cur), true) })
+	testing.SetRealm(testing.NewUserRealm(st.admin))
+	SetFrozen(cross(cur), true)
+	uassert.True(t, Frozen())
+
+	testing.SkipHeights(101)
+	testing.SetRealm(testing.NewUserRealm(owner))
+	uassert.AbortsWithMessage(t, cur, "this version of the hub takes no new goals; use the newer one", func() { SetGoal(cross(cur), "Next", 1_000_000, 200) })
+	uassert.AbortsWithMessage(t, cur, "this version of the hub takes no new paid links; use the newer one", func() {
+		SetPaidLink(cross(cur), "zine", "Zine", 1_000_000, strings.Repeat("a", 64))
+	})
+	// Held pledges still come back while frozen.
+	testing.SetRealm(testing.NewUserRealm(a))
+	Refund(cross(cur), owner, 1)
+	uassert.Equal(t, int64(1_000_000), bal(a))
+
+	testing.SetRealm(testing.NewUserRealm(st.admin))
+	SetFrozen(cross(cur), false)
+}
+
+func TestPaidLinks(cur realm, t *testing.T) {
+	owner, fan := testutils.TestAddress("pl-owner"), testutils.TestAddress("pl-fan")
+	hash := strings.Repeat("ab", 32)
+	testing.SetRealm(testing.NewUserRealm(owner))
+	OpenPage(cross(cur), "coffee", 1_000_000, "", true)
+	uassert.AbortsWithMessage(t, cur, "a paid link id uses a-z, 0-9 and -, up to 24 characters", func() { SetPaidLink(cross(cur), "Bad ID", "x", 1_000_000, hash) })
+	uassert.AbortsWithMessage(t, cur, "secretHash must be 64 lowercase hex characters", func() { SetPaidLink(cross(cur), "sheet", "x", 1_000_000, "https://secret") })
+	SetPaidLink(cross(cur), "sheet", "Commission sheet", 2_000_000, hash)
+
+	testing.SetRealm(testing.NewUserRealm(fan))
+	fund(1_000_000)
+	uassert.AbortsWithMessage(t, cur, "attach exactly the link's price", func() { Unlock(cross(cur), owner, "sheet") })
+	fund(2_000_000)
+	Unlock(cross(cur), owner, "sheet")
+	uassert.Equal(t, int64(2_000_000), bal(owner))
+	uassert.True(t, HasUnlocked(owner.String(), "sheet", fan.String()))
+	uassert.False(t, HasUnlocked(owner.String(), "sheet", owner.String()))
+	fund(2_000_000)
+	uassert.AbortsWithMessage(t, cur, "you have already unlocked this link", func() { Unlock(cross(cur), owner, "sheet") })
+	noSend()
+	v, _ := GetPage(owner.String())
+	uassert.Equal(t, 1, v.PaidLinks[0].Unlocks)
+	uassert.True(t, IsSupporter(owner.String(), fan.String()))
+	// The URL is never on chain; only its hash is.
+	uassert.False(t, strings.Contains(PageBlocks(owner.String()), "https://"))
+
+	testing.SetRealm(testing.NewUserRealm(owner))
+	RemovePaidLink(cross(cur), "sheet")
+	v, _ = GetPage(owner.String())
+	uassert.Equal(t, 0, len(v.PaidLinks))
+}
+
+func TestReactions(cur realm, t *testing.T) {
+	owner, fan := testutils.TestAddress("rx-owner"), testutils.TestAddress("rx-fan")
+	testing.SetRealm(testing.NewUserRealm(owner))
+	OpenPage(cross(cur), "matcha", 1_000_000, "", true)
+	testing.SetRealm(testing.NewUserRealm(fan))
+	React(cross(cur), owner, "sakura")
+	React(cross(cur), owner, "party")
+	uassert.AbortsWithMessage(t, cur, "you have already reacted with sakura", func() { React(cross(cur), owner, "sakura") })
+	uassert.AbortsWithMessage(t, cur, "unknown reaction; use sakura, sparkle, matcha or party", func() { React(cross(cur), owner, "skull") })
+	v, _ := GetPage(owner.String())
+	uassert.Equal(t, 1, v.Reactions[0])
+	uassert.Equal(t, 0, v.Reactions[1])
+	uassert.Equal(t, 1, v.Reactions[3])
+}
+
+func TestEmaWall(cur realm, t *testing.T) {
+	owner, fan := testutils.TestAddress("em-owner"), testutils.TestAddress("em-fan")
+	testing.SetRealm(testing.NewUserRealm(owner))
+	OpenPage(cross(cur), "matcha", 1_000_000, "", true)
+	testing.SetRealm(testing.NewUserRealm(fan))
+	HangEma(cross(cur), owner, "Can't wait for the *zine*!")
+	uassert.AbortsWithMessage(t, cur, "you just hung a wish here; wait a few blocks", func() { HangEma(cross(cur), owner, "again") })
+	uassert.AbortsWithMessage(t, cur, "wish: noren: text is empty", func() { HangEma(cross(cur), owner, " ") })
+	es := Ema(owner.String(), 10)
+	uassert.Equal(t, 1, len(es))
+	uassert.Equal(t, `Can't wait for the \*zine\*\!`, es[0].Text)
+
+	testing.SetRealm(testing.NewUserRealm(owner))
+	PinEma(cross(cur), 1)
+	HideEma(cross(cur), 1)
+	es = Ema(owner.String(), 10)
+	uassert.True(t, es[0].Pinned)
+	uassert.True(t, es[0].Hidden)
+	HideEma(cross(cur), 1)
+	testing.SetRealm(testing.NewUserRealm(fan))
+	uassert.AbortsWithMessage(t, cur, "there is no Noren page for "+fan.String(), func() { PinEma(cross(cur), 1) })
+
+	// The wall keeps the newest 100 wishes; pinned ones stay.
+	for i := 0; i < 130; i++ {
+		testing.SkipHeights(EmaCooldownBlocks)
+		HangEma(cross(cur), owner, "wish")
+	}
+	p := getPage(owner.String())
+	uassert.True(t, p.emaFirst > 0, "old chunks were not dropped")
+	kept := 0
+	st.ema.Iterate("e/"+owner.String()+"/", "e/"+owner.String()+"/~", func(_ string, _ any) bool {
+		kept++
+		return false
+	})
+	uassert.True(t, kept <= EmaChunks, "too many chunks kept")
+	es = Ema(owner.String(), 100)
+	uassert.Equal(t, 1, es[0].ID) // the pinned first wish is still shown
+	uassert.True(t, es[0].Pinned)
+	// It can still be hidden after its chunk left the wall.
+	testing.SetRealm(testing.NewUserRealm(owner))
+	HideEma(cross(cur), 1)
+	es = Ema(owner.String(), 100)
+	uassert.True(t, es[0].Hidden)
+}
+
+func TestWishlist(cur realm, t *testing.T) {
+	owner, fan := testutils.TestAddress("wl-owner"), testutils.TestAddress("wl-fan")
+	testing.SetRealm(testing.NewUserRealm(owner))
+	OpenPage(cross(cur), "matcha", 1_000_000, "", true)
+	uassert.AbortsWithMessage(t, cur, "each wish is: name, icon, cost", func() { SetWishes(cross(cur), "Brush pens") })
+	uassert.AbortsWithMessage(t, cur, "unknown wish icon", func() { SetWishes(cross(cur), "Brush pens\tBAD ICON\t1000000") })
+	SetWishes(cross(cur), "Brush pens\tbrush\t3000000\nZine printing\tbook\t5000000")
+	testing.SetRealm(testing.NewUserRealm(fan))
+	fund(4_000_000)
+	Tip(cross(cur), owner, "")
+	noSend()
+	v, _ := GetPage(owner.String())
+	uassert.Equal(t, int64(3_000_000), v.Wishes[0].CoveredUgnot)
+	uassert.Equal(t, int64(1_000_000), v.Wishes[1].CoveredUgnot)
+}
+
+func TestNonPayingCallsRefuseCoins(cur realm, t *testing.T) {
+	owner, fan := testutils.TestAddress("nc-owner"), testutils.TestAddress("nc-fan")
+	testing.SetRealm(testing.NewUserRealm(owner))
+	OpenPage(cross(cur), "matcha", 1_000_000, "", true)
+	SetGoal(cross(cur), "Desk", 10_000_000, 100)
+	testing.SetRealm(testing.NewUserRealm(fan))
+	fund(1_000_000)
+	msg := "this action takes no coins; send it again without any"
+	uassert.AbortsWithMessage(t, cur, msg, func() { React(cross(cur), owner, "sakura") })
+	uassert.AbortsWithMessage(t, cur, msg, func() { HangEma(cross(cur), owner, "hi") })
+	uassert.AbortsWithMessage(t, cur, msg, func() { Refund(cross(cur), owner, 1) })
+	uassert.AbortsWithMessage(t, cur, msg, func() { OpenPage(cross(cur), "matcha", 1_000_000, "", true) })
+	testing.SetRealm(testing.NewUserRealm(owner))
+	uassert.AbortsWithMessage(t, cur, msg, func() { Withdraw(cross(cur)) })
+	uassert.AbortsWithMessage(t, cur, msg, func() { CancelGoal(cross(cur)) })
+	noSend()
+}
+
+func TestGoalShowsBackers(cur realm, t *testing.T) {
+	owner, a, b := testutils.TestAddress("bk-owner"), testutils.TestAddress("bk-a"), testutils.TestAddress("bk-b")
+	testing.SetRealm(testing.NewUserRealm(owner))
+	OpenPage(cross(cur), "matcha", 1_000_000, "", true)
+	SetGoal(cross(cur), "Camera", 20_000_000, 200)
+	testing.SetRealm(testing.NewUserRealm(a))
+	fund(1_000_000)
+	Pledge(cross(cur), owner, "")
+	fund(2_000_000)
+	Pledge(cross(cur), owner, "")
+	testing.SetRealm(testing.NewUserRealm(b))
+	fund(2_500_000)
+	Pledge(cross(cur), owner, "")
+	noSend()
+	g, _ := GetGoal(owner.String(), 1)
+	uassert.Equal(t, 2, g.Backers)
+	uassert.Equal(t, int64(3_000_000), g.LargestUgnot)
+	uassert.True(t, strings.Contains(PageBlocks(owner.String()), "2 backers · largest pledge 3 GNOT"))
+}
+
+func TestReaddedPaidLinkStartsFresh(cur realm, t *testing.T) {
+	owner, fan := testutils.TestAddress("ra-owner"), testutils.TestAddress("ra-fan")
+	hash := strings.Repeat("cd", 32)
+	testing.SetRealm(testing.NewUserRealm(owner))
+	OpenPage(cross(cur), "matcha", 1_000_000, "", true)
+	SetPaidLink(cross(cur), "pack", "Brush pack", 1_000_000, hash)
+	testing.SetRealm(testing.NewUserRealm(fan))
+	fund(1_000_000)
+	Unlock(cross(cur), owner, "pack")
+	noSend()
+	uassert.True(t, HasUnlocked(owner.String(), "pack", fan.String()))
+	testing.SetRealm(testing.NewUserRealm(owner))
+	// Editing keeps unlocks.
+	SetPaidLink(cross(cur), "pack", "Brush pack v2", 1_500_000, hash)
+	uassert.True(t, HasUnlocked(owner.String(), "pack", fan.String()))
+	// Removing and re-adding the id starts a new link.
+	RemovePaidLink(cross(cur), "pack")
+	SetPaidLink(cross(cur), "pack", "Different pack", 1_000_000, hash)
+	uassert.False(t, HasUnlocked(owner.String(), "pack", fan.String()))
+	testing.SetRealm(testing.NewUserRealm(fan))
+	fund(1_000_000)
+	Unlock(cross(cur), owner, "pack")
+	noSend()
+	uassert.True(t, HasUnlocked(owner.String(), "pack", fan.String()))
+}
+
+func TestAdminTransfer(cur realm, t *testing.T) {
+	old, next := st.admin, testutils.TestAddress("next-admin")
+	testing.SetRealm(testing.NewUserRealm(testutils.TestAddress("not-admin")))
+	uassert.AbortsWithMessage(t, cur, "only the hub admin can do this", func() { TransferAdmin(cross(cur), next) })
+	testing.SetRealm(testing.NewUserRealm(old))
+	TransferAdmin(cross(cur), next)
+	uassert.Equal(t, next.String(), Admin())
+	testing.SetRealm(testing.NewUserRealm(next))
+	TransferAdmin(cross(cur), old)
+}
+
+func TestNameLookups(t *testing.T) {
+	uassert.Equal(t, "", AddressOf("nym-nobody001"))
+	uassert.Equal(t, "", NameOf(testutils.TestAddress("no-name").String()))
+	uassert.Equal(t, "", NameOf("not-an-address"))
+}
+
+func TestRenderPaths(cur realm, t *testing.T) {
+	owner := testutils.TestAddress("rd-owner")
+	testing.SetRealm(testing.NewUserRealm(owner))
+	OpenPage(cross(cur), "onigiri", 500_000, "", true)
+	uassert.True(t, strings.Contains(Render(""), "# 暖簾 Noren hub"))
+	uassert.True(t, strings.Contains(Render("page/"+owner.String()), "Buy me a onigiri"))
+	uassert.True(t, strings.Contains(Render("page/not-an-address"), "Nothing here"))
+	uassert.True(t, strings.Contains(Render("seals/"+owner.String()), "No seals yet"))
+	uassert.True(t, strings.Contains(Render("elsewhere"), "Nothing here"))
+	uassert.Equal(t, "0.5", gnot(500_000))
+	uassert.Equal(t, "2", gnot(2_000_000))
+	uassert.Equal(t, "0.000001", gnot(1))
+	uassert.True(t, len(Pages(0, 100)) > 0)
+}

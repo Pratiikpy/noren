@@ -53,3 +53,15 @@ export function homeFiles(namespace: string, owner: string, content: HomeContent
     ],
   };
 }
+
+/**
+ * Whether a deployed home.gno was built from the current template. The page
+ * content block is ignored, since owners edit their content after deploying.
+ * A home on an older template (for example one that imports an older hub) is
+ * redeployed with the owner's current content when they next publish.
+ */
+export function isCurrentTemplate(deployed: string, namespace: string, owner: string): boolean {
+  const blank = { name: "", bio: "", avatar: "", theme: "", links: "" };
+  const wanted = homeFiles(namespace, owner, blank).files[1].body.replace(CONTENT_RE, "");
+  return deployed.replace(/\r\n/g, "\n").replace(CONTENT_RE, "") === wanted;
+}

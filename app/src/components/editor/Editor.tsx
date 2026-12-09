@@ -2,10 +2,10 @@
 
 import { useEffect, useMemo, useState } from "react";
 
-import { isNameTaken, nameOf, resolvePage } from "@/lib/chain";
+import { getHomeSource, isNameTaken, nameOf, resolvePage } from "@/lib/chain";
 import { config } from "@/lib/config";
 import { decodeLinks, gnot, parseGnot, shortAddress, THEMES, UNITS, type Link } from "@/lib/gno";
-import { homePath } from "@/lib/home-source";
+import { homePath, isCurrentTemplate } from "@/lib/home-source";
 import { md } from "@/lib/text";
 import { useWallet } from "@/lib/use-wallet";
 import type { HubPage } from "@/lib/views";
@@ -22,7 +22,9 @@ const EMPTY: Draft = { ...EXAMPLE_DRAFT, name: "", bio: "", links: [], thanks: "
 const STEPS = ["name", "look", "about", "tips", "links"] as const;
 type Step = (typeof STEPS)[number];
 
-type Existing = { name: string; homePath: string; hub: HubPage | null } | null;
+/** The wallet's page as found on chain. home says whether its home realm is
+ *  missing, built from the current template, or from an older one. */
+type Existing = { name: string; homePath: string; hub: HubPage | null; home: "none" | "current" | "outdated" } | null;
 
 /** What the landing page hands the editor: a name stem and a curtain. */
 export type EditorStart = { nymStem?: string; theme?: string };
@@ -60,7 +62,13 @@ export function Editor({ start = {} }: { start?: EditorStart }) {
         if (gone || !page) return;
         setOtherHome(!!page.otherHome && !page.fields);
         if (!page.fields && !page.hub) return;
-        setExisting({ name: page.name, homePath: page.homePath, hub: page.hub });
+        let home: "none" | "current" | "outdated" = "none";
+        if (page.fields) {
+          const ns = page.homePath.replace(/^gno\.land\/r\//, "").replace(/\/home$/, "");
+          home = isCurrentTemplate(await getHomeSource(page.homePath), ns, address) ? "current" : "outdated";
+          if (gone) return;
+        }
+        setExisting({ name: page.name, homePath: page.homePath, hub: page.hub, home });
         if (page.fields) {
           setDraft((d) => ({
             ...d,
@@ -182,7 +190,7 @@ export function Editor({ start = {} }: { start?: EditorStart }) {
     }
     const ns = existing ? existing.homePath.replace(/^gno\.land\/r\//, "").replace(/\/home$/, "") : nameLocked ? ownedName : draft.useAddress ? acc.address : candidate;
     setPlan({
-      mode: existing ? "edit" : "claim",
+      mode: !existing || existing.home === "none" ? "claim" : existing.home === "outdated" ? "upgrade" : "edit",
       owner: acc.address,
       register: !existing && !nameLocked && !draft.useAddress ? candidate : null,
       namespace: ns,
@@ -339,7 +347,7 @@ export function Editor({ start = {} }: { start?: EditorStart }) {
               <div>
                 <b style={{ fontFamily: "var(--round)" }}>{existing ? "Publish your changes" : "Ready to open?"}</b>
                 <small style={{ display: "block" }}>
-                  {existing ? "One signature in Adena · a small network fee" : "One signature in Adena · about 0.5 GNOT of network fee and storage deposit, paid to gno.land, not Noren"}
+                  {existing?.home === "outdated" ? "One signature in Adena · moves your page to the newest Noren template, keeping your content" : existing?.home === "current" ? "One signature in Adena · a small network fee" : "One signature in Adena · about 0.5 GNOT of network fee and storage deposit, paid to gno.land, not Noren"}
                 </small>
               </div>
             </div>
@@ -354,7 +362,7 @@ export function Editor({ start = {} }: { start?: EditorStart }) {
           <div className="phone"><div className="screen"><div className="notch" /><div className="scroll"><PageCard data={preview} /></div></div></div>
         </div>
       </div>
-      {plan && <PublishDialog plan={plan} onClose={() => setPlan(null)} onDone={(p) => setExisting({ name: p.register ?? existing?.name ?? ownedName, homePath: p.homePath, hub: existing?.hub ?? null })} />}
+      {plan && <PublishDialog plan={plan} onClose={() => setPlan(null)} onDone={(p) => setExisting({ name: p.register ?? existing?.name ?? ownedName, homePath: p.homePath, hub: existing?.hub ?? null, home: "current" })} />}
     </section>
   );
 }
