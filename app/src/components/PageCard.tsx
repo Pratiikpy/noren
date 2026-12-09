@@ -206,7 +206,7 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
               <div className="wish" key={`${w.name}-${i}`}>
                 <span className="we"><Icon name={w.icon} /></span>
                 <span className="wn"><b>{md(w.name)}</b><span className="bar"><i style={{ width: `${Math.min(100, Math.round((w.coveredUgnot / w.costUgnot) * 100))}%` }} /></span></span>
-                <span className="wv">{gnot(w.coveredUgnot)}/{gnot(w.costUgnot)}</span>
+                <span className="wv">{gnot(w.coveredUgnot)} / {gnot(w.costUgnot)} GNOT</span>
               </div>
             ))}
           </div>

@@ -323,7 +323,7 @@ p{margin:0}
 .wish .we{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;background:var(--c1)}
 .wish .wn b{font-family:var(--round);font-size:13px;display:block}
 .wish .bar{height:8px;margin:4px 0 0}
-.wish .wv{font-family:var(--round);font-weight:800;font-size:12px;font-variant-numeric:tabular-nums}
+.wish .wv{font-family:var(--round);font-weight:800;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .sups{display:grid;gap:8px}
 .sup{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;font-size:13px}
 .sup .hanko{width:30px;height:30px;font-size:14px;border-radius:9px}
