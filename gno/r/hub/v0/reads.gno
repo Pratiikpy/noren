@@ -3,6 +3,8 @@ package hub
 import (
 	"chain/runtime"
 	"strings"
+
+	"gno.land/r/sys/users"
 )
 
 // Reads for the Noren app (through vm/qeval_json) and for other realms. Every
@@ -244,4 +246,25 @@ func Frozen() bool {
 // Admin returns the hub admin's address.
 func Admin() string {
 	return st.admin.String()
+}
+
+// AddressOf returns the address registered under a gno.land name, or "".
+func AddressOf(name string) string {
+	u, _ := users.ResolveName(name)
+	if u == nil || u.IsDeleted() {
+		return ""
+	}
+	return u.Addr().String()
+}
+
+// NameOf returns the current gno.land name of addr, or "".
+func NameOf(addr string) string {
+	if !address(addr).IsValid() {
+		return ""
+	}
+	u := users.ResolveAddress(address(addr))
+	if u == nil || u.IsDeleted() {
+		return ""
+	}
+	return u.Name()
 }

@@ -37,6 +37,18 @@ var (
 	links  string // noren.EncodeLinks format
 )
 
+// init writes the page's first content. The Noren app generates this block
+// from the editor, so a page is complete the moment it is deployed.
+func init() {
+	// noren:content-begin
+	setField(noren.SlotName, "Noren 暖簾")
+	setField(noren.SlotBio, "Little pages on gno.land: links, tips, goals and a wall of wishes.")
+	setField(noren.SlotAvatar, "")
+	setField(noren.SlotTheme, "sakura")
+	setField(noren.SlotLinks, "Noren hub\thttps://gno.land/r/nym-noren001/hub/v0")
+	// noren:content-end
+}
+
 // callerOf returns who called the crossing function rlm belongs to, after
 // checking that rlm is that function's live realm.
 func callerOf(_ int, rlm realm) address {
@@ -123,6 +135,11 @@ func Manifest() string {
 		b.WriteString(k + " " + hex.EncodeToString(sum[:]) + "\n")
 	}
 	return b.String()
+}
+
+// Fields returns the page's stored content, for the Noren editor.
+func Fields() (fieldName, fieldBio, fieldAvatar, fieldTheme, fieldLinks string) {
+	return name, bio, avatar, theme, links
 }
 
 // Owner returns the page owner's address.

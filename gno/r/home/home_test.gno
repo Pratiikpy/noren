@@ -8,6 +8,15 @@ import (
 	"gno.land/p/nt/uassert/v0"
 )
 
+func TestInitContent(t *testing.T) {
+	n, b, a, th, l := Fields()
+	uassert.Equal(t, "Noren 暖簾", n)
+	uassert.True(t, b != "")
+	uassert.Equal(t, "", a)
+	uassert.Equal(t, "sakura", th)
+	uassert.True(t, strings.HasPrefix(l, "Noren hub\t"))
+}
+
 func TestOnlyOwnerEdits(cur realm, t *testing.T) {
 	testing.SetRealm(testing.NewUserRealm(testutils.TestAddress("stranger")))
 	uassert.AbortsWithMessage(t, cur, "only the page owner can edit this page", func() { Set(cross(cur), "name", "Eve") })

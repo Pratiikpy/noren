@@ -432,6 +432,12 @@ func TestAdminTransfer(cur realm, t *testing.T) {
 	TransferAdmin(cross(cur), old)
 }
 
+func TestNameLookups(t *testing.T) {
+	uassert.Equal(t, "", AddressOf("nym-nobody001"))
+	uassert.Equal(t, "", NameOf(testutils.TestAddress("no-name").String()))
+	uassert.Equal(t, "", NameOf("not-an-address"))
+}
+
 func TestRenderPaths(cur realm, t *testing.T) {
 	owner := testutils.TestAddress("rd-owner")
 	testing.SetRealm(testing.NewUserRealm(owner))

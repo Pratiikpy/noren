@@ -1,0 +1,132 @@
+// Reads from the chain over RPC with the official gno-js-client. Works on the
+// server and in the browser. The chain is the source of truth (ADR-5): pages,
+// money and supporters are read here, never from a Noren database.
+
+import { GnoJSONRPCProvider } from "@gnolang/gno-js-client";
+
+import { config } from "./config";
+import { isAddress, isNymName } from "./gno";
+import { homePath } from "./home-source";
+import { results, type Decoded, type TypedValue } from "./typed";
+import { toEma, toHubPage, type Ema, type HubPage } from "./views";
+
+let providerPromise: Promise<GnoJSONRPCProvider> | null = null;
+
+export function provider(): Promise<GnoJSONRPCProvider> {
+  if (!providerPromise) {
+    providerPromise = GnoJSONRPCProvider.create(config.rpcUrl).catch((e: unknown) => {
+      providerPromise = null;
+      throw e;
+    });
+  }
+  return providerPromise;
+}
+
+/** A Go string literal for a qeval expression; only safe characters are allowed. */
+function arg(s: string): string {
+  if (!/^[a-z0-9_.\-]*$/i.test(s)) throw new Error("invalid argument");
+  return `"${s}"`;
+}
+
+async function evalJSON(pkg: string, expr: string): Promise<Decoded[]> {
+  const p = await provider();
+  const raw = await p.evaluateExpressionJSON(pkg, expr);
+  return results(raw as unknown as { results?: TypedValue[] });
+}
+
+function isMissingPackage(e: unknown): boolean {
+  const msg = e instanceof Error ? e.message : String(e);
+  return /invalid package path|package not found|unknown package|not deployed|parked/i.test(msg);
+}
+
+/** The hub's view of a page, or null when the address has no Noren page. */
+export async function getHubPage(owner: string): Promise<HubPage | null> {
+  const [view, ok] = await evalJSON(config.hubPath, `GetPage(${arg(owner)})`);
+  return ok === true ? toHubPage(view) : null;
+}
+
+export async function getEma(owner: string, count = 30): Promise<Ema[]> {
+  const [list] = await evalJSON(config.hubPath, `Ema(${arg(owner)}, ${Math.max(1, Math.min(100, count))})`);
+  return Array.isArray(list) ? list.map(toEma) : [];
+}
+
+export async function listPages(offset = 0, count = 50): Promise<string[]> {
+  const [list] = await evalJSON(config.hubPath, `Pages(${offset}, ${count})`);
+  return Array.isArray(list) ? list.filter((x): x is string => typeof x === "string") : [];
+}
+
+export async function addressOf(name: string): Promise<string> {
+  const [addr] = await evalJSON(config.hubPath, `AddressOf(${arg(name)})`);
+  return typeof addr === "string" ? addr : "";
+}
+
+export async function nameOf(addr: string): Promise<string> {
+  const [name] = await evalJSON(config.hubPath, `NameOf(${arg(addr)})`);
+  return typeof name === "string" ? name : "";
+}
+
+export type HomeFields = { name: string; bio: string; avatar: string; theme: string; links: string };
+
+/** A deployed home realm's content, or null when nothing is deployed there. */
+export async function getHomeFields(path: string): Promise<HomeFields | null> {
+  try {
+    const r = await evalJSON(path, "Fields()");
+    const [name, bio, avatar, theme, links] = r.map((v) => (typeof v === "string" ? v : ""));
+    return { name, bio, avatar, theme, links };
+  } catch (e) {
+    if (isMissingPackage(e)) return null;
+    throw e;
+  }
+}
+
+export type ResolvedPage = {
+  address: string;
+  name: string;
+  /** Where the page lives: the name's home if it has one, else the address's. */
+  homePath: string;
+  fields: HomeFields | null;
+  hub: HubPage | null;
+};
+
+/**
+ * Resolves a handle from a URL (a nym name or a g1 address) to a page, the
+ * same way gnoweb's /u/ page does: the name's home realm first, then the
+ * address's.
+ */
+export async function resolvePage(handle: string): Promise<ResolvedPage | null> {
+  let address = "";
+  let name = "";
+  if (isAddress(handle)) {
+    address = handle;
+    name = await nameOf(handle);
+  } else if (isNymName(handle) || /^[a-z][a-z0-9_-]{2,63}$/.test(handle)) {
+    name = handle;
+    address = await addressOf(handle);
+    if (!address) return null;
+  } else {
+    return null;
+  }
+  const candidates = name ? [homePath(name), homePath(address)] : [homePath(address)];
+  let fields: HomeFields | null = null;
+  let path = candidates[0];
+  for (const c of candidates) {
+    fields = await getHomeFields(c);
+    if (fields) {
+      path = c;
+      break;
+    }
+  }
+  const hub = await getHubPage(address);
+  if (!fields && !hub) return null;
+  return { address, name, homePath: path, fields, hub };
+}
+
+export async function chainHeight(): Promise<number> {
+  const p = await provider();
+  return Number(await p.getBlockNumber());
+}
+
+export async function balanceUgnot(address: string): Promise<number> {
+  const p = await provider();
+  return Number(await p.getBalance(address, "ugnot"));
+}

@@ -82,7 +82,11 @@ def main() -> int:
         shutil.rmtree(VENDOR)
     for path, src in sorted(resolved.items()):
         dst = VENDOR / path.removeprefix("gno.land/")
-        shutil.copytree(src, dst, ignore=shutil.ignore_patterns("*_test.gno", "*_filetest.gno", "filetests"))
+        # Only the package's own files: sub-directories are separate packages.
+        dst.mkdir(parents=True, exist_ok=True)
+        for f in src.iterdir():
+            if f.is_file() and (f.name == "gnomod.toml" or f.suffix == ".gno") and not f.name.endswith(("_test.gno", "_filetest.gno")):
+                shutil.copy2(f, dst / f.name)
     print(f"vendored {len(resolved)} packages into {VENDOR.relative_to(ROOT)}:")
     for path in sorted(resolved):
         print(f"  {path}")

@@ -1,0 +1,172 @@
+// Pure helpers shared by the server and the browser: amounts, names, the
+// limits the realms enforce, and the page model. Every rule here mirrors the
+// Gno source it names, so the editor rejects what the chain would reject.
+
+export const UGNOT_PER_GNOT = 1_000_000;
+
+/** Limits from gno.land/p/nym-noren001/noren/v0 (noren.gno). */
+export const LIMITS = {
+  name: 40,
+  bio: 160,
+  label: 48,
+  url: 512,
+  links: 24,
+  thanks: 120,
+  message: 120,
+  goal: 60,
+  wishName: 40,
+  wishes: 10,
+  paidLinks: 10,
+  avatar: 4096,
+} as const;
+
+/** Hub limits from gno.land/r/nym-noren001/hub/v0 (hub.gno). */
+export const HUB = {
+  minUgnot: 10_000,
+  minGoalBlocks: 100,
+  maxGoalBlocks: 3_600_000,
+} as const;
+
+export const THEMES = [
+  { key: "sakura", name: "Sakura", kanji: "桜", light: "#ffe1e8", wave: "#ffd0db", accent: "#e46a7f", curtain: "#25305f" },
+  { key: "sora", name: "Sora", kanji: "空", light: "#dfedf8", wave: "#cde2f3", accent: "#4a6fa8", curtain: "#2b4f86" },
+  { key: "matcha", name: "Matcha", kanji: "抹茶", light: "#e5efd9", wave: "#d6e6c4", accent: "#5f8a4a", curtain: "#35552a" },
+  { key: "yuzu", name: "Yuzu", kanji: "柚子", light: "#fff2c8", wave: "#ffe7a1", accent: "#c9962a", curtain: "#7a5410" },
+  { key: "fuji", name: "Fuji", kanji: "藤", light: "#ece4ff", wave: "#ddd0fb", accent: "#7a5bc4", curtain: "#4b2f8a" },
+] as const;
+export type ThemeKey = (typeof THEMES)[number]["key"];
+
+export const UNITS = [
+  { key: "matcha", name: "matcha", emoji: "🍵" },
+  { key: "onigiri", name: "onigiri", emoji: "🍙" },
+  { key: "dango", name: "dango", emoji: "🍡" },
+  { key: "ramen", name: "ramen", emoji: "🍜" },
+  { key: "coffee", name: "coffee", emoji: "☕" },
+] as const;
+export type UnitKey = (typeof UNITS)[number]["key"];
+
+export const REACTIONS = [
+  { key: "sakura", emoji: "🌸" },
+  { key: "sparkle", emoji: "✨" },
+  { key: "matcha", emoji: "🍵" },
+  { key: "party", emoji: "🎉" },
+] as const;
+
+export function theme(key: string) {
+  return THEMES.find((t) => t.key === key) ?? THEMES[0];
+}
+
+export function unit(key: string) {
+  return UNITS.find((u) => u.key === key) ?? UNITS[0];
+}
+
+/** Formats ugnot as GNOT with up to six decimals: 2500000 -> "2.5". */
+export function gnot(ugnot: number | bigint): string {
+  const n = BigInt(ugnot);
+  const neg = n < 0n;
+  const abs = neg ? -n : n;
+  const whole = abs / 1_000_000n;
+  const frac = abs % 1_000_000n;
+  const fracStr = frac === 0n ? "" : "." + frac.toString().padStart(6, "0").replace(/0+$/, "");
+  return (neg ? "-" : "") + whole.toString() + fracStr;
+}
+
+/** Parses a GNOT amount typed by a person ("2", "0.5") into ugnot, or null. */
+export function parseGnot(text: string): number | null {
+  const t = text.trim();
+  if (!/^\d{1,12}(\.\d{1,6})?$/.test(t)) return null;
+  const [whole, frac = ""] = t.split(".");
+  return Number(whole) * UGNOT_PER_GNOT + Number(frac.padEnd(6, "0"));
+}
+
+// Control characters, plus the Unicode line and paragraph separators.
+const CONTROL = new RegExp(
+  "[" + String.fromCharCode(0) + "-" + String.fromCharCode(0x1f) + String.fromCharCode(0x7f) + "-" +
+    String.fromCharCode(0x9f) + String.fromCharCode(0x2028) + String.fromCharCode(0x2029) + "]",
+);
+
+/** Mirrors noren.CheckLine: not blank, at most max characters, one line. */
+export function checkLine(s: string, max: number): string | null {
+  if (s.trim() === "") return "Please fill this in.";
+  if ([...s].length > max) return `Keep it to ${max} characters.`;
+  if (CONTROL.test(s)) return "Use a single line, without line breaks.";
+  return null;
+}
+
+/** Mirrors noren.CheckURL. */
+export function checkUrl(u: string): string | null {
+  const bad = "Use a full link that starts with https:// or http://.";
+  if (!u || [...u].length > LIMITS.url || CONTROL.test(u) || /[ <>"'`\\]/.test(u)) return bad;
+  const m = /^https?:\/\/([^/?#]*)/.exec(u);
+  if (!m) return bad;
+  const host = m[1];
+  if (host === "" || host.startsWith(".") || host.includes("@")) return bad;
+  return null;
+}
+
+/** Mirrors noren.CheckAvatar. */
+export function checkAvatar(a: string): string | null {
+  if (a === "") return null;
+  const bad = "Photos must be an ipfs:// image, an SVG, or a GitHub or imgur image.";
+  if ([...a].length > LIMITS.avatar || CONTROL.test(a) || /[ <>"'`\\()]/.test(a)) return bad;
+  const ok =
+    (a.startsWith("ipfs://") && a.length > 7) ||
+    (a.startsWith("data:image/svg+xml;base64,") && a.length > 26) ||
+    (a.startsWith("https://avatars.githubusercontent.com/") && a.length > 38) ||
+    (a.startsWith("https://i.imgur.com/") && a.length > 20);
+  return ok ? null : bad;
+}
+
+export type Link = { label: string; url: string };
+
+export function encodeLinks(links: Link[]): string {
+  return links.map((l) => `${l.label}\t${l.url}`).join("\n");
+}
+
+export function decodeLinks(s: string): Link[] {
+  if (!s) return [];
+  return s.split("\n").map((line) => {
+    const i = line.indexOf("\t");
+    return i < 0 ? { label: line, url: "" } : { label: line.slice(0, i), url: line.slice(i + 1) };
+  });
+}
+
+/**
+ * gno.land's free names (r/sys/namereg/v0, read on mainnet and onyx
+ * 2026-12-08): "nym-", 5 to 13 lowercase letters, exactly 3 digits; the
+ * letters must not start with a reserved prefix.
+ */
+export const NYM_RESERVED_PREFIXES = ["gno", "gl", "atom", "atone", "photon", "cosmos"];
+
+export function checkNymStem(stem: string): string | null {
+  if (!/^[a-z]{5,13}$/.test(stem)) return "Use 5 to 13 lowercase letters (a–z).";
+  const p = NYM_RESERVED_PREFIXES.find((r) => stem.startsWith(r));
+  if (p) return `Names can't start with "${p}".`;
+  return null;
+}
+
+export function checkNymDigits(d: string): string | null {
+  return /^\d{3}$/.test(d) ? null : "End with exactly 3 digits, like 001.";
+}
+
+export function isAddress(s: string): boolean {
+  return /^g1[02-9ac-hj-np-z]{38}$/.test(s);
+}
+
+export function isNymName(s: string): boolean {
+  return /^nym-[a-z]{5,13}\d{3}$/.test(s);
+}
+
+export function shortAddress(a: string): string {
+  return a.length > 14 ? `${a.slice(0, 7)}…${a.slice(-4)}` : a;
+}
+
+/** Turns a number of days into a goal length in blocks, within hub limits. */
+export function daysToBlocks(days: number, blockSeconds: number): number {
+  const blocks = Math.round((days * 86_400) / blockSeconds);
+  return Math.min(HUB.maxGoalBlocks, Math.max(HUB.minGoalBlocks, blocks));
+}
+
+export function blocksToDays(blocks: number, blockSeconds: number): number {
+  return (blocks * blockSeconds) / 86_400;
+}

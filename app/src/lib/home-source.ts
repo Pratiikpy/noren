@@ -1,0 +1,55 @@
+// Builds a person's home realm from the template in gno/r/home: their package
+// path, their address as owner, and their page content as the first content.
+
+import { HOME_TEMPLATE } from "@/generated/home-template";
+
+export const TEMPLATE_PATH = "gno.land/r/nym-noren001/home";
+const TEMPLATE_OWNER = 'var owner = address("g176nfw8ucuyrv7kpdzjqugx4zvuj8g2f8dwud5d") // noren:owner';
+const CONTENT_RE = /\t\/\/ noren:content-begin\n[\s\S]*?\t\/\/ noren:content-end\n/;
+
+export type HomeContent = {
+  name: string;
+  bio: string;
+  avatar: string;
+  theme: string;
+  links: string; // tab and newline encoded, see encodeLinks
+};
+
+/** A Go interpreted string literal for s. JSON escaping is valid Go escaping. */
+export function goString(s: string): string {
+  const ls = String.fromCharCode(0x2028);
+  const ps = String.fromCharCode(0x2029);
+  return JSON.stringify(s).split(ls).join("\\u2028").split(ps).join("\\u2029");
+}
+
+export function homePath(namespace: string): string {
+  return `gno.land/r/${namespace}/home`;
+}
+
+/** The files of a home realm for namespace (a gno.land name or the owner's address). */
+export function homeFiles(namespace: string, owner: string, content: HomeContent) {
+  if (!/^[a-z0-9][a-z0-9_-]*$/.test(namespace)) throw new Error("invalid namespace");
+  if (!/^g1[02-9ac-hj-np-z]{38}$/.test(owner)) throw new Error("invalid owner address");
+  const path = homePath(namespace);
+  if (!HOME_TEMPLATE.includes(TEMPLATE_OWNER)) throw new Error("home template has no owner marker");
+  if (!CONTENT_RE.test(HOME_TEMPLATE)) throw new Error("home template has no content block");
+  const block =
+    "\t// noren:content-begin\n" +
+    `\tsetField(noren.SlotName, ${goString(content.name)})\n` +
+    `\tsetField(noren.SlotBio, ${goString(content.bio)})\n` +
+    `\tsetField(noren.SlotAvatar, ${goString(content.avatar)})\n` +
+    `\tsetField(noren.SlotTheme, ${goString(content.theme)})\n` +
+    `\tsetField(noren.SlotLinks, ${goString(content.links)})\n` +
+    "\t// noren:content-end\n";
+  const source = HOME_TEMPLATE
+    .split(TEMPLATE_PATH).join(path)
+    .replace(TEMPLATE_OWNER, `var owner = address("${owner}") // noren:owner`)
+    .replace(CONTENT_RE, () => block);
+  return {
+    path,
+    files: [
+      { name: "gnomod.toml", body: `module = "${path}"\ngno = "0.9"\nprivate = true\n` },
+      { name: "home.gno", body: source },
+    ],
+  };
+}
