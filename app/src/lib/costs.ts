@@ -79,6 +79,16 @@ export const STORAGE = {
   tipFirst: 1_200,
   tipRepeat: 120,
   goal: 1_600,
+  /**
+   * Ema wall (hub v2 packs each chunk of 20 wishes into one string, ADR-18):
+   * a wish that opens a chunk adds a tree entry; others add only their line
+   * (measured 82 bytes for a one-character wish).
+   */
+  emaNewChunk: 900,
+  emaLine: 150,
+  /** A wallet's first reaction on a page adds its record (measured 497); later ones flip a bit (6). */
+  reactFirst: 650,
+  reactRepeat: 50,
   /** A goal's pledge record, on top of the supporter part. */
   pledgeRecord: 600,
 } as const;
@@ -95,6 +105,9 @@ export const storage = {
   pledge: (newSupporter: boolean, firstPledge: boolean, message: string) =>
     (newSupporter ? STORAGE.tipFirst : STORAGE.tipRepeat) + (firstPledge ? STORAGE.pledgeRecord : 0) + textBytes(message),
   goal: (title: string) => STORAGE.goal + textBytes(title),
+  /** Hanging a wish; emaCount is how many the page has had, so every 20th opens a chunk. */
+  ema: (emaCount: number, text: string) => (emaCount % 20 === 0 ? STORAGE.emaNewChunk : STORAGE.emaLine) + textBytes(text),
+  react: (firstOnPage: boolean) => (firstOnPage ? STORAGE.reactFirst : STORAGE.reactRepeat),
   /** Measured: a first list of 2 wishes stored 1,385 bytes (one struct per wish). */
   wishes: (count: number, encoded: string) => 200 + count * 600 + textBytes(encoded),
   /** Measured: a first paid link with a 21-character label stored 1,081 bytes. */

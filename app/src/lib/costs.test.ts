@@ -28,6 +28,10 @@ describe("measured costs", () => {
     expect(STORAGE.publish).toBeGreaterThan(67);
     expect(storage.paidLink("Zine PDF (full issue)")).toBeGreaterThan(1_081);
     expect(storage.unlock(true)).toBeGreaterThan(709);
+    expect(storage.unlock(true)).toBeGreaterThan(1_638);
+    expect(storage.ema(1, "x")).toBeGreaterThan(82);
+    expect(storage.react(true)).toBeGreaterThan(497);
+    expect(storage.react(false)).toBeGreaterThan(6);
     expect(storage.wishes(2, ["Risograph ink", "brush", "2000000"].join("\t") + "\n" + ["Stapler 暖簾", "gift", "3000000"].join("\t"))).toBeGreaterThan(1_385);
   });
 

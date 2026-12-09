@@ -15,6 +15,7 @@ import { PledgeSheet } from "./pay/PledgeSheet";
 import { RefundSheet } from "./pay/RefundSheet";
 import { TipSheet } from "./pay/TipSheet";
 import { UnlockSheet } from "./pay/UnlockSheet";
+import { useCommunity } from "./useCommunity";
 
 /**
  * A page as its visitors use it. The card is read from the chain on the
@@ -55,6 +56,7 @@ export function LivePage({ initial, hasHome }: { initial: PageCardData; hasHome:
   }, [viewer, hub, linkIds, recheck]);
   // Only ever show the unlocks of the wallet that is connected now.
   const unlocked = viewer && unlockedFor.viewer === viewer ? unlockedFor.ids : new Set<string>();
+  const community = useCommunity(hub, wallet, reread);
 
   return (
     <section className="stage public">
@@ -62,7 +64,9 @@ export function LivePage({ initial, hasHome }: { initial: PageCardData; hasHome:
         <article className="pubcard" aria-label={`${initial.name}'s page`}>
           <PageCard
             data={initial}
-            actions={hub ? { onTip: () => setSheet("tip"), onPledge: () => setSheet("pledge"), onRefund: () => setSheet("refund"), onUnlock: (id) => setPaidLink(id), onOpenPaid: (id) => setPaidLink(id), unlocked } : {}}
+            actions={hub ? { onTip: () => setSheet("tip"), onPledge: () => setSheet("pledge"), onRefund: () => setSheet("refund"), onUnlock: (id) => setPaidLink(id), onOpenPaid: (id) => setPaidLink(id), unlocked,
+              onReact: community.react, reacted: community.reacted, onHang: community.hang, busy: community.busy,
+              ...(community.isOwner ? { onPin: community.pin, onHide: community.hide } : {}) } : {}}
             live
           />
         </article>

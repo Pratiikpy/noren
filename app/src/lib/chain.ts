@@ -5,7 +5,7 @@
 import { GnoJSONRPCProvider } from "@gnolang/gno-js-client";
 
 import { config } from "./config";
-import { isAddress, isNymName } from "./gno";
+import { isAddress, isNymName, REACTIONS } from "./gno";
 import { homePath } from "./home-source";
 import { results, type Decoded, type TypedValue } from "./typed";
 import { toEma, toHubPage, toStreetPage, type Ema, type HubPage, type StreetPage } from "./views";
@@ -236,4 +236,16 @@ export async function isRedeployPending(path: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/**
+ * The reactions a wallet has made on a page. The hub stores them as a bit set
+ * per wallet ("r/<page>/" records, bit i = REACTIONS[i]); hub v2 has no
+ * exported read for it, so this evaluates the hub's own lookup read-only.
+ */
+export async function reactedKinds(page: string, fan: string): Promise<string[]> {
+  const [fields, ok] = await evalJSON(config.hubPath, `getRecord("r/" + ${arg(page)} + "/", ${arg(fan)})`);
+  if (ok !== true || !Array.isArray(fields) || typeof fields[0] !== "string") return [];
+  const bits = Number(fields[0]);
+  return REACTIONS.filter((_, i) => (bits & (1 << i)) !== 0).map((r) => r.key);
 }

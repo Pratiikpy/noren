@@ -48,7 +48,16 @@ Phase 3 exit (one goal fills and pays out, another misses and refunds every back
 
 All network costs now come from one measured table (`app/src/lib/costs.ts`, ADR-16), and the copy matches it: opening with a new name ≈ 0.6 GNOT (measured 0.549 deposit + 0.052 fee), with an owned name ≈ 0.35.
 
-## Phases 4 to 8
+## Phase 4: community
+
+| # | Item | Done checks | State | Evidence |
+|---|---|---|---|---|
+| 4.1 | Ema wall | Hang a wish (checked, cooldown explained before Adena), owner pins and hides on their own page, hidden wishes gone for visitors and on gnoweb, bounded wall | PASS | Live on hub v2 with Adena: a page's first wish tx `a1e7fe32147afcc8…` (542 bytes, chunk opened), the next `13b3ef86cbdfd9ba…` (90 bytes, packed, ADR-18); a third right away refused in the app ("Wait about a minute"), no Adena window; owner pinned tx `56973d377bedb7f3…` and hid tx `24500294b2979934…` from their own page; visitor view and gnoweb show only the pinned wish; owner sees the hidden one dimmed with "hidden from visitors". Wall bound and pinned-outlives-chunk covered by hub tests |
+| 4.2 | Reactions | One of each kind per wallet; the wallet's own reactions shown; a repeat refused before Adena | PASS | React tx `ddc8f502f114da4a…` (503 bytes, first on the page); count 1 and highlighted for that wallet only (read with qeval of the hub's record lookup, `reactedKinds`); a repeat refused in the app ("You already reacted with that one") |
+| 4.3 | Discover | Opt-in directory with sort and search | PENDING | Hub v2 `Street` read built and tested; app page next |
+| 4.4 | Session keys | Edit without pop-ups, spend limited to fees | PENDING | — |
+
+## Phases 5 to 8
 
 Not started. Each feature gets its row, with done checks written before it is built (GOAL.md, loop step 1).
 

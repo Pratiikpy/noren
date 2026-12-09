@@ -39,7 +39,13 @@ export type PageCardActions = {
   onUnlock?: (id: string) => void;
   onOpenPaid?: (id: string) => void;
   onReact?: (kind: string) => void;
-  onHang?: (text: string) => void;
+  /** Resolves true when the wish went on the wall, so the box can clear. */
+  onHang?: (text: string) => Promise<boolean>;
+  /** The owner's moderation, shown only on their own page. */
+  onPin?: (id: number) => void;
+  onHide?: (id: number) => void;
+  /** An action in flight, e.g. "react:sakura" or "hide:4", to disable its button. */
+  busy?: string | null;
   unlocked?: Set<string>;
   reacted?: Set<string>;
 };
@@ -107,7 +113,9 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
   const links = decodeLinks(data.links);
   const goal = hub?.goal ?? null;
   const pct = goal ? Math.min(100, Math.round((goal.raisedUgnot / goal.targetUgnot) * 100)) : 0;
-  const pinnedFirst = [...data.ema].filter((e) => !e.hidden);
+  // Visitors never see hidden wishes; the owner sees them dimmed, to unhide.
+  const moderating = !!actions.onHide;
+  const wall = data.ema.filter((e) => moderating || !e.hidden);
 
   return (
     <div className="pg" data-p={data.theme || "sakura"}>
@@ -225,6 +233,7 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
                 className={actions.reacted?.has(r.key) ? "me" : ""}
                 aria-pressed={actions.reacted?.has(r.key) ?? false}
                 aria-label={`React with ${r.key}`}
+                disabled={!!actions.busy}
                 onClick={() => actions.onReact?.(r.key)}
               >
                 <Icon name={r.key === "matcha" ? "matcha" : r.key} />
@@ -237,14 +246,21 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
         {hub && (
           <div className="box">
             <h4>Ema wall <span>絵馬 · wishes</span></h4>
-            {actions.onHang && <HangForm first={first} onHang={actions.onHang} />}
+            {actions.onHang && <HangForm first={first} busy={actions.busy === "hang"} onHang={actions.onHang} />}
             <div className="emas">
-              {pinnedFirst.length === 0 && <small style={{ color: "var(--ink3)" }}>No wishes yet.</small>}
-              {pinnedFirst.map((e) => (
-                <div key={e.id} className={`ema${e.pinned ? " pin" : ""}`}>
+              {wall.length === 0 && <small style={{ color: "var(--ink3)" }}>No wishes yet.</small>}
+              {wall.map((e) => (
+                <div key={`${e.id}-${e.pinned}`} className={`ema${e.pinned ? " pin" : ""}${e.hidden ? " hid" : ""}`}>
                   {e.pinned && <span className="pinb">★ pinned</span>}
                   <b>{who(e.fan, data.names)}</b>
                   {md(e.text)}
+                  {moderating && (
+                    <span className="emaops">
+                      <button type="button" disabled={!!actions.busy} onClick={() => actions.onPin?.(e.id)}>{e.pinned ? "Unpin" : "Pin"}</button>
+                      <button type="button" disabled={!!actions.busy} onClick={() => actions.onHide?.(e.id)}>{e.hidden ? "Show" : "Hide"}</button>
+                      {e.hidden && <small className="hidb">hidden from visitors</small>}
+                    </span>
+                  )}
                 </div>
               ))}
             </div>
@@ -271,18 +287,18 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
   );
 }
 
-function HangForm({ first, onHang }: { first: string; onHang: (text: string) => void }) {
+function HangForm({ first, busy, onHang }: { first: string; busy: boolean; onHang: (text: string) => Promise<boolean> }) {
   return (
     <form
       className="sign"
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault();
         const input = e.currentTarget.elements.namedItem("wish") as HTMLInputElement;
-        onHang(input.value);
+        if (await onHang(input.value)) input.value = "";
       }}
     >
-      <input name="wish" maxLength={120} placeholder={`Hang a wish for ${first}…`} aria-label="Wish for the ema wall" />
-      <button type="submit">Hang</button>
+      <input name="wish" maxLength={120} placeholder={`Hang a wish for ${first}…`} aria-label="Wish for the ema wall" disabled={busy} />
+      <button type="submit" disabled={busy}>{busy ? "…" : "Hang"}</button>
     </form>
   );
 }
