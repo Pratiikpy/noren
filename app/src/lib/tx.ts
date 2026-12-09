@@ -9,21 +9,7 @@ export type AdenaMessage =
   | { type: "/vm.m_call"; value: { caller: string; send: string; max_deposit: string; pkg_path: string; func: string; args: string[] } }
   | { type: "/vm.m_addpkg"; value: { creator: string; package: { name: string; path: string; files: { name: string; body: string }[] }; send: string; max_deposit: string } };
 
-/**
- * Storage deposits measured on onyx (TEST-PLAN T-13), with room to spare:
- * the one-signature claim locked 2,314 bytes (0.2314 GNOT) with a small page.
- */
-export const DEPOSIT = { claim: 350_000, publish: 60_000 } as const;
-
-/** Gas for each message kind, measured on onyx with room to spare. */
-export const GAS = { call: 15_000_000, addpkg: 40_000_000 } as const;
-/** onyx and mainnet charge 1 ugnot per 1,000 gas; we offer twice the floor. */
-export const UGNOT_PER_KILOGAS = 2;
-
-export function feeFor(messages: AdenaMessage[]): { gasWanted: number; gasFee: number } {
-  const gasWanted = messages.reduce((g, m) => g + (m.type === "/vm.m_addpkg" ? GAS.addpkg : GAS.call), 0);
-  return { gasWanted, gasFee: Math.ceil((gasWanted / 1000) * UGNOT_PER_KILOGAS) };
-}
+// Network costs (gas, fee, storage deposit) live in costs.ts.
 
 export function call(caller: string, pkg: string, func: string, args: string[], sendUgnot = 0): AdenaMessage {
   return {
@@ -97,8 +83,9 @@ export function cancelGoal(owner: string): AdenaMessage {
   return hubCall(owner, "CancelGoal", []);
 }
 
-export function setWishes(owner: string, wishes: { name: string; icon: string; costUgnot: number }[]): AdenaMessage {
-  return hubCall(owner, "SetWishes", [wishes.map((w) => `${w.name}\t${w.icon}\t${w.costUgnot}`).join("\n")]);
+/** encoded is checkWishes' output: one "<name>\t<icon>\t<ugnot>" line per wish. */
+export function setWishes(owner: string, encoded: string): AdenaMessage {
+  return hubCall(owner, "SetWishes", [encoded]);
 }
 
 export function react(fan: string, page: string, kind: string): AdenaMessage {

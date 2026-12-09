@@ -3,24 +3,9 @@
 // your own page. Checking them here lets the sheet explain a problem before
 // Adena opens, instead of after the chain refuses.
 
+import { depositUgnot, feeUgnot, storage } from "./costs";
 import { checkLine, gnot, HUB, LIMITS, parseGnot } from "./gno";
-import { feeFor, tip } from "./tx";
-
-/** Storage price on onyx and gnoland-1: 100 ugnot per byte. */
-const UGNOT_PER_BYTE = 100;
-
-/**
- * Bytes of storage a tip leaves, measured on onyx with hub v1
- * (DECISIONS.md ADR-15): a fan's first payment to a page adds about 690 bytes
- * (the supporter line, the seal record and a recent-supporters line), a
- * repeat about 90. The message is stored in the recent-supporters line, and
- * escaping can grow it, so it counts at 1.25 bytes per UTF-8 byte. The
- * estimates carry headroom; the chain charges only what is stored.
- */
-export function tipStorageBytes(firstTime: boolean, message: string): number {
-  const base = firstTime ? 750 : 120;
-  return base + Math.ceil(new TextEncoder().encode(message).length * 1.25);
-}
+import { tip } from "./tx";
 
 export const QUANTITIES = [1, 3, 5] as const;
 
@@ -32,15 +17,14 @@ export function tipUgnot(choice: TipChoice, priceUgnot: number): number | null {
   return choice.quantity * priceUgnot;
 }
 
-/** The storage deposit a tip locks, in ugnot. */
+/** The storage deposit a tip locks, in ugnot (measured, costs.ts). */
 export function tipDepositUgnot(firstTime: boolean, message: string): number {
-  return tipStorageBytes(firstTime, message) * UGNOT_PER_BYTE;
+  return depositUgnot(storage.tip(firstTime, message));
 }
 
 /** The network cost a fan pays on top of the tip: the fee and the deposit. */
 export function tipCostUgnot(firstTime: boolean, message = ""): number {
-  const { gasFee } = feeFor([tip("", "", 0, "")]);
-  return gasFee + tipDepositUgnot(firstTime, message);
+  return feeUgnot([tip("", "", 0, "")]) + tipDepositUgnot(firstTime, message);
 }
 
 export type TipCheck = { ok: true; ugnot: number } | { ok: false; reason: string };

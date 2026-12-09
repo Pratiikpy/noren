@@ -12,7 +12,8 @@
 
 import { config } from "./config";
 import { gnot } from "./gno";
-import { feeFor, type AdenaMessage } from "./tx";
+import { depositUgnot, feeUgnot, gasFor } from "./costs";
+import type { AdenaMessage } from "./tx";
 
 type AdenaResponse<T> = { status: "success" | "failure"; code: number; type: string; message: string; data: T };
 
@@ -103,18 +104,20 @@ export function networkName(): string {
 
 /**
  * Signs and sends messages. spendUgnot is what the messages send and
- * depositUgnot the storage deposit they are expected to lock (measured per
- * action in TEST-PLAN T-13). The balance is checked first, because Adena
- * would only show "insufficient funds" inside its own window.
+ * storageBytes what they are expected to add to chain state (costs.ts). The
+ * balance is checked first, because Adena would only show "insufficient
+ * funds" inside its own window. Adena simulates the transaction and sets the
+ * final gas itself; the gas sent here is the measured budget.
  */
 export async function send(
   messages: AdenaMessage[],
-  opts: { spendUgnot?: number; depositUgnot?: number; memo?: string } = {},
+  opts: { spendUgnot?: number; storageBytes?: number; memo?: string } = {},
 ): Promise<string> {
-  const { spendUgnot = 0, depositUgnot = 0, memo = "noren" } = opts;
+  const { spendUgnot = 0, storageBytes = 0, memo = "noren" } = opts;
   const acc = await ensureNetwork();
-  const { gasWanted, gasFee } = feeFor(messages);
-  const needed = spendUgnot + gasFee + depositUgnot;
+  const gasWanted = gasFor(messages);
+  const gasFee = feeUgnot(messages);
+  const needed = spendUgnot + gasFee + depositUgnot(storageBytes);
   if (acc.balanceUgnot < needed) {
     throw new WalletError(
       "insufficient",

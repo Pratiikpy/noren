@@ -36,7 +36,17 @@ The single progress list for [GOAL.md](GOAL.md). States: PASS, FAIL, PENDING, BL
 
 Phase 2 exit (a stranger opens a link, connects Adena, tips; both sides see it): **met** with a brand-new wallet. Its tip moved 1 GNOT to the owner, the supporter appears on the owner's page, and the seal appears on the fan's own page once opened (tx hashes above). Only the IPFS photo upload is open, BLOCKED on H-9.
 
-## Phases 3 to 8
+## Phase 3: money that waits
+
+| # | Item | Done checks | State | Evidence |
+|---|---|---|---|---|
+| 3.1 | Goals | Owner starts a goal (title, target, length) with checks before Adena; fans pledge from the page; the owner withdraws a reached goal; backers take back pledges to a missed or cancelled goal, with no owner action needed; every goal state shown; costs shown from measurements | PASS | **Goal A** (fills, pays out): started in the editor by nym-norenfan001, tx `750781960c3f98f7…` (2 GNOT, 19,636 blocks); Account 2 pledged 2 GNOT from the page sheet, tx `4de254e9f258bc01…`; status `succeeded`; owner withdrew from the editor, tx `8e5544c817997591…`; owner balance 25,758,994 → 27,749,858 ugnot (= +2,000,000 − 8,636 fee − 500 storage); status `withdrawn`; page shows "Funded and paid out". **Goal B** (misses, refunds): nym-sealfan001 started 50 GNOT over 118 blocks, tx `69f062c6b2edb315…`; Account 1 pledged 1, tx `54628bb07c401695…`; Account 3 pledged 0.5, tx `ba2afd7e4bf0da8a…`; after block 1732811 status `failed`; each backer used the page's refund sheet: tx `db93d4d91b20ede8…` (Account 1: +989,816 = 1,000,000 − 15,184 fee + 5,000 storage back), tx `f8e0ad7c7c52f0c2…` (Account 3: +491,905 = 500,000 − 13,195 + 5,100); refunded 1,500,000 = raised. Refused correctly: a refund before the deadline, a target under 0.01 GNOT, a goal shorter than 100 blocks, a pledge over the balance. 9 goal-rule tests |
+| 3.2 | Wishlist | Owner edits up to 10 items (name, icon, cost); tips after saving fill them in order; progress on the page; saving warns that progress restarts | PASS | Saved 2 wishes in the editor, tx `66c03fd4594fcba8…` (1,385 bytes); a 2.5 GNOT tip, tx `7de75269505f02a6…`, filled "Risograph ink" 2/2 and "Stapler 暖簾" 0.5/3 (`GetPage` wishes read back); bars shown on the page; an empty name caught before Adena. 4 encoding tests |
+| 3.3 | Paid links | Owner adds a paid link (URL never on chain); a fan unlocks it and only that wallet sees it | PENDING | Hub side built and audited (T-9 design); the unlock service and app flow are next |
+
+All network costs now come from one measured table (`app/src/lib/costs.ts`, ADR-16), and the copy matches it: opening with a new name ≈ 0.6 GNOT (measured 0.549 deposit + 0.052 fee), with an owned name ≈ 0.35.
+
+## Phases 4 to 8
 
 Not started. Each feature gets its row, with done checks written before it is built (GOAL.md, loop step 1).
 

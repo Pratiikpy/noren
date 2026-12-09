@@ -184,3 +184,9 @@ export async function getHomeSource(path: string): Promise<string> {
     throw e;
   }
 }
+
+/** What fan has pledged, and not taken back, to a page's goal. */
+export async function pledgeOf(page: string, goalId: number, fan: string): Promise<number> {
+  const [held] = await evalJSON(config.hubPath, `PledgeOf(${arg(page)}, ${Math.trunc(goalId)}, ${arg(fan)})`);
+  return typeof held === "number" ? held : 0;
+}

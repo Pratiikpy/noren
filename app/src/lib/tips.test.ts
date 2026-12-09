@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { checkTip, tipCostUgnot, tipStorageBytes, tipUgnot } from "./tips";
+import { checkTip, tipCostUgnot, tipUgnot } from "./tips";
 
 const base = {
   choice: { quantity: 3, custom: "" },
@@ -22,13 +22,8 @@ describe("tip amounts", () => {
   it("rejects a custom amount that is not a number", () => {
     expect(tipUgnot({ quantity: 1, custom: "1e3" }, 1)).toBeNull();
   });
-  it("covers the measured storage: ~690 bytes first, ~90 repeat (ADR-15)", () => {
-    expect(tipStorageBytes(true, "")).toBeGreaterThanOrEqual(691);
-    expect(tipStorageBytes(false, "")).toBeGreaterThanOrEqual(89);
-    expect(tipCostUgnot(true) - tipCostUgnot(false)).toBe((750 - 120) * 100);
-  });
-  it("counts the message in UTF-8 bytes", () => {
-    expect(tipStorageBytes(false, "暖簾") - tipStorageBytes(false, "")).toBe(Math.ceil(6 * 1.25));
+  it("charges a first tip more storage than a repeat", () => {
+    expect(tipCostUgnot(true) - tipCostUgnot(false)).toBe((1_200 - 120) * 100);
   });
 });
 
@@ -51,6 +46,6 @@ describe("checkTip", () => {
   it("refuses when the wallet cannot cover the tip and the fee", () => {
     const r = checkTip({ ...base, balanceUgnot: 3_000_000 });
     expect(r.ok).toBe(false);
-    expect(!r.ok && r.reason).toMatch(/3\.105 GNOT/);
+    expect(!r.ok && r.reason).toMatch(/needs 3\.152 GNOT/);
   });
 });

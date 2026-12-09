@@ -57,6 +57,11 @@ function sealLabel(handle: string): string {
   return core.length > 9 ? `${core.slice(0, 8)}…` : core;
 }
 
+/** "1 backer", "3 backers". */
+function count(n: number, noun: string): string {
+  return `${n.toLocaleString("en")} ${noun}${n === 1 ? "" : "s"}`;
+}
+
 function initial(name: string) {
   return [...name.trim()][0]?.toUpperCase() ?? "?";
 }
@@ -77,6 +82,22 @@ function Hanko({ seed }: { seed: string }) {
   return <span className="hanko" style={{ background: c }}>{initial(seed.replace(/^nym-|^g1/, ""))}</span>;
 }
 
+/** The goal's state in a few words, for the line under its bar. */
+function goalState(goal: NonNullable<HubPage["goal"]>, height: number, blockSeconds: number): string {
+  switch (goal.status) {
+    case "succeeded":
+      return goal.deadline > height ? `Reached! ${timeLeft(goal.deadline, height, blockSeconds)} for more` : "Reached!";
+    case "withdrawn":
+      return "Funded and paid out";
+    case "failed":
+      return "Missed: backers can take pledges back";
+    case "cancelled":
+      return "Cancelled: backers can take pledges back";
+    default:
+      return timeLeft(goal.deadline, height, blockSeconds);
+  }
+}
+
 export function PageCard({ data, actions = {}, live = false }: { data: PageCardData; actions?: PageCardActions; live?: boolean }) {
   const hub = data.hub;
   const u = unitOf(hub?.unit ?? "matcha");
@@ -84,7 +105,7 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
   // An address or a long single word does not fit in a sentence or a button.
   const first = firstWord.length > 16 ? "them" : firstWord;
   const links = decodeLinks(data.links);
-  const goal = hub?.goal && hub.goal.status !== "withdrawn" ? hub.goal : null;
+  const goal = hub?.goal ?? null;
   const pct = goal ? Math.min(100, Math.round((goal.raisedUgnot / goal.targetUgnot) * 100)) : 0;
   const pinnedFirst = [...data.ema].filter((e) => !e.hidden);
 
@@ -107,7 +128,7 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
       {data.bio && <p className="bio">{data.bio}</p>}
       <div className="chips2">
         {hub && hub.openedAt > 0 && <span className="chip"><Icon name="lantern" /> open since block {hub.openedAt.toLocaleString("en")}</span>}
-        {hub && hub.supporters > 0 && <span className="chip"><Icon name="people" /> {hub.supporters} supporters</span>}
+        {hub && hub.supporters > 0 && <span className="chip"><Icon name="people" /> {count(hub.supporters, "supporter")}</span>}
       </div>
       <div className="pgb">
         {hub ? (
@@ -145,10 +166,10 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
             <span className="bar"><i style={{ width: `${pct}%` }} /></span>
             <small>
               <span><b>{gnot(goal.raisedUgnot)}</b> / {gnot(goal.targetUgnot)} GNOT</span>
-              <span>{timeLeft(goal.deadline, data.height, data.blockSeconds)}</span>
+              <span className={`gst ${goal.status}`}>{goalState(goal, data.height, data.blockSeconds)}</span>
             </small>
             <small style={{ marginTop: 4 }}>
-              <span>{goal.backers} backers</span>
+              <span>{count(goal.backers, "backer")}</span>
               <span>largest pledge {gnot(goal.largestUgnot)} GNOT</span>
             </small>
             {(goal.status === "open" || goal.status === "succeeded") && goal.deadline > data.height && actions.onPledge && (
@@ -156,7 +177,7 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
                 <Icon name="target" /> Back this goal
               </button>
             )}
-            {(goal.status === "failed" || goal.status === "cancelled") && (
+            {(goal.status === "failed" || goal.status === "cancelled") && actions.onRefund && (
               <button className="go alt" type="button" style={{ marginTop: 10, padding: 9, fontSize: 14 }} onClick={() => actions.onRefund?.(goal.id)}>
                 This goal closed. Backers: take your pledge back
               </button>
@@ -179,7 +200,7 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
 
         {hub && (
           <div className="box">
-            <h4>Recent supporters <span>{hub.supporters} people</span></h4>
+            <h4>Recent supporters <span>{hub.supporters === 1 ? "1 person" : `${hub.supporters} people`}</span></h4>
             <div className="sups">
               {hub.recent.length === 0 && <small style={{ display: "block", color: "var(--ink3)" }}>Be the first to buy {first} a {u.name}.</small>}
               {hub.recent.slice(0, 5).map((r, i) => (

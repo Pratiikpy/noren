@@ -5,7 +5,9 @@ import { useEffect, useMemo, useState } from "react";
 import { getHomeSource, isNameTaken, nameOf, resolvePage } from "@/lib/chain";
 import { config } from "@/lib/config";
 import { decodeLinks, gnot, parseGnot, shortAddress, THEMES, UNITS, type Link } from "@/lib/gno";
+import { depositUgnot, feeUgnot, storage } from "@/lib/costs";
 import { homePath, isCurrentTemplate } from "@/lib/home-source";
+import { claimMessages } from "@/lib/tx";
 import { md } from "@/lib/text";
 import { useWallet } from "@/lib/use-wallet";
 import type { HubPage } from "@/lib/views";
@@ -16,6 +18,8 @@ import { Icon } from "../Sprite";
 import { burstFrom, toast } from "../Toast";
 
 import { EXAMPLE_DRAFT, nymName, parseBulk, validate, type Draft } from "./draft";
+import { GoalPanel } from "./GoalPanel";
+import { WishPanel } from "./WishPanel";
 import { PublishDialog, type PublishPlan } from "./PublishDialog";
 
 const EMPTY: Draft = { ...EXAMPLE_DRAFT, name: "", bio: "", links: [], thanks: "", nymStem: "" };
@@ -26,11 +30,26 @@ type Step = (typeof STEPS)[number];
  *  missing, built from the current template, or from an older one. */
 type Existing = { name: string; homePath: string; hub: HubPage | null; home: "none" | "current" | "outdated" } | null;
 
+/** The most a first publish can cost: fee plus storage, from measured budgets. */
+function claimCostUgnot(registersName: boolean): number {
+  const sample = claimMessages({
+    owner: "g15xvy5ahp06k54q3acne7z4vlsee9h6ec2yf8ey",
+    namespace: "nym-sample001",
+    register: registersName,
+    content: { name: "", bio: "", avatar: "", theme: "sakura", links: "" },
+    settings: { unit: "matcha", priceUgnot: 1_000_000, thanks: "", listed: true },
+  });
+  return feeUgnot(sample) + depositUgnot(storage.claim(registersName));
+}
+
 /** What the landing page hands the editor: a name stem and a curtain. */
 export type EditorStart = { nymStem?: string; theme?: string };
 
 export function Editor({ start = {} }: { start?: EditorStart }) {
   const { state: wallet, connect } = useWallet();
+  // Bumped after an on-chain change (a goal started, cancelled or withdrawn)
+  // so the page is read from the chain again.
+  const [reload, setReload] = useState(0);
   const [draft, setDraft] = useState<Draft>(() => ({
     ...EMPTY,
     nymStem: /^[a-z]{1,13}$/.test(start.nymStem ?? "") ? start.nymStem! : "",
@@ -90,7 +109,7 @@ export function Editor({ start = {} }: { start?: EditorStart }) {
     return () => {
       gone = true;
     };
-  }, [address]);
+  }, [address, reload]);
 
   const nameLocked = !!ownedName;
   const errors = validate(draft, nameLocked);
@@ -345,13 +364,27 @@ export function Editor({ start = {} }: { start?: EditorStart }) {
             {errors.links && <p className="hint" role="alert">{errors.links}</p>}
           </div>
 
+          {existing && (
+            <div className="fs">
+              <h3><em className={existing.hub?.goal ? "ok" : ""}>{existing.hub?.goal ? "✓" : "6"}</em>Goal<small>目標</small></h3>
+              <GoalPanel owner={address} hub={existing.hub} onChanged={() => setReload((n) => n + 1)} />
+            </div>
+          )}
+
+          {existing && (
+            <div className="fs">
+              <h3><em className={existing.hub?.wishes.length ? "ok" : ""}>{existing.hub?.wishes.length ? "✓" : "7"}</em>Wishlist<small>願い</small></h3>
+              <WishPanel key={JSON.stringify(existing.hub?.wishes ?? [])} owner={address} hub={existing.hub} onChanged={() => setReload((n) => n + 1)} />
+            </div>
+          )}
+
           <div className="pub">
             <div className="row2">
               <span className="hanko" style={{ width: 36, height: 36, fontSize: 16 }}>開</span>
               <div>
                 <b style={{ fontFamily: "var(--round)" }}>{existing ? "Publish your changes" : "Ready to open?"}</b>
                 <small style={{ display: "block" }}>
-                  {existing?.home === "outdated" ? "One signature in Adena · moves your page to the newest Noren template, keeping your content" : existing?.home === "current" ? "One signature in Adena · a small network fee" : "One signature in Adena · about 0.35 GNOT of network fee and storage deposit, paid to gno.land, not Noren"}
+                  {existing?.home === "outdated" ? "One signature in Adena · moves your page to the newest Noren template, keeping your content" : existing?.home === "current" ? "One signature in Adena · a small network fee" : `One signature in Adena · up to ${gnot(claimCostUgnot(!nameLocked && !draft.useAddress))} GNOT of network fee and storage deposit, paid to gno.land, not Noren. It charges only what is used.`}
                 </small>
               </div>
             </div>

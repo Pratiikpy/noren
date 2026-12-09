@@ -1,0 +1,96 @@
+// Every network cost Noren shows or checks before a signature, measured on
+// onyx (DECISIONS.md ADR-15 and ADR-16). The chain charges only what a
+// transaction really uses; these figures carry headroom so the balance check
+// never lets a user sign something their wallet cannot pay for.
+//
+// Two charges reach the user:
+//   - the network fee: Adena simulates every transaction and sets gas wanted
+//     to about 1.1 × the gas used, at the floor price of 1 ugnot per 1,000 gas;
+//   - the storage deposit: 100 ugnot per byte the transaction adds to chain
+//     state, locked while the data exists and returned when it is deleted.
+
+import type { AdenaMessage } from "./tx";
+
+/** Storage price on onyx and gnoland-1. */
+export const UGNOT_PER_BYTE = 100;
+/** Gas price floor on onyx and gnoland-1, which Adena pays. */
+export const UGNOT_PER_KILOGAS = 1;
+
+/**
+ * Gas per message, the highest measured value × about 1.4. Measured: Tip
+ * 12.7–22.9M, Pledge 23.9–27.3M, SetGoal 9.4M, OpenPage 10.4–10.7M,
+ * Publish + OpenPage 19.7–21.0M, Register + home AddPackage + OpenPage 52.2M.
+ */
+const GAS_PER_MESSAGE: Record<string, number> = {
+  Tip: 32_000_000,
+  Pledge: 38_000_000,
+  Refund: 30_000_000,
+  Withdraw: 30_000_000,
+  SetGoal: 14_000_000,
+  CancelGoal: 14_000_000,
+  OpenPage: 16_000_000,
+  Publish: 16_000_000,
+  Register: 25_000_000,
+  SetPaidLink: 20_000_000,
+  RemovePaidLink: 20_000_000,
+  Unlock: 32_000_000,
+  SetWishes: 16_000_000,
+  addpkg: 35_000_000,
+};
+const GAS_DEFAULT = 32_000_000;
+
+function messageKey(m: AdenaMessage): string {
+  return m.type === "/vm.m_addpkg" ? "addpkg" : m.value.func;
+}
+
+/** Gas to ask for: the sum of each message's budget. */
+export function gasFor(messages: AdenaMessage[]): number {
+  return messages.reduce((g, m) => g + (GAS_PER_MESSAGE[messageKey(m)] ?? GAS_DEFAULT), 0);
+}
+
+/** The network fee for messages, in ugnot. */
+export function feeUgnot(messages: AdenaMessage[]): number {
+  return Math.ceil((gasFor(messages) / 1000) * UGNOT_PER_KILOGAS);
+}
+
+/** UTF-8 bytes of user text, with room for the markdown escaping the hub adds. */
+function textBytes(s: string): number {
+  return Math.ceil(new TextEncoder().encode(s).length * 1.25);
+}
+
+/**
+ * Storage bytes each action adds, the highest measured value plus headroom.
+ * Measured: a new name 2,342; a home plus its hub page 3,147–3,206; a first tip
+ * 627–1,105 (both the page's and the fan's records new: 1,105); a repeat tip
+ * 62–89; a goal 1,487; a supporter's first pledge to a goal 581 (the goal's
+ * pledge bucket new), a later backer 125; a publish 48–67.
+ */
+export const STORAGE = {
+  register: 2_500,
+  page: 3_400,
+  publish: 120,
+  tipFirst: 1_200,
+  tipRepeat: 120,
+  goal: 1_600,
+  /** A goal's pledge record, on top of the supporter part. */
+  pledgeRecord: 600,
+} as const;
+
+export const storage = {
+  /** Opening a page, with or without registering a new name in the same signature. */
+  claim: (registersName: boolean) => STORAGE.page + (registersName ? STORAGE.register : 0),
+  /** Publishing content; new text can only grow storage by its own size. */
+  publish: (contentText: string) => STORAGE.publish + textBytes(contentText),
+  tip: (firstTime: boolean, message: string) => (firstTime ? STORAGE.tipFirst : STORAGE.tipRepeat) + textBytes(message),
+  /** A pledge counts as support (like a tip) and holds a per-goal record. */
+  pledge: (newSupporter: boolean, firstPledge: boolean, message: string) =>
+    (newSupporter ? STORAGE.tipFirst : STORAGE.tipRepeat) + (firstPledge ? STORAGE.pledgeRecord : 0) + textBytes(message),
+  goal: (title: string) => STORAGE.goal + textBytes(title),
+  /** Measured: a first list of 2 wishes stored 1,385 bytes (one struct per wish). */
+  wishes: (count: number, encoded: string) => 200 + count * 600 + textBytes(encoded),
+};
+
+/** The deposit for a number of bytes, in ugnot. */
+export function depositUgnot(bytes: number): number {
+  return bytes * UGNOT_PER_BYTE;
+}

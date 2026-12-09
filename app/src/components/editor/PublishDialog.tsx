@@ -8,7 +8,8 @@ import { send, WalletError, networkName } from "@/lib/adena";
 import { getHomeFields, getHomeSource, getHubPage } from "@/lib/chain";
 import { isCurrentTemplate } from "@/lib/home-source";
 import { config } from "@/lib/config";
-import { claimMessages, DEPOSIT, openPage, publish } from "@/lib/tx";
+import { storage } from "@/lib/costs";
+import { claimMessages, openPage, publish } from "@/lib/tx";
 
 import { Koban, type Face } from "../Koban";
 import { burstFrom, toast } from "../Toast";
@@ -68,7 +69,10 @@ export function PublishDialog({ plan, onClose, onDone }: { plan: PublishPlan; on
       // same signature, so both steps complete when Adena returns.
       mark(0, "ok");
       for (let i = 1; i < approveIndex; i++) mark(i, "ok");
-      const hash = await send(messages, { depositUgnot: plan.mode === "edit" ? DEPOSIT.publish : DEPOSIT.claim, memo: "noren publish" });
+      const hash = await send(messages, { storageBytes:
+          plan.mode === "edit"
+            ? storage.publish(Object.values(content).join(""))
+            : storage.claim(!!plan.register), memo: "noren publish" });
       setTx(hash);
       mark(approveIndex, "ok");
       await waitLive(plan, content.name);

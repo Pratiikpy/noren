@@ -151,3 +151,23 @@ Why each technical choice was made. Each record says what was decided, why, what
 - **Path:** onyx's `hub/v0` is public and cannot be replaced, so v1 is the release path. Home realms import the hub, so an older home is redeployed onto the current template, with the owner's content, the next time they publish (`isCurrentTemplate`, `PublishPlan.mode = "upgrade"`).
 - **App estimates:** `tipStorageBytes` = 750 bytes for a first tip to a page, 120 for a repeat, plus 1.25 × the message's UTF-8 bytes, at 100 ugnot per byte. The chain charges only what is stored. A real app tip with a 37-character message stored 658 bytes against an estimate of 806.
 - **Rejected:** sharing seal buckets across fans (`f/` keyed by fan address chars). It would save ~460 bytes per new fan but make every tip rewrite other fans' records (more gas per tip, larger rewrites) and weaken the per-fan bound from ADR-13.
+
+## ADR-16: one table of measured network costs; Adena sets the gas
+
+- **Decided:** 2026-12-09, Phase 3.
+- **Finding:** Adena simulates every transaction and replaces the gas a dApp sends with about 1.1 × the gas used, at the floor price of 1 ugnot per 1,000 gas. The app tip `1bd3ecdc…` asked for 15M gas and went out with 22.6M wanted, 20.6M used. Pledges use 24–27M gas, so a fixed 15M budget would have been wrong for anything but an estimate.
+- **Choice:** `app/src/lib/costs.ts` holds every gas and storage budget, each the highest measured value plus headroom, with the measurement cited.
+  - `send()` checks the balance against them before Adena opens.
+  - The sheets show them as "≈".
+  - The landing and editor copy uses them.
+  - A test asserts each budget stays above every measured value.
+- **Measured** (onyx, indexer `StorageDepositEvent`/`StorageUnlockEvent`):
+  - new name 2,342 bytes;
+  - home plus hub page 3,147–3,206;
+  - goal 1,484–1,506;
+  - pledge: 581–1,175 when it is the backer's first on the goal, 125 when the goal's pledge bucket exists;
+  - wishlist of 2: 1,385;
+  - withdraw: 5;
+  - refund: −49 to −51 (the pledge line; the supporter record and seal stay);
+  - fees 8,636–81,856 ugnot.
+- **Consequence:** opening a page with a new name costs about 0.6 GNOT, not 0.35. The copy says both cases.

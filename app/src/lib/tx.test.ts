@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { claimMessages, feeFor, tip } from "./tx";
+import { claimMessages, tip } from "./tx";
 
 const OWNER = "g15xvy5ahp06k54q3acne7z4vlsee9h6ec2yf8ey";
 const content = { name: "Hana", bio: "", avatar: "", theme: "sakura", links: "" };
@@ -32,10 +32,6 @@ describe("claimMessages", () => {
 });
 
 describe("fees and sends", () => {
-  it("charges twice the gas floor", () => {
-    expect(feeFor([tip(OWNER, OWNER, 1_000_000, "")])).toEqual({ gasWanted: 15_000_000, gasFee: 30_000 });
-  });
-
   it("attaches the tip as ugnot", () => {
     expect(tip(OWNER, "g1page", 2_500_000, "hi").value).toMatchObject({ send: "2500000ugnot", func: "Tip", args: ["g1page", "hi"] });
   });

@@ -597,3 +597,9 @@ p{margin:0}
 .stamps .stamp{font-size:.52rem;text-decoration:none;overflow:hidden}
 .stamps .stamp b{display:block;font-family:var(--jp);font-size:15px;line-height:1}
 .stamps a.stamp:hover{transform:rotate(0) scale(1.08)}
+.gst.succeeded,.gst.withdrawn{color:var(--ok);font-weight:800}
+.gst.failed,.gst.cancelled{color:#9b2a22;font-weight:700}
+.wrow{display:grid;grid-template-columns:110px 28px minmax(0,1fr) 84px auto;gap:8px;align-items:center;margin-bottom:8px}
+.wrow .inp{margin:0}
+.wrow .wico{display:grid;place-items:center}
+.wrow .wico .i{width:22px;height:22px}
