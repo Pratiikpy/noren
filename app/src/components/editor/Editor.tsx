@@ -100,7 +100,23 @@ function PageEditor({ start }: { start: EditorStart }) {
         if (gone) return;
         setOwnedName(name);
         const page = await resolvePage(address);
-        if (gone || !page) return;
+        if (gone) return;
+        // Not on the current hub yet (with or without a home realm): read the
+        // page's settings from the earlier hub it lives on, to carry them over.
+        const previous = page?.hub ? null : await getPreviousHubPage(address);
+        if (gone) return;
+        setCarry(previous ? carryFrom(previous.hubPath, previous.page) : null);
+        const settingsFrom = page?.hub ?? previous?.page ?? null;
+        if (settingsFrom) {
+          setDraft((d) => ({
+            ...d,
+            unit: (UNITS.find((u) => u.key === settingsFrom.unit)?.key ?? d.unit),
+            price: gnot(settingsFrom.priceUgnot),
+            thanks: md(settingsFrom.thanks),
+            listed: settingsFrom.listed,
+          }));
+        }
+        if (!page) return;
         setOtherHome(!!page.otherHome && !page.fields);
         if (!page.fields && !page.hub) return;
         let home: "none" | "current" | "outdated" = "none";
@@ -110,11 +126,6 @@ function PageEditor({ start }: { start: EditorStart }) {
           if (gone) return;
         }
         setExisting({ name: page.name, homePath: page.homePath, hub: page.hub, home });
-        // Not on the current hub yet: read its settings from the earlier one it lives on.
-        const previous = page.hub ? null : await getPreviousHubPage(address);
-        if (gone) return;
-        setCarry(previous ? carryFrom(previous.hubPath, previous.page) : null);
-        const settingsFrom = page.hub ?? previous?.page ?? null;
         if (page.fields) {
           setDraft((d) => ({
             ...d,
@@ -123,10 +134,6 @@ function PageEditor({ start }: { start: EditorStart }) {
             avatar: page.fields!.avatar,
             theme: (THEMES.find((t) => t.key === page.fields!.theme)?.key ?? "sakura"),
             links: decodeLinks(page.fields!.links),
-            unit: (UNITS.find((u) => u.key === settingsFrom?.unit)?.key ?? d.unit),
-            price: settingsFrom ? gnot(settingsFrom.priceUgnot) : d.price,
-            thanks: settingsFrom ? md(settingsFrom.thanks) : d.thanks,
-            listed: settingsFrom?.listed ?? d.listed,
           }));
         }
       } catch {
@@ -433,7 +440,7 @@ function PageEditor({ start }: { start: EditorStart }) {
               <div>
                 <b style={{ fontFamily: "var(--round)" }}>{existing ? "Publish your changes" : "Ready to open?"}</b>
                 <small style={{ display: "block" }}>
-                  {existing?.home === "outdated" ? `One signature in Adena · moves your page to the newest Noren template, keeping your content · up to ${gnot(upgradeCostUgnot() + depositUgnot(carry ? carryStorageBytes(carry) : 0))} GNOT of network fee and storage` : existing?.home === "current" ? (quickOn ? "Quick edits are on · content publishes with no wallet window; price, thanks or listing changes ask Adena once" : "One signature in Adena · a small network fee") : `One signature in Adena · up to ${gnot(claimCostUgnot(!nameLocked && !draft.useAddress))} GNOT of network fee and storage deposit, paid to gno.land, not Noren. Part of it is taken when gno.land switches on your page a moment later, so Adena shows less; it charges only what is used.`}
+                  {existing?.home === "outdated" ? `One signature in Adena · moves your page to the newest Noren template, keeping your content · up to ${gnot(upgradeCostUgnot() + depositUgnot(carry ? carryStorageBytes(carry) : 0))} GNOT of network fee and storage` : existing?.home === "current" ? (quickOn ? "Quick edits are on · content publishes with no wallet window; price, thanks or listing changes ask Adena once" : "One signature in Adena · a small network fee") : `One signature in Adena · up to ${gnot(claimCostUgnot(!nameLocked && !draft.useAddress) + depositUgnot(carry ? carryStorageBytes(carry) : 0))} GNOT of network fee and storage deposit, paid to gno.land, not Noren. Part of it is taken when gno.land switches on your page a moment later, so Adena shows less; it charges only what is used.`}
                 </small>
               </div>
             </div>
