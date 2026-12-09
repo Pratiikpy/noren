@@ -24,9 +24,16 @@ type Step = (typeof STEPS)[number];
 
 type Existing = { name: string; homePath: string; hub: HubPage | null } | null;
 
-export function Editor() {
+/** What the landing page hands the editor: a name stem and a curtain. */
+export type EditorStart = { nymStem?: string; theme?: string };
+
+export function Editor({ start = {} }: { start?: EditorStart }) {
   const { state: wallet, connect } = useWallet();
-  const [draft, setDraft] = useState<Draft>(EMPTY);
+  const [draft, setDraft] = useState<Draft>(() => ({
+    ...EMPTY,
+    nymStem: /^[a-z]{1,13}$/.test(start.nymStem ?? "") ? start.nymStem! : "",
+    theme: THEMES.find((t) => t.key === start.theme)?.key ?? EMPTY.theme,
+  }));
   const [touched, setTouched] = useState<Set<Step>>(new Set());
   const [existing, setExisting] = useState<Existing>(null);
   const [ownedName, setOwnedName] = useState("");

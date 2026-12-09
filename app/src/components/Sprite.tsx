@@ -8,9 +8,9 @@ export function Sprite() {
   return <div aria-hidden="true" style={{ display: "contents" }} dangerouslySetInnerHTML={{ __html: SPRITE }} />;
 }
 
-export function Icon({ name, className = "i", label }: { name: string; className?: string; label?: string }) {
+export function Icon({ name, className = "i", label, style }: { name: string; className?: string; label?: string; style?: React.CSSProperties }) {
   return (
-    <svg className={className} role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
+    <svg className={className} style={style} role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
       <use href={`#i-${name}`} />
     </svg>
   );

@@ -575,3 +575,11 @@ p{margin:0}
 .empty span{display:block;color:var(--ink2);margin-top:4px}
 .pg h3{overflow-wrap:anywhere;padding:0 14px}
 .tip{overflow-wrap:anywhere}
+/* Landing: template phones and the try-it preview are narrow, so the tip
+   button stays on one line and the preview shows the top of the page only. */
+.gal .tip{font-size:14px;white-space:nowrap;padding-inline:10px}
+.gal .tipnote{font-size:11px}
+.try .mini{max-height:440px;-webkit-mask-image:linear-gradient(180deg,#000 82%,transparent);mask-image:linear-gradient(180deg,#000 82%,transparent)}
+.try .mini .pgf{display:none}
+.try{align-items:start}
+.gal{gap:20px}
