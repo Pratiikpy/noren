@@ -1,0 +1,48 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Noren Adena spike</title></head>
+<body style="font-family:system-ui;padding:20px">
+<h1>Noren × Adena spike (testnet only)</h1>
+<p>Each button calls the real Adena extension. Results are appended below.</p>
+<button id="connect">1. Connect</button>
+<button id="net">2. Switch to onyx-1</button>
+<button id="deploy">3. Deploy r/&lt;me&gt;/home</button>
+<button id="session">4. Create session key</button>
+<pre id="log"></pre>
+<script>
+const log = (k, v) => { document.getElementById('log').textContent += k + ': ' + JSON.stringify(v) + '\n'; window.__last = { k, v }; };
+let me = '';
+const homeSrc = `// Package home was deployed from a web page through the Adena wallet,
+// as a Noren feasibility test. It holds no state and ignores its input.
+package home
+
+// Render shows a fixed page; the path is not used.
+func Render(_ string) string {
+	return "## Noren\\n\\nDeployed from a web page through Adena."
+}
+`;
+document.getElementById('connect').onclick = async () => {
+  log('AddEstablish', await window.adena.AddEstablish('Noren spike'));
+  const a = await window.adena.GetAccount(); me = a?.data?.address || ''; log('GetAccount', a);
+};
+document.getElementById('net').onclick = async () => log('SwitchNetwork', await window.adena.SwitchNetwork('onyx-1'));
+document.getElementById('deploy').onclick = async () => {
+  const path = `gno.land/r/${me}/home`;
+  const res = await window.adena.DoContract({
+    messages: [{ type: '/vm.m_addpkg', value: { creator: me, package: { name: 'home', path,
+      files: [{ name: 'gnomod.toml', body: `module = "${path}"\ngno = "0.9"\nprivate = true\n` }, { name: 'home.gno', body: homeSrc }] },
+      send: '', max_deposit: '' } }],
+    gasFee: 50000, gasWanted: 10000000, memo: 'noren adena spike'
+  });
+  log('DoContract addpkg', res);
+};
+document.getElementById('session').onclick = async () => {
+  const res = await window.adena.DoContract({
+    messages: [{ type: '/auth.m_create_session', value: { creator: me,
+      session_key: { type_url: '/tm.PubKeySecp256k1', value: 'CiED6glAb2hWWnaiySNV2tABAdMDKNzbcSqL7gRqVB/mslA=' },
+      expires_at: String(Math.floor(Date.now() / 1000) + 86400), allow_paths: [`vm/exec:gno.land/r/${me}/home`] } }],
+    gasFee: 50000, gasWanted: 2000000, memo: 'noren session spike'
+  });
+  log('DoContract create_session', res);
+};
+</script>
+</body></html>

@@ -1,0 +1,40 @@
+# Noren: security
+
+> Status: **v0.2, 2026-12-09**, checked against the Phase 0 tests (T-2, T-7, T-8, T-9, T-15). This is the threat model every realm and service is reviewed against (GOAL.md, loop step 5). It is checked with the `gno-audit` skill, `gno/misc/audit-pattern-harness`, `gno/docs/resources/gno-security-guide.md` and `gno-ai-contract-review.md`. Finalized when Phase 0 exits.
+
+## 1. What we protect
+
+| Asset | Where | Worst case |
+|---|---|---|
+| Pledged GNOT | Hub escrow | Stolen, or stuck forever |
+| Tips and unlock payments in flight | Hub, within one tx | Sent to the wrong address or kept by the hub |
+| A page's integrity | Home realm slots, hub page record | Someone else edits or impersonates a page |
+| Paid-link URLs | Unlock service | Read without paying |
+| Session keys | The owner's browser | Used to spend, or to touch another realm |
+| Visitors | Every rendered page | Tricked by planted buttons, forms or links |
+| Alert targets | Alert worker | Leaked chat IDs, or spam sent in Noren's name |
+
+## 2. Threats and controls
+
+| # | Threat | Control | Proven by |
+|---|---|---|---|
+| S-1 | A realm or a `MsgRun` script spends a fan's `OriginSend`, or calls `Tip` pretending to be a user | `cur.Previous().IsUserCall()` plus an exact amount check, on every paying function; never `IsUser()` | Filetests from a code realm and from `MsgRun`; harness |
+| S-2 | A caller forges the page owner | Owner taken only from `cur.Previous().Address()` in the crossing entry point; home owner a constant in the generated source; no `unsafe` caller lookups beside `cur realm` | Filetests as a non-owner on every owner function |
+| S-3 | Escrow bugs: double refund, withdraw before success, refund after success | Explicit goal state machine; pull refunds marked `Refunded` before sending; checked `int64` maths | Property-style filetests over every transition (T-8) |
+| S-4 | Coins locked at the hub address | Every received coin is forwarded in the same tx (tips, unlocks) or tracked against a goal (pledges); a balance check compares the hub's balance with its records | Filetest invariant: hub balance = open escrow |
+| S-5 | Hub admin abuse or a stolen admin key | The admin can only stop new goals and new paid links, and can never move coins | Read the code; a filetest proves admin calls cannot transfer |
+| S-6 | Markdown injection: planted buttons, forms, links or mentions on a page | Every user string goes through `gno.land/p/nt/markdown/sanitize/v0` before `Render`; `$` escaped; lengths bounded | Filetests with hostile input (T-15) |
+| S-7 | Storage griefing: flooding the ema wall or reactions | Bounds per page, a per-fan rate limit, the storage deposit paid by the caller, owner hide | Filetests; a flood run on onyx (T-13, T-15) |
+| S-8 | Paid link read without paying | The URL never goes on chain (only a hash); the unlock service checks the hub's `unlocks` tree and a fresh signed challenge from the payer's address | Attack as a non-payer and with a replayed challenge (T-9) |
+| S-9 | A session key spends or touches another realm | The session is created with `allow-paths` = the owner's home realm only, no spend limit above 0, and an expiry | Try a send, another path and an expired key (T-7) |
+| S-10 | A bug in a deployed hub | Versioned hub; old versions keep `Refund` and `Withdraw`; money is never migrated by code | v0 → v1 run with open pledges (T-19) |
+| S-11 | Phishing in Noren's name | Noren never asks for a seed phrase or private key; every signature happens in Adena's own window | Copy review; the app has no key input |
+| S-12 | Web app: XSS, leaked secrets, forged alert subscriptions | Strict content security policy; no secrets in the browser; alert and unlock requests are signed by the address they concern | Web security review in Phase 7 |
+| S-13 | An `avl.Tree` or slice handed out by pointer and changed by another realm | Reads return values or strings, never pointers into state; a private home realm returns strings only | Harness; read every exported function |
+
+## 3. Review checklist per release
+
+1. `gno test` and `gno lint` green, and the harness clean.
+2. `gno-audit` run on every changed realm, with each finding fixed or explained in DECISIONS.md.
+3. Every row in §2 touched by the change re-proven.
+4. The hub's balance equals its open escrow on onyx after the release run (S-4).

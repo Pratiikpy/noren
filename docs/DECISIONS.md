@@ -1,0 +1,107 @@
+# Decisions
+
+Why each technical choice was made. Each record says what was decided, why, what was rejected, and what is still unproven. A decision that a test overturns is marked **Superseded**, with a link to the record that replaces it.
+
+## ADR-1: fan actions go straight to the hub
+
+- **Decided:** 2026-12-08.
+- **Choice:** every fan action (tip, pledge, wish, reaction, unlock) is a direct user transaction to the Noren hub realm. A home realm never forwards a user's action to the hub.
+- **Why:** the retention prize counts only "transactions directly calling the project's realms", and "cross-realm calls from another realm do not count" ([HACKATHON.md](../../HACKATHON.md)). One audited realm also holds all the money logic.
+- **Rejected:** tips handled inside each user's home realm. That spreads money logic across thousands of copies, makes audits impossible, and likely doesn't count toward retention.
+- **Unproven:** whether owner edits to their own `r/<you>/home` count (assumed not).
+
+## ADR-2: repository layout
+
+- **Decided:** 2026-12-09.
+- **Choice:** a single repository rooted at `noren/`:
+  - `gno/p/noren/v0`: the shared package;
+  - `gno/r/noren/hub`: the hub realm;
+  - `gno/r/home-template`: the home realm source the app fills in;
+  - `app/`: the web app;
+  - `services/`: the share card and alerts;
+  - `scripts/`: deploy and reseed for gnodev and onyx;
+  - `docs/`.
+- **Why:** one place for realms, app and scripts keeps one version number per release, which the retention prize's monthly releases need.
+- **Unproven:** the real namespace for `p/` and `r/` waits on T-1; the folder names above follow it.
+
+## ADR-3: web app stack (proposed, confirm in Phase 1)
+
+- **Choice:** Next.js with TypeScript.
+  - Adena's injected API (`window.adena`) signs.
+  - `@gnolang/gno-js-client` and `@gnolang/tm2-js-client` 4.0.0 read the chain (the versions Adena and GnoScan use, from `refs/adena-wallet` and `refs/gnoscan` package.json).
+  - The indexer GraphQL feeds Studio and Discover.
+- **Why:** Next.js gives server routes for the share card (OpenGraph image), alert webhooks and the paid-link unlock check (T-9) in the same deployable. GnoScan, the official explorer, uses it.
+- **Rejected:** a static single-page app. It would need a second server anyway for share cards and unlocks.
+- **Unproven:** the session-key signing path in the browser (T-7).
+
+## ADR-4: home realms are private and store slots
+
+- **Decided:** 2026-12-08 (spike in [VALIDATION.md](VALIDATION.md)).
+- **Choice:** each `r/<you>/home` is `private = true` and keeps profile, links and layout as slots in an `avl.Tree`, following `r/moul/home`. New templates ship by redeploy plus a slot re-push. Only strings cross between a home and the hub.
+- **Why:**
+  - A deployed realm path cannot be changed, and gnoweb only reads `/home`.
+  - The private redeploy was proven on onyx.
+  - A private realm panics if its objects cross to another realm.
+- **Rejected:**
+  - Versioned home paths: gnoweb wouldn't show them.
+  - A runtime-switchable renderer: the security guide warns against calling code chosen at runtime.
+- **Unproven:** state reset and re-push (T-4), and mainnet redeploy timing.
+
+## ADR-5: the chain is the truth
+
+- **Decided:** 2026-12-09.
+- **Choice:** balances, supporters, goals and pages are read from the chain. The indexer, the app's cache and any off-chain service are views that can be rebuilt from it.
+- **Why:** Noren's promise is that the page outlives Noren. Every page must stay readable from gnoweb with no Noren server.
+
+## ADR-6: names follow gno.land's own rules
+
+- **Decided:** 2026-12-09.
+- **Choice:** the claim flow registers a free `nym-<5–13 letters><3 digits>` name through `r/sys/namereg/v0`, or uses the wallet address. Noren never invents its own naming.
+- **Why:** the rules were read from the mainnet render of `r/sys/namereg/v0` on 2026-12-08: free, one signature, reserved prefixes. Vanity names are granted only through GovDAO.
+- **Unproven:** registration from a web page on onyx (T-5).
+
+## ADR-7: fans act through transaction links, not forms
+
+- **Decided:** 2026-12-09.
+- **Choice:** on `gno.land/u/<name>`, fan actions are transaction links to the hub. `<gno-form>` is used only for owner edits on the home realm.
+- **Why:** `render.md`: "`<gno-form>` posting to a different realm" is impossible, because the action is hardcoded to `/r/{realm}`. Forms on a home page would call the home realm, and the home would have to forward to the hub. That breaks ADR-1 and the retention count.
+- **Unproven:** whether a transaction link can prefill the GNOT amount (T-12).
+
+## ADR-8: growth and adoption are product features
+
+- **Decided:** 2026-12-09.
+- **Choice:** claim-after-tipping (F24), supporter perks for other realms (F25) and tipping from gno.land itself (F26) are v0 features, not marketing extras.
+- **Why:** the retention prize pays for unique users, direct transactions and imports by other projects. These three features are how each of those numbers grows without team-funded wallets.
+
+## ADR-9: per-fan records are packed into shared chunks
+
+- **Decided:** 2026-12-09, from T-13.
+- **Choice:** supporters, seals, ema entries, reactions and pledges are stored as compact records packed into fixed-size chunks (64 records per chunk) under each page, not as one `avl.Tree` entry each. The owner pays the first chunk's setup when the page opens.
+- **Why:** on onyx, one tree entry per new fan locked 2,090 bytes (0.209 GNOT) of storage deposit, paid by the fan. A packed record locked 61–63 bytes (≈ 0.006 GNOT). The fan's first action falls from ≈ 0.21 GNOT to ≈ 0.01 GNOT.
+- **Cost:** lookups such as `IsSupporter` scan a page's chunks; the chunk size bounds the rewrite gas. Measure both again on the real hub.
+
+## ADR-10: editing sessions may pay network fees only
+
+- **Decided:** 2026-12-09, from T-7.
+- **Choice:**
+  - `allow_paths` = the owner's home realm only;
+  - `spend_limit` = 0.5 GNOT;
+  - `spend_period` = 86,400 s;
+  - an expiry the owner picks (default 7 days).
+- **Why:** the chain counts the gas fee as spending, and a session without a spend limit cannot even pay its own fee. The home realm has no payable function, so the limit can only ever pay fees. Studio shows "Can spend: network fees only, up to 0.5 GNOT a day".
+
+## ADR-11: text is sanitised once, when it is written
+
+- **Decided:** 2026-12-09, from the package tests.
+- **Choice:**
+  - The hub and the home realms validate input and run the sanitizer when a value is written.
+  - They store the escaped markdown, which `Render` concatenates.
+  - The curtain banner is encoded once per theme change, not on every render.
+- **Why:** rendering a page with the sanitizer inside `Render` used about 166M gas in tests, and that runs again for every viewer. Running it on write charges the writer once (the T-15 spike measured about 4M gas per wish) and keeps renders cheap.
+- **Rule:** stored escaped text is never escaped again: `sanitize` is not idempotent ("wrap once").
+
+## ADR-12: Windows toolchain workarounds
+
+- **Decided:** 2026-12-09.
+- **Choice:** `scripts/sync-deps.py` vendors every imported `/p/` package from the local gnolang/gno checkout into `gno/vendor` (gitignored), and `gno/gnowork.toml` makes the workspace resolve them. `scripts/check.py` treats any "runtime error" in tool output as a failure.
+- **Why:** on this Windows machine the gno binary builds package paths with backslashes, so its download cache fails ("bad pkg path"), and type errors surface as a nil-pointer crash instead of a message. CI runs the same checks on Linux at the release onyx runs (v1.8.0-rc.1).

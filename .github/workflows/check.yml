@@ -1,0 +1,29 @@
+name: check
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  gno:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: noren
+      # The release onyx and mainnet run (gno_status build_version v1.8.0-rc.1 on onyx).
+      - uses: actions/checkout@v4
+        with:
+          repository: gnolang/gno
+          ref: v1.8.0-rc.1
+          path: gno
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: gno/go.mod
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build gno
+        run: cd gno && go build -o "$HOME/bin/gno" ./gnovm/cmd/gno && echo "$HOME/bin" >> "$GITHUB_PATH"
+      - name: Format, lint, test and audit every package
+        run: cd noren && GNO_CHECKOUT="$GITHUB_WORKSPACE/gno" python scripts/check.py

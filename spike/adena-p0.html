@@ -1,0 +1,71 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Noren Phase 0 Adena tests</title></head>
+<body style="font-family:system-ui;padding:20px">
+<h1>Noren × Adena, Phase 0 (testnet only)</h1>
+<p>T-5, T-6, T-21: register a name, deploy a home under it and tip, in one transaction. T-17: wallet error states.</p>
+<button id="connect">Connect</button>
+<button id="net">Switch to onyx-1</button>
+<button id="claim">Claim in one tx (Register + addpkg + Tip)</button>
+<button id="tipbig">Tip more than the balance</button>
+<button id="tipok">Tip 0.1 GNOT (to reject)</button>
+<button id="mainnet">Switch to mainnet</button>
+<button id="unlock">Sign an unlock request</button>
+<button id="session">Create session (escrow only)</button>
+<pre id="log"></pre>
+<script>
+const log = (k, v) => { document.getElementById('log').textContent += k + ': ' + JSON.stringify(v) + '\n'; };
+const NAME = 'nym-norenfan001';
+const HUB = 'gno.land/r/nym-noren001/spike/tiphub';
+const OWNER = 'g176nfw8ucuyrv7kpdzjqugx4zvuj8g2f8dwud5d';
+let me = '';
+const homeSrc = (owner) => `// Package home is a Noren Phase 0 test page, deployed from a web page in the
+// same transaction that registered its name.
+package home
+
+import "gno.land/r/nym-noren001/spike/tiphub"
+
+var owner = address("${owner}")
+
+// Render shows the page and the hub's tip block.
+func Render(_ string) string {
+	return "# Noren fan page\\n\\n" + tiphub.PageBlocks(owner.String()) + "\\n\\n[Tip 0.5 GNOT](/r/nym-noren001/spike/tiphub$help&func=Tip&page=" + owner.String() + "&.send=500000ugnot)"
+}
+`;
+const call = (func, args, send) => ({ type: '/vm.m_call', value: { caller: me, send: send || '', max_deposit: '', pkg_path: HUB, func, args } });
+document.getElementById('connect').onclick = async () => {
+  log('AddEstablish', await window.adena.AddEstablish('Noren Phase 0'));
+  const a = await window.adena.GetAccount(); me = a?.data?.address || ''; log('GetAccount', a);
+};
+document.getElementById('net').onclick = async () => log('SwitchNetwork onyx', await window.adena.SwitchNetwork('onyx-1'));
+document.getElementById('mainnet').onclick = async () => log('SwitchNetwork mainnet', await window.adena.SwitchNetwork('gnoland-1'));
+document.getElementById('claim').onclick = async () => {
+  const path = `gno.land/r/${NAME}/home`;
+  const res = await window.adena.DoContract({
+    messages: [
+      { type: '/vm.m_call', value: { caller: me, send: '', max_deposit: '', pkg_path: 'gno.land/r/sys/namereg/v0', func: 'Register', args: [NAME] } },
+      { type: '/vm.m_addpkg', value: { creator: me, package: { name: 'home', path, files: [
+        { name: 'gnomod.toml', body: `module = "${path}"\ngno = "0.9"\nprivate = true\n` },
+        { name: 'home.gno', body: homeSrc(me) }] }, send: '', max_deposit: '' } },
+      call('Tip', [OWNER], '100000ugnot'),
+    ],
+    gasFee: 100000, gasWanted: 40000000, memo: 'noren phase0 claim',
+  });
+  log('DoContract claim', res);
+};
+document.getElementById('tipbig').onclick = async () => log('DoContract tip too big', await window.adena.DoContract({ messages: [call('Tip', [OWNER], '999000000000ugnot')], gasFee: 20000, gasWanted: 10000000 }));
+document.getElementById('tipok').onclick = async () => log('DoContract tip (reject me)', await window.adena.DoContract({ messages: [call('Tip', [OWNER], '100000ugnot')], gasFee: 20000, gasWanted: 10000000 }));
+document.getElementById('session').onclick = async () => {
+  const key = new URLSearchParams(location.search).get('key');
+  const res = await window.adena.DoContract({ messages: [{ type: '/auth.m_create_session', value: { creator: me,
+    session_key: { type_url: '/tm.PubKeySecp256k1', value: key },
+    expires_at: String(Math.floor(Date.now() / 1000) + Number(new URLSearchParams(location.search).get('exp') || 86400)), allow_paths: ['vm/exec:gno.land/r/nym-noren001/spike/escrow'], spend_limit: '500000ugnot', spend_period: '86400' } }],
+    gasFee: 50000, gasWanted: 3000000, memo: 'noren phase0 session' });
+  log('DoContract create_session', res);
+};
+document.getElementById('unlock').onclick = async () => {
+  const data = JSON.stringify({ page: OWNER, link: 'commissions', nonce: crypto.randomUUID(), exp: Math.floor(Date.now() / 1000) + 300 });
+  const res = await window.adena.SignArbitrary({ signer: me, data, purpose: 'noren/UnlockLink' });
+  window.__unlock = res; log('SignArbitrary', res);
+};
+</script>
+</body></html>
