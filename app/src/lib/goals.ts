@@ -92,7 +92,7 @@ export function checkPledge(args: {
   }
   const needed = ugnot + pledgeCostUgnot(newSupporter, firstPledge, message);
   if (balanceUgnot < needed) {
-    return { ok: false, reason: `This needs ${gnot(needed)} GNOT with the network fee, and your wallet holds ${gnot(balanceUgnot)} GNOT.` };
+    return { ok: false, reason: `Not enough GNOT: this needs ${gnot(needed)} GNOT with the network fee, and your wallet holds ${gnot(balanceUgnot)} GNOT.` };
   }
   return { ok: true, ugnot };
 }

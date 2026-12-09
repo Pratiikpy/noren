@@ -92,7 +92,7 @@ export function UnlockSheet({ hub, link, name, wallet, onClose, onPaid }: { hub:
         {account && access === "none" && phase.kind !== "done" && deliverable?.ready && (
           <>
             {short ? (
-              <Problem reason={`This needs ${gnot(link.priceUgnot + cost)} GNOT with the network fee, and your wallet holds ${gnot(account.balanceUgnot)} GNOT.`} />
+              <Problem reason={`Not enough GNOT: this needs ${gnot(link.priceUgnot + cost)} GNOT with the network fee, and your wallet holds ${gnot(account.balanceUgnot)} GNOT.`} />
             ) : (
               <div className="plain">You pay <b>{gnot(link.priceUgnot)} GNOT</b> once; the link stays open for this wallet. Network fee and storage ≈ {gnot(cost)} GNOT. Then one signature (no funds) proves it&apos;s you, and the link opens.</div>
             )}

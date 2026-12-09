@@ -51,7 +51,7 @@ export function checkTip(args: {
   if (balanceUgnot < needed) {
     return {
       ok: false,
-      reason: `This needs ${gnot(needed)} GNOT with the network fee, and your wallet holds ${gnot(balanceUgnot)} GNOT.`,
+      reason: `Not enough GNOT: this needs ${gnot(needed)} GNOT with the network fee, and your wallet holds ${gnot(balanceUgnot)} GNOT.`,
     };
   }
   return { ok: true, ugnot };
