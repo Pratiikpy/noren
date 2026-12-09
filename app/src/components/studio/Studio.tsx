@@ -156,9 +156,10 @@ function OwnerStudio({ address }: { address: string }) {
             <div className="qrbox">{qr && <img src={qr} alt={`QR code for ${gnoweb}`} width={140} height={140} />}</div>
             <div style={{ minWidth: 0, flex: 1 }}>
               <b style={{ wordBreak: "break-all" }}>{gnoweb.replace(/^https?:\/\//, "")}</b>
-              <p>Put this QR on your stall, zine or stream. The link can&apos;t be redirected or shut down.</p>
+              <p>Put this QR on your stall, zine or stream. The link can&apos;t be redirected or shut down. The share link shows your card when you post it, then opens the same page.</p>
               <div className="row2" style={{ flexWrap: "wrap" }}>
                 <button className="btn b-shu sm" type="button" onClick={() => navigator.clipboard.writeText(gnoweb).then(() => toast("Link copied!"), () => toast(gnoweb))}>Copy link</button>
+                <button className="btn sm" type="button" title="Shows your card in chats and posts, then opens your page on gno.land" onClick={() => { const url = `${window.location.origin}/s/${handle}`; navigator.clipboard.writeText(url).then(() => toast("Share link copied: it shows your card in chats"), () => toast(url)); }}>Copy share link</button>
                 <Link className="btn sm" href={`/${handle}`}>See my page</Link>
               </div>
             </div>
