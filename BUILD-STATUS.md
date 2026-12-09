@@ -46,7 +46,7 @@ Phase 2 exit (a stranger opens a link, connects Adena, tips; both sides see it):
 
 Phase 3 exit (one goal fills and pays out, another misses and refunds every backer, with real browsers and chain reads): **met** on hub v1, tx hashes above. Hub v2 keeps the goal code unchanged; its tests cover both outcomes.
 
-All network costs now come from one measured table (`app/src/lib/costs.ts`, ADR-16), and the copy matches it: opening with a new name ≈ 0.6 GNOT (measured 0.549 deposit + 0.052 fee), with an owned name ≈ 0.35.
+All network costs now come from one measured table (`app/src/lib/costs.ts`, ADR-16), and the copy matches it: opening with a new name ≈ 0.6 GNOT at the time (later about 1.3 GNOT once the home code's deposit was measured, ADR-19) (measured 0.549 deposit + 0.052 fee), with an owned name ≈ 0.35.
 
 ## Phase 4: community
 
