@@ -9,7 +9,7 @@
 // Hub: NOREN_HUB, default gno.land/r/nym-noren001/hub/v3.
 // Keys: gnomcp's "default" (owns Noren's page, hub admin), "fan", "fan3".
 // State it needs on that hub: Fan Test's page with an open goal and the paid
-// link "brush-pack…" (0.5 GNOT); Noren's page with no goal.
+// link "brush-pack…" (any price); Noren's page with no goal.
 
 import { refusal, startGnomcp } from "./lib/gnomcp.mjs";
 
@@ -25,8 +25,13 @@ const { tool, close } = await startGnomcp({ profile, client: "noren-hostile" });
 const linkView = await tool("gno_eval", { path: HUB, expr: `GetPage("${FAN_TEST}")` });
 const hash = /"?([0-9a-f]{64})"?/.exec(linkView.text)?.[1] ?? "";
 const linkId = /brush-pack[a-z0-9-]*/.exec(linkView.text)?.[0] ?? "";
-if (!hash || !linkId) {
-  console.error(`Fan Test's page on ${HUB} has no paid link; set one up first (see the header).`);
+// The link's price and the open goal's number, read live, so each case tests what it says.
+const price = Number(new RegExp(`\\("${linkId}" string\\),\\("[^"]*" string\\),\\((\\d+) int64\\)`).exec(linkView.text)?.[1] ?? NaN);
+// GoalView: ID, Title, Target, Raised, Refunded, Backers, Largest, Deadline, Status.
+const goalId = Number(/\(struct\{\((\d+) int\),\("[^"]*" string\),\(\d+ int64\),\(\d+ int64\),\(\d+ int64\),\(\d+ int\),\(\d+ int64\),\(\d+ int64\),\("open" string\)/.exec(linkView.text)?.[1] ?? NaN);
+const gnot = (u) => (u / 1e6).toString();
+if (!hash || !linkId || !Number.isFinite(price) || !Number.isFinite(goalId)) {
+  console.error(`Fan Test's page on ${HUB} needs a paid link and an open goal; set them up first (see the header).`);
   close();
   process.exit(2);
 }
@@ -44,16 +49,16 @@ const cases = [
   C("fan", "Tip", [FAN_TEST, "x".repeat(200)], "1000000ugnot", /too long/, "an overlong message"),
   // Goals.
   C("fan", "Pledge", [NOREN, ""], "1000000ugnot", /no open goal/, "a pledge to a page without a goal"),
-  C("fan", "Refund", [FAN_TEST, "1"], "", /refunds open only when a goal is missed or cancelled/, "a refund from a goal still running"),
+  C("fan", "Refund", [FAN_TEST, String(goalId)], "", /refunds open only when a goal is missed or cancelled/, "a refund from a goal still running"),
   C("fan", "Refund", [FAN_TEST, "99"], "", /no such goal/, "a refund from a goal that never existed"),
   C("fan", "Withdraw", [], "", /there is no Noren page for/, "a withdraw by a wallet with no page"),
   C("default", "SetGoal", ["Too short", "1000000", "5"], "", /between 100 and 3,600,000 blocks/, "a goal that ends almost at once"),
   C("default", "SetGoal", ["Pay me", "1000000", "1000"], "5ugnot", /takes no coins/, "coins attached to setting a goal"),
   // Paid links.
-  C("fan", "Unlock", [FAN_TEST, linkId, wrongHash], "500000ugnot", /changed since you opened it/, "an unlock pinned to a hash the owner never set"),
-  C("fan", "Unlock", [FAN_TEST, linkId, hash], "400000ugnot", /attach exactly the link's price/, "an unlock that underpays (0.4 of 0.5 GNOT)"),
-  C("fan", "Unlock", [FAN_TEST, linkId, hash], "600000ugnot", /attach exactly the link's price/, "an unlock that overpays (0.6 of 0.5 GNOT)"),
-  C("fan", "Unlock", [FAN_TEST, "no-such-link", hash], "500000ugnot", /no such paid link/, "an unlock of a link that does not exist"),
+  C("fan", "Unlock", [FAN_TEST, linkId, wrongHash], `${price}ugnot`, /changed since you opened it/, "an unlock pinned to a hash the owner never set"),
+  C("fan", "Unlock", [FAN_TEST, linkId, hash], `${price - 10_000}ugnot`, /attach exactly the link's price/, `an unlock that underpays (${gnot(price - 10_000)} of ${gnot(price)} GNOT)`),
+  C("fan", "Unlock", [FAN_TEST, linkId, hash], `${price + 10_000}ugnot`, /attach exactly the link's price/, `an unlock that overpays (${gnot(price + 10_000)} of ${gnot(price)} GNOT)`),
+  C("fan", "Unlock", [FAN_TEST, "no-such-link", hash], `${price}ugnot`, /no such paid link/, "an unlock of a link that does not exist"),
   C("default", "SetPaidLink", ["BAD ID", "Label", "500000", wrongHash], "", /a-z, 0-9 and -/, "a paid link id with spaces and capitals"),
   C("default", "SetPaidLink", ["ok-id", "Label", "500000", "xyz"], "", /64 lowercase hex/, "a paid link with a malformed hash"),
   // Community.
