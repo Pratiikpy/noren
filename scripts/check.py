@@ -37,7 +37,13 @@ RULES = [
 
 # Hits reviewed by hand and judged false positives, as "rule package-dir": reason.
 # Each entry must say why; see docs/DECISIONS.md.
-ACCEPTED: dict = {}
+ACCEPTED: dict = {
+    "current_guard gno/p/page/v1": (
+        1,
+        "page_test.gno passes cur.Previous() to Set on purpose, to prove page/v1 refuses a realm "
+        "that is not the live cur (ADR-26); the package itself has no hit.",
+    ),
+}
 
 
 def packages() -> list:
@@ -83,7 +89,9 @@ def audit(pkgs: list) -> None:
                     encoding="utf-8",
                 )
                 records.append(str(rec))
-        cmd = ["go", "run", "./cmd/auditpattern", "-gno-bin", GNO, "-timeout", "10m"] + records
+        # The harness timeout covers the whole run; allow a minute per record.
+        timeout = f"{max(10, len(records))}m"
+        cmd = ["go", "run", "./cmd/auditpattern", "-gno-bin", GNO, "-timeout", timeout] + records
         res = subprocess.run(cmd, cwd=HARNESS, capture_output=True, text=True, encoding="utf-8", errors="replace")
         report = res.stdout + res.stderr
         failed = [line for line in report.splitlines() if "status: FAIL" in line or "FAIL" == line.strip()]

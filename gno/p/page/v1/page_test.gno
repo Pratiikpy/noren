@@ -34,24 +34,20 @@ func TestNewChecksEverything(cur realm, t *testing.T) {
 	uassert.PanicsWithMessage(t, cur, "page: invalid owner address", func() { New(address("nope"), "gno.land/r/x/home", "n", "", "", "sakura", "") })
 }
 
-// as calls fn the way a home realm's crossing function does: with the live
-// cur of a crossing frame whose previous realm is the given wallet.
-func as(cur realm, who address, fn func(cur realm)) {
-	testing.SetRealm(testing.NewUserRealm(who))
-	fn(cross(cur))
-}
-
 func TestOnlyOwnerEdits(cur realm, t *testing.T) {
 	p := newPage()
+	testing.SetRealm(testing.NewUserRealm(stranger))
 	uassert.AbortsWithMessage(t, cur, ErrNotOwner, func() {
-		as(cur, stranger, func(cur realm) { p.Set(0, cur, "name", "Eve") })
+		func(cur realm) { p.Set(0, cur, "name", "Eve") }(cross(cur))
 	})
+	testing.SetRealm(testing.NewUserRealm(stranger))
 	uassert.AbortsWithMessage(t, cur, ErrNotOwner, func() {
-		as(cur, stranger, func(cur realm) { p.Publish(0, cur, "Eve", "", "", "sakura", "") })
+		func(cur realm) { p.Publish(0, cur, "Eve", "", "", "sakura", "") }(cross(cur))
 	})
 	n, _, _, _, _ := p.Fields()
 	uassert.Equal(t, "Hana", n)
-	as(cur, owner, func(cur realm) { p.Set(0, cur, "name", "Hana Mori") })
+	testing.SetRealm(testing.NewUserRealm(owner))
+	func(cur realm) { p.Set(0, cur, "name", "Hana Mori") }(cross(cur))
 	n, _, _, _, _ = p.Fields()
 	uassert.Equal(t, "Hana Mori", n)
 }
@@ -61,12 +57,15 @@ func TestOnlyOwnerEdits(cur realm, t *testing.T) {
 func TestRefusesAStaleRealm(cur realm, t *testing.T) {
 	p := newPage()
 	var kept realm
-	as(cur, owner, func(cur realm) { kept = cur })
+	testing.SetRealm(testing.NewUserRealm(owner))
+	func(cur realm) { kept = cur }(cross(cur))
+	testing.SetRealm(testing.NewUserRealm(stranger))
 	uassert.AbortsWithMessage(t, cur, "invalid realm", func() {
-		as(cur, stranger, func(cur realm) { p.Set(0, kept, "name", "Eve") })
+		func(cur realm) { p.Set(0, kept, "name", "Eve") }(cross(cur))
 	})
+	testing.SetRealm(testing.NewUserRealm(owner))
 	uassert.AbortsWithMessage(t, cur, "invalid realm", func() {
-		as(cur, owner, func(cur realm) { p.Set(0, cur.Previous(), "name", "Eve") })
+		func(cur realm) { p.Set(0, cur.Previous(), "name", "Eve") }(cross(cur))
 	})
 	n, _, _, _, _ := p.Fields()
 	uassert.Equal(t, "Hana", n)
@@ -74,14 +73,16 @@ func TestRefusesAStaleRealm(cur realm, t *testing.T) {
 
 func TestPublishIsAllOrNothing(cur realm, t *testing.T) {
 	p := newPage()
+	testing.SetRealm(testing.NewUserRealm(owner))
 	uassert.AbortsWithMessage(t, cur, "links: noren: links must be http:// or https:// addresses", func() {
-		as(cur, owner, func(cur realm) { p.Publish(0, cur, "New name", "New bio", "", "matcha", "Bad\tjavascript:alert(1)") })
+		func(cur realm) { p.Publish(0, cur, "New name", "New bio", "", "matcha", "Bad\tjavascript:alert(1)") }(cross(cur))
 	})
 	n, b, _, th, _ := p.Fields()
 	uassert.Equal(t, "Hana", n)
 	uassert.Equal(t, "Illustrator.", b)
 	uassert.Equal(t, "sakura", th)
-	as(cur, owner, func(cur realm) { p.Publish(0, cur, "Hana Mori", "Tiny gnomes.", "", "matcha", "") })
+	testing.SetRealm(testing.NewUserRealm(owner))
+	func(cur realm) { p.Publish(0, cur, "Hana Mori", "Tiny gnomes.", "", "matcha", "") }(cross(cur))
 	n, b, _, th, _ = p.Fields()
 	uassert.Equal(t, "Hana Mori", n)
 	uassert.Equal(t, "matcha", th)
@@ -91,7 +92,8 @@ func TestManifestTracksFields(cur realm, t *testing.T) {
 	p := newPage()
 	m1 := p.Manifest()
 	uassert.Equal(t, len(noren.SlotKeys()), strings.Count(m1, "\n"))
-	as(cur, owner, func(cur realm) { p.Set(0, cur, "bio", "changed") })
+	testing.SetRealm(testing.NewUserRealm(owner))
+	func(cur realm) { p.Set(0, cur, "bio", "changed") }(cross(cur))
 	uassert.NotEqual(t, m1, p.Manifest())
 }
 
