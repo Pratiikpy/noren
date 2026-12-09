@@ -78,9 +78,19 @@ All network costs now come from one measured table (`app/src/lib/costs.ts`, ADR-
 | 6.3a | Supporter-perks reads for other projects (F25) | The hub's three reads documented for other builders; a worked example realm that gates a perk on them, tested against the real hub, deployed and proven on onyx both ways | PASS | `docs/INTEGRATE.md`; `r/nym-noren001/perks/v0` (supporters' corner) deployed tx `1bd923606d4dbfa5…`, live. Real supporter (Account 3) posted through Adena, tx `d4c1af37d6d88173…`; the corner reads back from chain with the note, tier "regular" (1.2 GNOT given: matches the hub) and "supports 1 page"; a non-supporter (gnomcp agent key) refused with "only this page's supporters can post here". 5 tests (supporter gate through real hub tips, one note per supporter, tiers at 1 and 10 GNOT, coins refused, hostile text escaped, a proxy realm judged as itself); `scripts/check.py`: all packages and 50 harness records clean. The reads are a stable interface (ADR-25) |
 | 6.3b | One real integration offered to another hackathon project | An offer made to another team | BLOCKED | Outward-facing: needs the owner (H-11). The message and the integration guide are ready |
 
-## Phases 7 to 8
+## Phase 7: hardening and proof
 
-Not started. Each feature gets its row, with done checks written before it is built (GOAL.md, loop step 1).
+| # | Feature | Done means | State | Evidence |
+|---|---|---|---|---|
+| 7.1a | Realm audit | An independent gno-auditor pass over every deployed package; every finding fixed or accepted with a reason | PENDING | Audit of hub/v2, page/v0, home, noren/v0, perks/v0: no red findings; money paths sound; hub holds exactly what it owes (300,000 ugnot at `g15m6y4…xvj`, read from the bank). Y1 fixed: `perks/v1` pages the corner (30 notes a view) and moves the seal count to a per-supporter view, deployed tx `e354b8a7ffccdd21…`, real post `70a1d2b07b37316b…`, a non-supporter refused, 7 tests. Y2 fixed: `page/v1` checks the live caller itself (`_ int, rlm realm` + `IsCurrent`), stale and forwarded realms refused, 8 tests, deployed tx `65ba2fe3ee1d1b70…`, live; the home template now uses it (ADR-26). Y3 open: wish-wall spam needs a hub change (ADR-27) |
+| 7.1b | Web app security review | Independent review of the app and server; every finding fixed | PENDING | Not started |
+| 7.2 | Hostile inputs and load | Every refusal the realms promise, tried on the live chain; cost stays flat as a page's history grows | PASS | `scripts/hostile.mjs`: 28 of 28 hostile calls refused with the promised words (amounts, units, own page, missing page, markdown breaks, goals, refunds, paid-link price and hash pins, reactions, wishes, admin). MsgRun on onyx refused by the chain (`run_submitters`). A deployed proxy realm forwarding a tip or pledge with 1 GNOT attached: refused, "payments must come straight from a wallet". `scripts/load.mjs`: 40 real tips from 2 wallets to one page, 40 of 40 landed; gas per repeat tip rose from 21.1 M to a plateau of 25.4 to 26.1 M by the 8th and stayed flat to the 20th; storage 630 bytes for a first tip, 70 for the next, 0 after; the page render shows the 5 newest supporters (2,266 characters) |
+| 7.3 | Every journey as real users on onyx | PENDING | | |
+| 7.4 | Final audit against the PRD | PENDING | | |
+
+## Phase 8
+
+Not started.
 
 ## Design reference
 

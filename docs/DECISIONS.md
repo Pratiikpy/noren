@@ -279,3 +279,10 @@ Why each technical choice was made. Each record says what was decided, why, what
 - **Decided:** 2026-12-09, building F25 (6.3).
 - **Choice:** `IsSupporter(page, fan string) bool`, `Support(page, fan string) (count int, totalUgnot int64, firstHeight int64)` and `SupportedPages(fan string) []string` keep their names, signatures and meaning in every future hub version. The PRD's `SealsOf` is `SupportedPages` (it already existed in hub v2 with that name; renaming it would break the stability this ADR promises). Documented for other projects in `docs/INTEGRATE.md`, with `r/nym-noren001/perks/v0` as the worked example.
 - **Why:** the retention prize counts other projects importing ours. An import is only worth making if it keeps working, and gno.land paths are immutable, so the promise is about the next path, not the current one.
+
+## ADR-26: shared page logic checks the live caller itself
+
+- **Decided:** 2026-12-09, fixing audit finding Y2 (7.1).
+- **Choice:** `gno.land/p/nym-noren001/page/v1`. `Set` and `Publish` take the home realm's live `cur` (`pg.Set(0, cur, key, value)`), check `rlm.IsCurrent()`, and take the caller from `rlm.Previous()`, following `p/moul/authz`. The home template moves to v1. Pages already deployed on v0 keep working (v0 is safe while the realm keeps its `Page` unexported and passes its verified caller, which every Noren home does); the editor treats them as an older template and moves them onto v1 at their next publish.
+- **Why:** v0 trusted an address its importer supplied, so any template fork that exposed the `Page`, or forwarded an unchecked address, would have let anyone edit the page. The package now cannot be misused that way, whoever imports it.
+- **Also (Y1):** `perks/v1` shows a corner 30 notes at a time and reads `SupportedPages` only on one supporter's own view, so a render costs the same however many supporters post. `perks/v0` stays deployed as it was.

@@ -6,7 +6,6 @@ import (
 
 	"gno.land/p/nt/testutils/v0"
 	"gno.land/p/nt/uassert/v0"
-
 )
 
 func TestInitContent(t *testing.T) {
