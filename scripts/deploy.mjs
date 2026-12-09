@@ -5,7 +5,7 @@
 //
 // Usage:
 //   node scripts/deploy.mjs <profile> <package dir> [<package dir> ...]
-//   node scripts/deploy.mjs testnet gno/p/noren/v0 gno/r/hub/v2
+//   node scripts/deploy.mjs testnet gno/p/noren/v0 gno/r/hub/v3
 //
 // Test files are not deployed. GNOMCP_BIN overrides the gnomcp binary.
 

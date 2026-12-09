@@ -170,6 +170,7 @@ function PageEditor({ start }: { start: EditorStart }) {
       tippedUgnot: existing?.hub?.tippedUgnot ?? 0, withdrawnUgnot: 0, reactions: existing?.hub?.reactions ?? [0, 0, 0, 0],
       recent: existing?.hub?.recent ?? [], goal: existing?.hub?.goal ?? null, goals: existing?.hub?.goals ?? 0,
       wishes: existing?.hub?.wishes ?? [], paidLinks: existing?.hub?.paidLinks ?? [], emaCount: 0, height: 0,
+      emaSupportersOnly: existing?.hub?.emaSupportersOnly ?? false,
     };
     return {
       name: draft.name || EXAMPLE_DRAFT.name,

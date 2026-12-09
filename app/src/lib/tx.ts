@@ -114,6 +114,11 @@ export function hideEma(owner: string, id: number): AdenaMessage {
   return hubCall(owner, "HideEma", [String(id)]);
 }
 
+/** The owner chooses who can hang wishes: everyone, or only supporters. */
+export function setEmaWall(owner: string, supportersOnly: boolean): AdenaMessage {
+  return hubCall(owner, "SetEmaWall", [String(supportersOnly)]);
+}
+
 export function setPaidLink(owner: string, id: string, label: string, priceUgnot: number, secretHash: string): AdenaMessage {
   return hubCall(owner, "SetPaidLink", [id, label, String(priceUgnot), secretHash]);
 }

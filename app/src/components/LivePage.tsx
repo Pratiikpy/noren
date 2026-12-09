@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { hasUnlocked } from "@/lib/chain";
@@ -26,13 +26,25 @@ export function LivePage({ initial, hasHome }: { initial: PageCardData; hasHome:
   const router = useRouter();
   const wallet = useWallet();
   const [sheet, setSheet] = useState<"tip" | "pledge" | "refund" | null>(null);
-  const [paidLink, setPaidLink] = useState<string | null>(null);
+  const [chosenLink, setPaidLink] = useState<string | null>(null);
+  // A visit from gnoweb's "Unlock on Noren" button carries ?unlock=<id> and
+  // opens that link's sheet, where the site checks it before the buyer pays.
+  const fromUrl = useSearchParams().get("unlock");
+  const [urlDismissed, setUrlDismissed] = useState(false);
   const gnoweb = `${config.gnowebUrl}/u/${initial.handle}`;
   const hub = initial.hub;
   const close = () => {
     setSheet(null);
     setPaidLink(null);
+    setUrlDismissed(true);
+    // Drop ?unlock= once the sheet closes so a reload does not reopen it.
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("unlock")) {
+      url.searchParams.delete("unlock");
+      window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+    }
   };
+  const paidLink = chosenLink ?? (!urlDismissed && fromUrl && hub?.paidLinks.some((l) => l.id === fromUrl) ? fromUrl : null);
   const reread = () => {
     router.refresh();
     setRecheck((n) => n + 1);
@@ -66,7 +78,7 @@ export function LivePage({ initial, hasHome }: { initial: PageCardData; hasHome:
             data={initial}
             actions={hub ? { onTip: () => setSheet("tip"), onPledge: () => setSheet("pledge"), onRefund: () => setSheet("refund"), onUnlock: (id) => setPaidLink(id), onOpenPaid: (id) => setPaidLink(id), unlocked,
               onReact: community.react, reacted: community.reacted, onHang: community.hang, busy: community.busy,
-              ...(community.isOwner ? { onPin: community.pin, onHide: community.hide } : {}) } : {}}
+              ...(community.isOwner ? { onPin: community.pin, onHide: community.hide, onEmaWall: community.setWall } : {}) } : {}}
             live
           />
         </article>

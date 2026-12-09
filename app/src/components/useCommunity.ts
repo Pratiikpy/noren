@@ -9,10 +9,10 @@
 import { useEffect, useState } from "react";
 
 import { send, WalletError } from "@/lib/adena";
-import { chainHeight, getEma, reactedKinds } from "@/lib/chain";
+import { chainHeight, getEma, isSupporter, reactedKinds } from "@/lib/chain";
 import { storage } from "@/lib/costs";
 import { checkLine, LIMITS } from "@/lib/gno";
-import { hangEma, hideEma, pinEma, react, type AdenaMessage } from "@/lib/tx";
+import { hangEma, hideEma, pinEma, react, setEmaWall, type AdenaMessage } from "@/lib/tx";
 import type { useWallet } from "@/lib/use-wallet";
 import type { HubPage } from "@/lib/views";
 
@@ -20,13 +20,17 @@ import { toast } from "./Toast";
 
 type Wallet = ReturnType<typeof useWallet>;
 
-/** hub v2 EmaCooldownBlocks. */
+/** hub v3 EmaCooldownBlocks. */
 const EMA_COOLDOWN_BLOCKS = 10;
 
-/** The hub's cooldown message, said in plain words. */
+const SUPPORTERS_ONLY = "Only this page's supporters can hang wishes here. Support the page first, then hang yours.";
+
+/** The hub's refusals, said in plain words. */
 function friendly(message: string): string {
   if (/just hung a wish/.test(message)) return "You just hung a wish here. Wait about a minute before the next one.";
   if (/already reacted/.test(message)) return "You already reacted with that one.";
+  if (/only this page's supporters can hang wishes/.test(message)) return SUPPORTERS_ONLY;
+  if (/many new visitors/.test(message)) return "Lots of new visitors are hanging wishes right now. Try again in a few minutes, or support the page to skip the wait.";
   return message;
 }
 
@@ -114,11 +118,15 @@ export function useCommunity(hub: HubPage | null, wallet: Wallet, reread: () => 
         const [height, wall] = await Promise.all([chainHeight(), getEma(owner, 20)]);
         const mine = wall.filter((e) => e.fan === me).reduce((h, e) => Math.max(h, e.height), 0);
         if (mine && height - mine < EMA_COOLDOWN_BLOCKS) return "You just hung a wish here. Wait about a minute before the next one.";
+        if (hub?.emaSupportersOnly && me !== owner && !(await isSupporter(owner, me))) return SUPPORTERS_ONLY;
         return { messages: [hangEma(me, owner, t)], storageBytes: storage.ema(hub?.emaCount ?? 0, t) };
       }, "Your wish is on the wall"),
     pin: (id: number) =>
       run(`pin:${id}`, (me) => (me !== owner ? "Only the page's owner can pin wishes." : { messages: [pinEma(me, id)], storageBytes: 200 }), "Done"),
     hide: (id: number) =>
       run(`hide:${id}`, (me) => (me !== owner ? "Only the page's owner can hide wishes." : { messages: [hideEma(me, id)], storageBytes: 50 }), "Done"),
+    setWall: (supportersOnly: boolean) =>
+      run("wall", (me) => (me !== owner ? "Only the page's owner can change who hangs wishes." : { messages: [setEmaWall(me, supportersOnly)], storageBytes: 50 }),
+        supportersOnly ? "Only supporters can hang wishes now" : "Everyone can hang wishes again"),
   };
 }

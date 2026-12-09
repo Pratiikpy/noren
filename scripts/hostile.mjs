@@ -6,54 +6,30 @@
 // outcome it must produce; the run fails if any differs.
 //
 // Usage: node scripts/hostile.mjs [profile]   (default: testnet)
+// Hub: NOREN_HUB, default gno.land/r/nym-noren001/hub/v3.
 // Keys: gnomcp's "default" (owns Noren's page, hub admin), "fan", "fan3".
+// State it needs on that hub: Fan Test's page with an open goal and the paid
+// link "brush-pack…" (0.5 GNOT); Noren's page with no goal.
 
-import { spawn } from "node:child_process";
+import { refusal, startGnomcp } from "./lib/gnomcp.mjs";
 
 const profile = process.argv[2] ?? "testnet";
-const HUB = "gno.land/r/nym-noren001/hub/v2";
+const HUB = process.env.NOREN_HUB ?? "gno.land/r/nym-noren001/hub/v3";
 const FAN_TEST = "g15xvy5ahp06k54q3acne7z4vlsee9h6ec2yf8ey"; // a page with an open goal and a paid link
 const NOREN = "g176nfw8ucuyrv7kpdzjqugx4zvuj8g2f8dwud5d"; // Noren's page, owned by the default key
 const NO_PAGE = "g1fkehhutgkcl8mk3lzzjqmjp245jx6nnd23gjm3"; // fan3: a wallet with no page
 
-const child = spawn(process.env.GNOMCP_BIN ?? "gnomcp", [], { stdio: ["pipe", "pipe", "inherit"] });
-let buffer = "";
-const pending = new Map();
-let nextId = 1;
-child.stdout.setEncoding("utf8");
-child.stdout.on("data", (chunk) => {
-  buffer += chunk;
-  let i;
-  while ((i = buffer.indexOf("\n")) >= 0) {
-    const line = buffer.slice(0, i).trim();
-    buffer = buffer.slice(i + 1);
-    if (!line) continue;
-    const msg = JSON.parse(line);
-    if (msg.id && pending.has(msg.id)) {
-      pending.get(msg.id)(msg);
-      pending.delete(msg.id);
-    }
-  }
-});
-function request(method, params) {
-  const id = nextId++;
-  child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
-  return new Promise((res) => pending.set(id, res));
-}
-async function tool(name, args) {
-  const res = await request("tools/call", { name, arguments: { profile, ...args } });
-  const text = res.result?.content?.map((c) => c.text).join("\n") ?? JSON.stringify(res.error ?? res);
-  return { ok: !res.error && !res.result?.isError, text };
-}
-
-const init = await request("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "noren-hostile", version: "1" } });
-if (init.error) throw new Error(JSON.stringify(init.error));
-child.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) + "\n");
+const { tool, close } = await startGnomcp({ profile, client: "noren-hostile" });
 
 // The paid link's live hash, so the price case is judged on price alone.
 const linkView = await tool("gno_eval", { path: HUB, expr: `GetPage("${FAN_TEST}")` });
 const hash = /"?([0-9a-f]{64})"?/.exec(linkView.text)?.[1] ?? "";
-const linkId = /brush-pack[a-z0-9-]*/.exec(linkView.text)?.[0] ?? "brush-pack-v2-2em0";
+const linkId = /brush-pack[a-z0-9-]*/.exec(linkView.text)?.[0] ?? "";
+if (!hash || !linkId) {
+  console.error(`Fan Test's page on ${HUB} has no paid link; set one up first (see the header).`);
+  close();
+  process.exit(2);
+}
 const wrongHash = "0".repeat(64);
 
 const C = (key, func, args, send, expect, why) => ({ key, func, args, send, expect, why });
@@ -88,9 +64,15 @@ const cases = [
   C("default", "PinEma", ["999999"], "", /no such wish|left the wall/, "pinning a wish that does not exist"),
   C("default", "SetWishes", ["garbage"], "", /each wish is: name, icon, cost/, "a malformed wishlist"),
   C("default", "OpenPage", ["caviar", "1000000", "", "true"], "", /unknown tip unit/, "an unknown tip unit"),
+  // The wall's switch (hub v3).
+  C("fan3", "SetEmaWall", ["true"], "", /there is no Noren page for/, "closing a wall by a wallet with no page"),
+  C("default", "SetEmaWall", ["true"], "5ugnot", /takes no coins/, "coins attached to the wall switch"),
   // Admin.
   C("fan", "SetFrozen", ["true"], "", /only the hub admin can do this/, "a non-admin freezing the hub"),
   C("fan", "TransferAdmin", [NO_PAGE], "", /only the hub admin can do this/, "a non-admin taking the hub"),
+  C("fan", "SetSite", ["https://evil.example"], "", /only the hub admin can do this/, "a non-admin pointing paid links at another site"),
+  C("default", "SetSite", ["http://noren.example"], "", /https:\/\/ address without a trailing slash/, "a site that is not https"),
+  C("default", "SetSite", ["https://noren.example/x\"onclick"], "", /site: |https:\/\/ address/, "a site that would break out of the button"),
 ];
 
 let failed = 0;
@@ -98,10 +80,8 @@ for (const c of cases) {
   const r = await tool("gno_call", { realm: HUB, func: c.func, args: c.args, key: c.key, simulate: true, ...(c.send ? { send: c.send } : {}) });
   const pass = !r.ok && c.expect.test(r.text);
   if (!pass) failed++;
-  const said = /simulate: ([^\n]*)/.exec(r.text)?.[1] ?? r.text.split("\n")[0];
-  console.log(`${pass ? "PASS" : "FAIL"}  ${c.why}\n      ${c.key} ${c.func}${c.send ? ` + ${c.send}` : ""} -> ${r.ok ? "ACCEPTED" : said.slice(0, 140)}`);
+  console.log(`${pass ? "PASS" : "FAIL"}  ${c.why}\n      ${c.key} ${c.func}${c.send ? ` + ${c.send}` : ""} -> ${r.ok ? "ACCEPTED" : refusal(r.text).slice(0, 140)}`);
 }
 console.log(`\n${cases.length - failed} of ${cases.length} hostile inputs refused as expected`);
-child.stdin.end();
-child.kill();
+close();
 process.exit(failed ? 1 : 0);

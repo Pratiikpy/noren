@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import fixture from "./__fixtures__/indexer-fantest.json";
 import { reconcile, sources, supporters, supportersCsv, toActivity, type Activity, type IndexedTx } from "./activity";
 
+// The fixture is a recording of real transactions to hub v2, so it keeps v2's path.
 const HUB = "gno.land/r/nym-noren001/hub/v2";
 const PAGE = "g15xvy5ahp06k54q3acne7z4vlsee9h6ec2yf8ey";
 const FAN = "g15j72qdshjt6t5phvzftvyh9x6yt8jr35qs04pa";

@@ -1,4 +1,4 @@
-// Typed views of the Noren hub's getters (gno/r/hub/v2/reads.gno). The field
+// Typed views of the Noren hub's getters (gno/r/hub/v3/reads.gno). The field
 // lists must match the Go structs' field order exactly; views.test.ts checks
 // them against the Go source.
 
@@ -11,7 +11,7 @@ export const PAID_LINK_FIELDS = ["ID", "Label", "PriceUgnot", "SecretHash", "Unl
 export const EMA_FIELDS = ["ID", "Fan", "Text", "Height", "Hidden", "Pinned"] as const;
 export const PAGE_FIELDS = [
   "Owner", "Unit", "PriceUgnot", "Thanks", "Listed", "OpenedAt", "Supporters", "TippedUgnot", "WithdrawnUgnot",
-  "Reactions", "Recent", "Goal", "Goals", "Wishes", "PaidLinks", "EmaCount", "Height",
+  "Reactions", "Recent", "Goal", "Goals", "Wishes", "PaidLinks", "EmaCount", "Height", "EmaSupportersOnly",
 ] as const;
 
 export type Recent = { fan: string; ugnot: number; message: string; height: number; kind: string };
@@ -27,7 +27,7 @@ export type HubPage = {
   owner: string; unit: string; priceUgnot: number; thanks: string; listed: boolean; openedAt: number;
   supporters: number; tippedUgnot: number; withdrawnUgnot: number; reactions: number[];
   recent: Recent[]; goal: Goal | null; goals: number; wishes: Wish[]; paidLinks: PaidLink[];
-  emaCount: number; height: number;
+  emaCount: number; height: number; emaSupportersOnly: boolean;
 };
 
 const s = (v: Decoded) => (typeof v === "string" ? v : "");
@@ -74,7 +74,7 @@ export function toHubPage(v: Decoded): HubPage {
     withdrawnUgnot: n(f.WithdrawnUgnot), reactions: list(f.Reactions).map(n),
     recent: list(f.Recent).map(toRecent), goal: toGoal(f.Goal), goals: n(f.Goals),
     wishes: list(f.Wishes).map(toWish), paidLinks: list(f.PaidLinks).map(toPaidLink),
-    emaCount: n(f.EmaCount), height: n(f.Height),
+    emaCount: n(f.EmaCount), height: n(f.Height), emaSupportersOnly: b(f.EmaSupportersOnly),
   };
 }
 

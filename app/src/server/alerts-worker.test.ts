@@ -37,6 +37,8 @@ let store: typeof import("./alerts-store");
 
 beforeAll(async () => {
   process.env.NOREN_DATA_DIR = dir;
+  // The fixture records real transactions to hub v2, so the worker reads them as v2's.
+  process.env.NEXT_PUBLIC_HUB_PATH = "gno.land/r/nym-noren001/hub/v2";
   process.env.NOREN_UNLOCK_KEY = Buffer.from(Array.from({ length: 32 }, (_, i) => (i * 53 + 7) % 256)).toString("base64");
   process.env.NEXT_PUBLIC_BLOCK_SECONDS = "4.4";
   vi.stubGlobal("fetch", async (url: string, init: { body: string }) => {

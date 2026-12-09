@@ -6,7 +6,7 @@ package home
 import (
 	"gno.land/p/nym-noren001/page/v1"
 
-	"gno.land/r/nym-noren001/hub/v2"
+	"gno.land/r/nym-noren001/hub/v3"
 )
 
 const homePath = "gno.land/r/nym-noren001/home"
@@ -19,7 +19,7 @@ var pg page.Page
 
 func init() {
 	// noren:content-begin
-	pg = page.New(owner, homePath, "Noren 暖簾", "Little pages on gno.land: links, tips, goals and a wall of wishes.", "", "sakura", "Noren hub\thttps://gno.land/r/nym-noren001/hub/v2")
+	pg = page.New(owner, homePath, "Noren 暖簾", "Little pages on gno.land: links, tips, goals and a wall of wishes.", "", "sakura", "Noren hub\thttps://gno.land/r/nym-noren001/hub/v3")
 	// noren:content-end
 }
 

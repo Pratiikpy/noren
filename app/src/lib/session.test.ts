@@ -9,7 +9,7 @@ const OWNER = "g15xvy5ahp06k54q3acne7z4vlsee9h6ec2yf8ey";
 describe("quick-edit sessions (ADR-10)", () => {
   it("allows exactly the owner's home realm", () => {
     expect(allowPathFor("gno.land/r/nym-norenfan001/home")).toBe("vm/exec:gno.land/r/nym-norenfan001/home");
-    expect(() => allowPathFor("gno.land/r/nym-noren001/hub/v2")).toThrow();
+    expect(() => allowPathFor("gno.land/r/nym-noren001/hub/v3")).toThrow();
     expect(() => allowPathFor("gno.land/r/nym-x/home/../hub")).toThrow();
     expect(() => allowPathFor("*")).toThrow();
   });

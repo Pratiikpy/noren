@@ -609,6 +609,9 @@ p{margin:0}
 .ema.hid{background:linear-gradient(180deg,#f1ebe1,#e6dccb);filter:grayscale(.7)}
 .ema .emaops{display:flex;gap:6px;margin-top:6px}
 .ema .emaops button{font:inherit;font-size:11px;font-weight:700;border:1.5px solid var(--hair2);border-radius:999px;padding:2px 10px;background:#fff;color:var(--ink2)}
+.wallset{margin:0 0 10px;font-size:13px;color:var(--ink2)}
+.wallset input{accent-color:var(--shu)}
+.wallnote{display:block;margin:0 0 10px;font-size:12px;color:var(--ink3)}
 .reacts button:disabled{opacity:.6}
 .ema .hidb{align-self:center;font-weight:700;font-size:11px}
 .shop .top .hanko{overflow:hidden}

@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { config } from "@/lib/config";
+import { config, webPath } from "@/lib/config";
 
 import { Koban } from "./Koban";
 
@@ -31,7 +31,7 @@ export function Footer() {
             <h2>gno.land</h2>
             <a href="https://docs.gno.land" target="_blank" rel="noopener noreferrer">Docs ↗</a>
             <a href="https://adena.app" target="_blank" rel="noopener noreferrer">Adena wallet ↗</a>
-            <a href={`${config.gnowebUrl}${"/r/nym-noren001/hub/v2"}`} target="_blank" rel="noopener noreferrer">The Noren hub ↗</a>
+            <a href={`${config.gnowebUrl}${webPath(config.hubPath)}`} target="_blank" rel="noopener noreferrer">The Noren hub ↗</a>
             <a href={config.faucetUrl} target="_blank" rel="noopener noreferrer">Testnet faucet ↗</a>
             <a href="https://discord.gg/gnoland" target="_blank" rel="noopener noreferrer">Discord ↗</a>
           </div>

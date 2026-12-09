@@ -44,6 +44,8 @@ export type PageCardActions = {
   /** The owner's moderation, shown only on their own page. */
   onPin?: (id: number) => void;
   onHide?: (id: number) => void;
+  /** The owner's choice of who can hang wishes. */
+  onEmaWall?: (supportersOnly: boolean) => void;
   /** An action in flight, e.g. "react:sakura" or "hide:4", to disable its button. */
   busy?: string | null;
   unlocked?: Set<string>;
@@ -250,6 +252,14 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
         {hub && (
           <div className="box">
             <BoxTag className="bh">Ema wall <span>絵馬 · wishes</span></BoxTag>
+            {actions.onEmaWall ? (
+              <label className="alt wallset">
+                <input type="checkbox" checked={hub.emaSupportersOnly} disabled={!!actions.busy} onChange={(e) => actions.onEmaWall?.(e.target.checked)} />
+                {" "}Only my supporters can hang wishes
+              </label>
+            ) : (
+              hub.emaSupportersOnly && <small className="wallnote">Only {first}&apos;s supporters can hang wishes here.</small>
+            )}
             {actions.onHang && <HangForm first={first} busy={actions.busy === "hang"} onHang={actions.onHang} />}
             <div className="emas">
               {wall.length === 0 && <small style={{ color: "var(--ink3)" }}>No wishes yet.</small>}
