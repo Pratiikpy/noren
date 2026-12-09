@@ -1,0 +1,366 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+
+import { isNameTaken, nameOf, resolvePage } from "@/lib/chain";
+import { config } from "@/lib/config";
+import { decodeLinks, gnot, parseGnot, shortAddress, THEMES, UNITS, type Link } from "@/lib/gno";
+import { homePath } from "@/lib/home-source";
+import { md } from "@/lib/text";
+import { useWallet } from "@/lib/use-wallet";
+import type { HubPage } from "@/lib/views";
+
+import { Koban } from "../Koban";
+import { PageCard } from "../PageCard";
+import { Icon } from "../Sprite";
+import { burstFrom, toast } from "../Toast";
+
+import { EXAMPLE_DRAFT, nymName, parseBulk, validate, type Draft } from "./draft";
+import { PublishDialog, type PublishPlan } from "./PublishDialog";
+
+const EMPTY: Draft = { ...EXAMPLE_DRAFT, name: "", bio: "", links: [], thanks: "", nymStem: "" };
+const STEPS = ["name", "look", "about", "tips", "links"] as const;
+type Step = (typeof STEPS)[number];
+
+type Existing = { name: string; homePath: string; hub: HubPage | null } | null;
+
+export function Editor() {
+  const { state: wallet, connect } = useWallet();
+  const [draft, setDraft] = useState<Draft>(EMPTY);
+  const [touched, setTouched] = useState<Set<Step>>(new Set());
+  const [existing, setExisting] = useState<Existing>(null);
+  const [ownedName, setOwnedName] = useState("");
+  const [nameCheck, setNameCheck] = useState<{ name: string; state: "free" | "taken" | "error" } | null>(null);
+  const [label, setLabel] = useState("");
+  const [url, setUrl] = useState("");
+  const [bulk, setBulk] = useState("");
+  const [plan, setPlan] = useState<PublishPlan | null>(null);
+
+  const address = wallet.status === "connected" ? wallet.account.address : "";
+
+  // When a wallet connects, load what it already owns: its gno.land name and
+  // its Noren page, so the editor edits rather than claims again.
+  useEffect(() => {
+    if (!address) return;
+    let gone = false;
+    (async () => {
+      try {
+        const name = await nameOf(address);
+        if (gone) return;
+        setOwnedName(name);
+        const page = await resolvePage(address);
+        if (gone || !page) return;
+        setExisting({ name: page.name, homePath: page.homePath, hub: page.hub });
+        if (page.fields) {
+          setDraft((d) => ({
+            ...d,
+            name: page.fields!.name,
+            bio: page.fields!.bio,
+            avatar: page.fields!.avatar,
+            theme: (THEMES.find((t) => t.key === page.fields!.theme)?.key ?? "sakura"),
+            links: decodeLinks(page.fields!.links),
+            unit: (UNITS.find((u) => u.key === page.hub?.unit)?.key ?? d.unit),
+            price: page.hub ? gnot(page.hub.priceUgnot) : d.price,
+            thanks: page.hub ? md(page.hub.thanks) : d.thanks,
+            listed: page.hub?.listed ?? d.listed,
+          }));
+        }
+      } catch {
+        toast("Couldn't read your page from the chain. Try again in a moment.", "worried");
+      }
+    })();
+    return () => {
+      gone = true;
+    };
+  }, [address]);
+
+  const nameLocked = !!ownedName;
+  const errors = validate(draft, nameLocked);
+  const candidate = nymName(draft);
+
+  // Live availability check for the chosen name. The effect only records a
+  // result for one name; "idle" and "checking" are derived while rendering.
+  const skipNameCheck = nameLocked || draft.useAddress || !!errors.nym;
+  const nameState = skipNameCheck ? "idle" : nameCheck?.name === candidate ? nameCheck.state : "checking";
+  useEffect(() => {
+    if (skipNameCheck) return;
+    const t = setTimeout(async () => {
+      try {
+        setNameCheck({ name: candidate, state: (await isNameTaken(candidate)) ? "taken" : "free" });
+      } catch {
+        setNameCheck({ name: candidate, state: "error" });
+      }
+    }, 400);
+    return () => clearTimeout(t);
+  }, [candidate, skipNameCheck]);
+
+  const set = <K extends keyof Draft>(step: Step, key: K, value: Draft[K]) => {
+    setDraft((d) => ({ ...d, [key]: value }));
+    setTouched((t) => new Set(t).add(step));
+  };
+
+  const setLinks = (links: Link[]) => set("links", "links", links);
+
+  const namespace = nameLocked ? ownedName : draft.useAddress ? address : draft.nymStem ? candidate : "";
+  const handle = namespace || "nym-yourname001";
+  const done = STEPS.filter((s) => touched.has(s) || (existing && s !== "name")).length + (nameLocked || existing ? 1 : 0);
+  const progress = Math.min(STEPS.length, done);
+
+  const preview = useMemo(() => {
+    const priceUgnot = parseGnot(draft.price) ?? 0;
+    const hub: HubPage = {
+      owner: address, unit: draft.unit, priceUgnot, thanks: draft.thanks, listed: draft.listed,
+      openedAt: existing?.hub?.openedAt ?? 0, supporters: existing?.hub?.supporters ?? 0,
+      tippedUgnot: existing?.hub?.tippedUgnot ?? 0, withdrawnUgnot: 0, reactions: existing?.hub?.reactions ?? [0, 0, 0, 0],
+      recent: existing?.hub?.recent ?? [], goal: existing?.hub?.goal ?? null, goals: existing?.hub?.goals ?? 0,
+      wishes: existing?.hub?.wishes ?? [], paidLinks: existing?.hub?.paidLinks ?? [], emaCount: 0, height: 0,
+    };
+    return {
+      name: draft.name || EXAMPLE_DRAFT.name,
+      bio: draft.bio || EXAMPLE_DRAFT.bio,
+      avatar: errors.avatar ? "" : draft.avatar,
+      theme: draft.theme,
+      links: (draft.links.length ? draft.links : EXAMPLE_DRAFT.links).map((l) => `${l.label}\t${l.url}`).join("\n"),
+      address, handle, hub, ema: [], height: 0, blockSeconds: config.blockSeconds,
+    };
+  }, [draft, address, handle, existing, errors.avatar]);
+
+  const blocking = Object.values(errors).filter(Boolean);
+  const nameReady = nameLocked || draft.useAddress || nameState === "free";
+
+  function addLink() {
+    const l = { label: label.trim(), url: url.trim() };
+    const probe = validate({ ...draft, links: [l] }, true).links;
+    if (probe) {
+      toast(probe, "worried");
+      return;
+    }
+    setLinks([...draft.links, l]);
+    setLabel("");
+    setUrl("");
+    toast("Link added");
+  }
+
+  function move(i: number, by: number) {
+    const next = [...draft.links];
+    const [l] = next.splice(i, 1);
+    next.splice(i + by, 0, l);
+    setLinks(next);
+  }
+
+  async function startPublish() {
+    if (wallet.status === "missing") {
+      toast("Install Adena first: it's the gno.land wallet.", "worried");
+      return;
+    }
+    let acc = wallet.status === "connected" ? wallet.account : null;
+    if (!acc) {
+      try {
+        acc = await connect();
+      } catch {
+        toast("Adena didn't connect. You can try again whenever you like.", "worried");
+        return;
+      }
+    }
+    if (blocking.length) {
+      toast(blocking[0] as string, "worried");
+      return;
+    }
+    if (!existing && !nameReady) {
+      toast(nameState === "taken" ? "That name is taken. Try other letters or digits." : "Choose your gno.land name first.", "worried");
+      return;
+    }
+    const ns = existing ? existing.homePath.replace(/^gno\.land\/r\//, "").replace(/\/home$/, "") : nameLocked ? ownedName : draft.useAddress ? acc.address : candidate;
+    setPlan({
+      mode: existing ? "edit" : "claim",
+      owner: acc.address,
+      register: !existing && !nameLocked && !draft.useAddress ? candidate : null,
+      namespace: ns,
+      homePath: existing?.homePath ?? homePath(ns),
+      draft,
+    });
+  }
+
+  return (
+    <section className="stage">
+      <div className="in mk">
+        <div className="panel">
+          <span className="k"><b>作る</b> {existing ? "edit" : "make"}</span>
+          <h1 className="H2">{existing ? "Your page" : "Open your page"}</h1>
+          <WalletLine wallet={wallet} onConnect={() => connect().catch(() => toast("Adena didn't connect.", "worried"))} />
+          <div className="ringwrap">
+            <svg className="ring" viewBox="0 0 46 46" aria-hidden="true">
+              <circle cx="23" cy="23" r="19" fill="#fff" stroke="#eadfe6" strokeWidth="5" />
+              <circle cx="23" cy="23" r="19" fill="none" stroke="#df4a3d" strokeWidth="5" strokeLinecap="round" strokeDasharray="119.4" strokeDashoffset={119.4 * (1 - progress / STEPS.length)} transform="rotate(-90 23 23)" style={{ transition: "stroke-dashoffset .6s" }} />
+            </svg>
+            <div>
+              <b>{progress === STEPS.length ? "Every step is yours" : `${progress} of ${STEPS.length} steps yours`}</b>
+              <small>The preview shows an example until you fill a step in</small>
+            </div>
+          </div>
+
+          <div className="fs">
+            <h3><em className={nameReady ? "ok" : ""}>{nameReady ? "✓" : "1"}</em>Your gno.land name<small>名前</small></h3>
+            {existing || nameLocked ? (
+              <div className="namestate"><span className="chip on"><Icon name="check" /> {existing?.name || ownedName || shortAddress(address)}</span><span>Your page lives at gno.land/u/{existing?.name || ownedName || address}</span></div>
+            ) : (
+              <>
+                <div className="nym" style={{ opacity: draft.useAddress ? 0.45 : 1 }}>
+                  <span>nym-</span>
+                  <input className="stem" value={draft.nymStem} maxLength={13} placeholder="hanamori" aria-label="Name letters (5 to 13 lowercase letters)" disabled={draft.useAddress}
+                    onChange={(e) => set("name", "nymStem", e.target.value.toLowerCase().replace(/[^a-z]/g, ""))} />
+                  <input className="dig" value={draft.nymDigits} maxLength={3} inputMode="numeric" aria-label="Three digits" disabled={draft.useAddress}
+                    onChange={(e) => set("name", "nymDigits", e.target.value.replace(/\D/g, ""))} />
+                </div>
+                <div className="namestate" aria-live="polite">
+                  {draft.useAddress ? (
+                    <><span className="chip on"><Icon name="check" /> Using your address</span><span>Your page will be at gno.land/u/{address ? shortAddress(address) : "your-address"}</span></>
+                  ) : errors.nym ? (
+                    draft.nymStem && <span className="chip bad"><Icon name="x" /> {errors.nym}</span>
+                  ) : nameState === "checking" ? (
+                    <span className="chip">Checking {candidate}…</span>
+                  ) : nameState === "taken" ? (
+                    <span className="chip bad"><Icon name="x" /> {candidate} is taken (or looks like a taken name). Try other digits.</span>
+                  ) : nameState === "free" ? (
+                    <><span className="chip on"><Icon name="check" /> {candidate} is free</span><span>Registered for free in the same signature.</span></>
+                  ) : nameState === "error" ? (
+                    <span className="chip warn">Couldn&apos;t check the name right now.</span>
+                  ) : null}
+                </div>
+                <label className="alt"><input type="checkbox" checked={draft.useAddress} onChange={(e) => set("name", "useAddress", e.target.checked)} /> Skip the name and use my wallet address</label>
+              </>
+            )}
+          </div>
+
+          <div className="fs">
+            <h3><em className={touched.has("look") || existing ? "ok" : ""}>{touched.has("look") || existing ? "✓" : "2"}</em>Curtain &amp; photo<small>暖簾</small></h3>
+            <div className="themes" role="group" aria-label="Curtain">
+              {THEMES.map((t) => (
+                <button key={t.key} type="button" aria-pressed={draft.theme === t.key} onClick={() => set("look", "theme", t.key)}>
+                  <span className="sw" style={{ background: t.accent }} />{t.name}
+                </button>
+              ))}
+            </div>
+            <div className="photo">
+              <span className="pv2">
+                {draft.avatar && !errors.avatar ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={draft.avatar.replace(/^ipfs:\/\//, "https://ipfs.filebase.io/ipfs/")} alt="Your photo" />
+                ) : <Koban />}
+              </span>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <label className="f" style={{ marginBottom: 4 }}>Photo link (optional)
+                  <input className="inp" value={draft.avatar} placeholder="ipfs://…, or a GitHub or imgur image" onChange={(e) => set("look", "avatar", e.target.value.trim())} />
+                </label>
+                <small>{errors.avatar ?? "Leave it empty and Koban the cat smiles on your page. gno.land shows ipfs://, GitHub and imgur images."}</small>
+              </div>
+            </div>
+          </div>
+
+          <div className="fs">
+            <h3><em className={touched.has("about") || existing ? "ok" : ""}>{touched.has("about") || existing ? "✓" : "3"}</em>About you<small>紹介</small></h3>
+            <label className="f">Display name<input className="inp" value={draft.name} maxLength={40} placeholder={EXAMPLE_DRAFT.name} onChange={(e) => set("about", "name", e.target.value)} /></label>
+            {touched.has("about") && errors.name && <p className="hint" role="alert">{errors.name}</p>}
+            <label className="f">Bio<textarea className="inp" rows={2} maxLength={160} value={draft.bio} placeholder={EXAMPLE_DRAFT.bio} onChange={(e) => set("about", "bio", e.target.value.replace(/\n/g, " "))} /></label>
+          </div>
+
+          <div className="fs">
+            <h3><em className={touched.has("tips") || existing ? "ok" : ""}>{touched.has("tips") || existing ? "✓" : "4"}</em>What do fans buy you?<small>投げ銭</small></h3>
+            <div className="units" role="group" aria-label="Tip unit">
+              {UNITS.map((u) => (
+                <button key={u.key} type="button" aria-pressed={draft.unit === u.key} onClick={(e) => { set("tips", "unit", u.key); burstFrom(e.currentTarget, 6); }}>
+                  <svg><use href={`#i-${u.key}`} /></svg>{u.name}
+                </button>
+              ))}
+            </div>
+            <div className="r2" style={{ marginTop: 10 }}>
+              <label className="f">Price of one (GNOT)<input className="inp" inputMode="decimal" value={draft.price} onChange={(e) => set("tips", "price", e.target.value)} /></label>
+              <label className="f">Thank-you note fans see<input className="inp" maxLength={120} value={draft.thanks} placeholder={EXAMPLE_DRAFT.thanks} onChange={(e) => set("tips", "thanks", e.target.value)} /></label>
+            </div>
+            {errors.price && <p className="hint" role="alert">{errors.price}</p>}
+            <label className="alt"><input type="checkbox" checked={draft.listed} onChange={(e) => set("tips", "listed", e.target.checked)} /> Show my page on the Noren street (Discover)</label>
+          </div>
+
+          <div className="fs">
+            <h3><em className={touched.has("links") || existing ? "ok" : ""}>{touched.has("links") || existing ? "✓" : "5"}</em>Links<small>部品</small></h3>
+            <div className="ll">
+              {draft.links.length === 0 && <small style={{ color: "var(--ink3)" }}>No links yet. Add your shop, videos or socials.</small>}
+              {draft.links.map((l, i) => (
+                <div className="li" key={`${l.url}-${i}`}>
+                  <span><Icon name="link" /></span>
+                  <span className="t">{l.label}<small>{l.url.replace(/^https?:\/\//, "").slice(0, 28)}</small></span>
+                  <span className="ops">
+                    <button type="button" aria-label={`Move ${l.label} up`} disabled={i === 0} onClick={() => move(i, -1)}><Icon name="up" /></button>
+                    <button type="button" aria-label={`Move ${l.label} down`} disabled={i === draft.links.length - 1} onClick={() => move(i, 1)}><Icon name="down" /></button>
+                    <button type="button" aria-label={`Remove ${l.label}`} onClick={() => setLinks(draft.links.filter((_, j) => j !== i))}><Icon name="trash" /></button>
+                  </span>
+                </div>
+              ))}
+            </div>
+            <div className="r3">
+              <label className="f">Label<input className="inp" value={label} maxLength={48} placeholder="My zine" onChange={(e) => setLabel(e.target.value)} /></label>
+              <label className="f">Link<input className="inp" value={url} placeholder="https://" onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addLink()} /></label>
+              <button className="btn sm" type="button" onClick={addLink}>Add</button>
+            </div>
+            <details className="drawer">
+              <summary>Moving from Linktree or Bento? Paste your links</summary>
+              <textarea className="inp" rows={3} style={{ marginTop: 8 }} value={bulk} onChange={(e) => setBulk(e.target.value)} placeholder={"One per line, like:\nMy shop - https://shop.example\nhttps://youtube.com/@me"} />
+              <button className="btn sm" type="button" style={{ marginTop: 8 }} onClick={() => {
+                const { links, skipped } = parseBulk(bulk);
+                if (!links.length) { toast("No http(s) links found", "worried"); return; }
+                setLinks([...draft.links, ...links].slice(0, 24));
+                setBulk("");
+                toast(`${links.length} link${links.length > 1 ? "s" : ""} brought over${skipped ? `, ${skipped} skipped` : ""}`);
+              }}>Bring them over</button>
+            </details>
+            {errors.links && <p className="hint" role="alert">{errors.links}</p>}
+          </div>
+
+          <div className="pub">
+            <div className="row2">
+              <span className="hanko" style={{ width: 36, height: 36, fontSize: 16 }}>開</span>
+              <div>
+                <b style={{ fontFamily: "var(--round)" }}>{existing ? "Publish your changes" : "Ready to open?"}</b>
+                <small style={{ display: "block" }}>
+                  {existing ? "One signature in Adena · a small network fee" : "One signature in Adena · about 0.5 GNOT of network fee and storage deposit, paid to gno.land, not Noren"}
+                </small>
+              </div>
+            </div>
+            <div className="row2" style={{ marginTop: 12 }}>
+              <button className="btn b-shu" type="button" onClick={startPublish}>{existing ? "Publish changes" : "Open my page"}</button>
+              {wallet.status === "connected" && <span className="chip"><Icon name="wallet" />Adena · {gnot(wallet.account.balanceUgnot)} GNOT</span>}
+            </div>
+          </div>
+        </div>
+        <div className="prev">
+          <div className="lbl"><span className="chip"><Icon name="sparkle" />Live preview</span></div>
+          <div className="phone"><div className="screen"><div className="notch" /><div className="scroll"><PageCard data={preview} /></div></div></div>
+        </div>
+      </div>
+      {plan && <PublishDialog plan={plan} onClose={() => setPlan(null)} onDone={(p) => setExisting({ name: p.register ?? existing?.name ?? ownedName, homePath: p.homePath, hub: existing?.hub ?? null })} />}
+    </section>
+  );
+}
+
+function WalletLine({ wallet, onConnect }: { wallet: ReturnType<typeof useWallet>["state"]; onConnect: () => void }) {
+  if (wallet.status === "checking") return null;
+  if (wallet.status === "missing") {
+    return (
+      <div className="example"><Koban face="worried" style={{ width: 40, display: "block", flex: "none" }} />
+        <span>Noren uses Adena, the gno.land wallet. <a href="https://adena.app" target="_blank" rel="noopener noreferrer">Get Adena (2 minutes) ↗</a>, then come back.</span>
+      </div>
+    );
+  }
+  if (wallet.status === "disconnected") {
+    return (
+      <div className="example"><Koban face="wink" style={{ width: 40, display: "block", flex: "none" }} />
+        <span>Fill in your page now and connect Adena when you publish. <button className="ghost" type="button" onClick={onConnect}>Connect now</button></span>
+      </div>
+    );
+  }
+  return (
+    <div className="example"><Koban face="happy" style={{ width: 40, display: "block", flex: "none" }} />
+      <span>Connected as <b>{shortAddress(wallet.account.address)}</b>{!wallet.rightNetwork && " · Adena will ask to switch to the gno.land testnet"}</span>
+    </div>
+  );
+}

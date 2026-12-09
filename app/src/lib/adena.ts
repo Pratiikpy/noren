@@ -11,6 +11,7 @@
 //   - wrong network: Adena still offers to sign, so we switch first
 
 import { config } from "./config";
+import { gnot } from "./gno";
 import { feeFor, type AdenaMessage } from "./tx";
 
 type AdenaResponse<T> = { status: "success" | "failure"; code: number; type: string; message: string; data: T };
@@ -101,16 +102,24 @@ export function networkName(): string {
 }
 
 /**
- * Signs and sends messages. spendUgnot is what the messages send; the fee is
- * added, and the balance is checked first because Adena would only show
- * "insufficient funds" inside its own window.
+ * Signs and sends messages. spendUgnot is what the messages send and
+ * depositUgnot the storage deposit they are expected to lock (measured per
+ * action in TEST-PLAN T-13). The balance is checked first, because Adena
+ * would only show "insufficient funds" inside its own window.
  */
-export async function send(messages: AdenaMessage[], spendUgnot = 0, memo = "noren"): Promise<string> {
+export async function send(
+  messages: AdenaMessage[],
+  opts: { spendUgnot?: number; depositUgnot?: number; memo?: string } = {},
+): Promise<string> {
+  const { spendUgnot = 0, depositUgnot = 0, memo = "noren" } = opts;
   const acc = await ensureNetwork();
   const { gasWanted, gasFee } = feeFor(messages);
-  const needed = spendUgnot + gasFee;
+  const needed = spendUgnot + gasFee + depositUgnot;
   if (acc.balanceUgnot < needed) {
-    throw new WalletError("insufficient", `This needs ${needed} ugnot including the network fee, and the wallet holds ${acc.balanceUgnot}.`);
+    throw new WalletError(
+      "insufficient",
+      `This needs about ${gnot(needed)} GNOT including the network fee and storage deposit, and the wallet holds ${gnot(acc.balanceUgnot)} GNOT.`,
+    );
   }
   const res = await adena().DoContract({ messages, gasFee, gasWanted, memo });
   if (res.status === "success" && res.data?.hash) return res.data.hash;

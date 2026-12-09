@@ -65,6 +65,15 @@ export async function nameOf(addr: string): Promise<string> {
   return typeof name === "string" ? name : "";
 }
 
+/**
+ * Whether a gno.land name (or a look-alike of it) is already registered,
+ * using the same canonical check r/sys/namereg/v0 applies on Register.
+ */
+export async function isNameTaken(name: string): Promise<boolean> {
+  const [, taken] = await evalJSON("gno.land/r/sys/users", `IsCanonicalTaken(${arg(name)})`);
+  return taken === true;
+}
+
 export type HomeFields = { name: string; bio: string; avatar: string; theme: string; links: string };
 
 /** A deployed home realm's content, or null when nothing is deployed there. */

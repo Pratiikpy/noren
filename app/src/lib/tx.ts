@@ -9,6 +9,12 @@ export type AdenaMessage =
   | { type: "/vm.m_call"; value: { caller: string; send: string; max_deposit: string; pkg_path: string; func: string; args: string[] } }
   | { type: "/vm.m_addpkg"; value: { creator: string; package: { name: string; path: string; files: { name: string; body: string }[] }; send: string; max_deposit: string } };
 
+/**
+ * Storage deposits measured on onyx (TEST-PLAN T-13), with room to spare:
+ * the one-signature claim locked 2,314 bytes (0.2314 GNOT) with a small page.
+ */
+export const DEPOSIT = { claim: 350_000, publish: 60_000, fanFirst: 20_000 } as const;
+
 /** Gas for each message kind, measured on onyx with room to spare. */
 export const GAS = { call: 15_000_000, addpkg: 40_000_000 } as const;
 /** onyx and mainnet charge 1 ugnot per 1,000 gas; we offer twice the floor. */
