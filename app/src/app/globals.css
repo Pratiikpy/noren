@@ -404,6 +404,8 @@ p{margin:0}
 .example{display:flex;gap:10px;align-items:center;background:#fff7e9;border:1.5px solid #efd8a8;border-radius:16px;padding:9px 12px;font-size:14px;margin-top:14px}
 .ringwrap{display:flex;align-items:center;gap:14px;margin:12px 0 4px;background:var(--washi);border:1.5px solid var(--hair);border-radius:18px;padding:10px 14px}
 .ringwrap b{font-family:var(--round);font-weight:800;display:block}
+.ringwrap .todo{display:block;font-size:12px;color:var(--ink2);line-height:1.5}
+.ringwrap .todo a{color:var(--shu-d);text-decoration:underline;text-underline-offset:2px}
 .ringwrap small{color:var(--ink3);font-size:13px}
 .ring{width:44px;height:44px;flex:none}
 .fs{border-top:1px solid var(--hair);margin-top:18px;padding-top:16px}

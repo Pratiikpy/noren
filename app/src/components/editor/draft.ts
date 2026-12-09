@@ -98,3 +98,22 @@ export function parseBulk(text: string): { links: Link[]; skipped: number } {
   }
   return { links, skipped };
 }
+
+/** One thing a complete page has (PRD F7). */
+export type CheckItem = { key: "name" | "photo" | "bio" | "links" | "tips" | "fund"; label: string; done: boolean; anchor: string };
+
+/**
+ * The setup checklist: what a complete Noren page has, judged from the draft
+ * and from what is on chain, never from which sections were opened. A page
+ * is complete when all six are done.
+ */
+export function checklist(d: Draft, ctx: { nameReady: boolean; onHub: boolean; hasGoalOrWishes: boolean }): CheckItem[] {
+  return [
+    { key: "name", label: "A name for your page", done: ctx.nameReady, anchor: "mk-name" },
+    { key: "photo", label: "A photo", done: d.avatar.trim() !== "", anchor: "mk-look" },
+    { key: "bio", label: "A line about you", done: d.bio.trim() !== "", anchor: "mk-about" },
+    { key: "links", label: "At least one link", done: d.links.length > 0, anchor: "mk-links" },
+    { key: "tips", label: "Open for tips", done: ctx.onHub, anchor: "mk-tips" },
+    { key: "fund", label: "A goal or a wishlist", done: ctx.hasGoalOrWishes, anchor: "mk-goal" },
+  ];
+}

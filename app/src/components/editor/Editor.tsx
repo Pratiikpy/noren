@@ -18,7 +18,8 @@ import { PageCard } from "../PageCard";
 import { Icon } from "../Sprite";
 import { burstFrom, toast } from "../Toast";
 
-import { EXAMPLE_DRAFT, nymName, parseBulk, toSettings, validate, type Draft } from "./draft";
+import { clearDraft, loadDraft, saveDraft, type SavedDraft } from "./draft-store";
+import { checklist, EXAMPLE_DRAFT, nymName, parseBulk, toSettings, validate, type Draft } from "./draft";
 import { GoalPanel } from "./GoalPanel";
 import { PaidLinkPanel } from "./PaidLinkPanel";
 import { QuickEdits } from "./QuickEdits";
@@ -26,8 +27,8 @@ import { WishPanel } from "./WishPanel";
 import { PublishDialog, type PublishPlan } from "./PublishDialog";
 
 const EMPTY: Draft = { ...EXAMPLE_DRAFT, name: "", bio: "", links: [], thanks: "", nymStem: "" };
-const STEPS = ["name", "look", "about", "tips", "links"] as const;
-type Step = (typeof STEPS)[number];
+// The editor sections a first-time owner works through.
+type Step = "name" | "look" | "about" | "tips" | "links";
 
 /** The wallet's page as found on chain. home says whether its home realm is
  *  missing, built from the current template, or from an older one. */
@@ -86,13 +87,23 @@ function PageEditor({ start }: { start: EditorStart }) {
   const [quickOn, setQuickOn] = useState(false);
   /** The page's settings on an earlier hub, carried over at the next publish (ADR-28). */
   const [carry, setCarry] = useState<Carry | null>(null);
+  /** Which wallet's page has finished loading ("" for no wallet), so a kept draft is offered only after. */
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
+  /** An unpublished draft kept in this browser, offered back after a reload (F4). */
+  const [kept, setKept] = useState<SavedDraft | null>(null);
 
   const address = wallet.status === "connected" ? wallet.account.address : "";
 
   // When a wallet connects, load what it already owns: its gno.land name and
   // its Noren page, so the editor edits rather than claims again.
   useEffect(() => {
-    if (!address) return;
+    if (!address) {
+      let gone = false;
+      Promise.resolve().then(() => !gone && setLoadedFor(""));
+      return () => {
+        gone = true;
+      };
+    }
     let gone = false;
     (async () => {
       try {
@@ -138,12 +149,37 @@ function PageEditor({ start }: { start: EditorStart }) {
         }
       } catch {
         toast("Couldn't read your page from the chain. Try again in a moment.", "worried");
+      } finally {
+        if (!gone) setLoadedFor(address);
       }
     })();
     return () => {
       gone = true;
     };
   }, [address, reload]);
+
+  // Once the page is loaded, offer back a draft this browser kept for it.
+  useEffect(() => {
+    if (loadedFor === null) return;
+    const saved = loadDraft(loadedFor);
+    let gone = false;
+    Promise.resolve().then(() => {
+      if (!gone) setKept(saved && JSON.stringify(saved.draft) !== JSON.stringify(draft) ? saved : null);
+    });
+    return () => {
+      gone = true;
+    };
+    // Only when a page finishes loading: later edits are the owner's own.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadedFor]);
+
+  // Keep the owner's edits (never the content just read from chain) while a
+  // kept draft is not waiting to be restored or discarded.
+  useEffect(() => {
+    if (loadedFor === null || kept || touched.size === 0) return;
+    const t = setTimeout(() => saveDraft(loadedFor, draft), 600);
+    return () => clearTimeout(t);
+  }, [draft, touched, loadedFor, kept]);
 
   const nameLocked = !!ownedName;
   const errors = validate(draft, nameLocked);
@@ -174,8 +210,14 @@ function PageEditor({ start }: { start: EditorStart }) {
 
   const namespace = nameLocked ? ownedName : draft.useAddress ? address : draft.nymStem ? candidate : "";
   const handle = namespace || "nym-yourname001";
-  const done = STEPS.filter((s) => touched.has(s) || (existing && s !== "name")).length + (nameLocked || existing ? 1 : 0);
-  const progress = Math.min(STEPS.length, done);
+  // The setup checklist (F7): what the page has, from the draft and the chain.
+  const items = checklist(draft, {
+    nameReady: !!existing || nameLocked || draft.useAddress || nameState === "free",
+    onHub: !!existing?.hub,
+    hasGoalOrWishes: !!existing?.hub && (existing.hub.goal?.status === "open" || existing.hub.wishes.length > 0),
+  });
+  const doneCount = items.filter((i) => i.done).length;
+  const missing = items.filter((i) => !i.done);
 
   const preview = useMemo(() => {
     const priceUgnot = parseGnot(draft.price) ?? 0;
@@ -267,18 +309,36 @@ function PageEditor({ start }: { start: EditorStart }) {
           <span className="k"><b>作る</b> {existing ? "edit" : "make"}</span>
           <h1 className="H2">{existing ? "Your page" : "Open your page"}</h1>
           <WalletLine wallet={wallet} onConnect={() => connect().catch(() => toast("Adena didn't connect.", "worried"))} />
+          {kept && (
+            <div className="carry" role="status">
+              <b>You have changes you did not publish</b>, kept in this browser {ago(kept.savedAt)}.
+              <div className="row2" style={{ marginTop: 8, flexWrap: "wrap" }}>
+                <button className="btn b-shu sm" type="button" onClick={() => { setDraft(kept.draft); setTouched(new Set(["name", "look", "about", "tips", "links"])); setKept(null); }}>Restore them</button>
+                <button className="btn sm" type="button" onClick={() => { clearDraft(loadedFor ?? ""); setKept(null); }}>Discard</button>
+              </div>
+            </div>
+          )}
           <div className="ringwrap">
             <svg className="ring" viewBox="0 0 46 46" aria-hidden="true">
               <circle cx="23" cy="23" r="19" fill="#fff" stroke="#eadfe6" strokeWidth="5" />
-              <circle cx="23" cy="23" r="19" fill="none" stroke="#df4a3d" strokeWidth="5" strokeLinecap="round" strokeDasharray="119.4" strokeDashoffset={119.4 * (1 - progress / STEPS.length)} transform="rotate(-90 23 23)" style={{ transition: "stroke-dashoffset .6s" }} />
+              <circle cx="23" cy="23" r="19" fill="none" stroke="#df4a3d" strokeWidth="5" strokeLinecap="round" strokeDasharray="119.4" strokeDashoffset={119.4 * (1 - doneCount / items.length)} transform="rotate(-90 23 23)" style={{ transition: "stroke-dashoffset .6s" }} />
             </svg>
             <div>
-              <b>{progress === STEPS.length ? "Every step is yours" : `${progress} of ${STEPS.length} steps yours`}</b>
-              <small>The preview shows an example until you fill a step in</small>
+              <b>{missing.length === 0 ? "Your page is complete" : `${doneCount} of ${items.length} done`}</b>
+              {missing.length > 0 ? (
+                <small className="todo">
+                  Still to do:{" "}
+                  {missing.map((m, i) => (
+                    <span key={m.key}>{i > 0 && " · "}<a href={`#${m.anchor}`}>{m.label}</a></span>
+                  ))}
+                </small>
+              ) : (
+                <small>The preview shows your page as fans will see it</small>
+              )}
             </div>
           </div>
 
-          <div className="fs">
+          <div className="fs" id="mk-name">
             <h2><em className={nameReady ? "ok" : ""}>{nameReady ? "✓" : "1"}</em>Your gno.land name<small>名前</small></h2>
             {existing || nameLocked ? (
               <>
@@ -318,7 +378,7 @@ function PageEditor({ start }: { start: EditorStart }) {
             )}
           </div>
 
-          <div className="fs">
+          <div className="fs" id="mk-look">
             <h2><em className={touched.has("look") || existing ? "ok" : ""}>{touched.has("look") || existing ? "✓" : "2"}</em>Curtain &amp; photo<small>暖簾</small></h2>
             <div className="themes" role="group" aria-label="Curtain">
               {THEMES.map((t) => (
@@ -347,14 +407,14 @@ function PageEditor({ start }: { start: EditorStart }) {
             </div>
           </div>
 
-          <div className="fs">
+          <div className="fs" id="mk-about">
             <h2><em className={touched.has("about") || existing ? "ok" : ""}>{touched.has("about") || existing ? "✓" : "3"}</em>About you<small>紹介</small></h2>
             <label className="f">Display name<input className="inp" value={draft.name} maxLength={40} placeholder={EXAMPLE_DRAFT.name} onChange={(e) => set("about", "name", e.target.value)} /></label>
             {touched.has("about") && errors.name && <p className="hint" role="alert">{errors.name}</p>}
             <label className="f">Bio<textarea className="inp" rows={2} maxLength={160} value={draft.bio} placeholder={EXAMPLE_DRAFT.bio} onChange={(e) => set("about", "bio", e.target.value.replace(/\n/g, " "))} /></label>
           </div>
 
-          <div className="fs">
+          <div className="fs" id="mk-tips">
             <h2><em className={touched.has("tips") || existing ? "ok" : ""}>{touched.has("tips") || existing ? "✓" : "4"}</em>What do fans buy you?<small>投げ銭</small></h2>
             <div className="units" role="group" aria-label="Tip unit">
               {UNITS.map((u) => (
@@ -371,7 +431,7 @@ function PageEditor({ start }: { start: EditorStart }) {
             <label className="alt"><input type="checkbox" checked={draft.listed} onChange={(e) => set("tips", "listed", e.target.checked)} /> Show my page on the Noren street (Discover)</label>
           </div>
 
-          <div className="fs">
+          <div className="fs" id="mk-links">
             <h2><em className={touched.has("links") || existing ? "ok" : ""}>{touched.has("links") || existing ? "✓" : "5"}</em>Links<small>部品</small></h2>
             <div className="ll">
               {draft.links.length === 0 && <small style={{ color: "var(--ink3)" }}>No links yet. Add your shop, videos or socials.</small>}
@@ -407,7 +467,7 @@ function PageEditor({ start }: { start: EditorStart }) {
           </div>
 
           {existing && (
-            <div className="fs">
+            <div className="fs" id="mk-goal">
               <h2><em className={existing.hub?.goal ? "ok" : ""}>{existing.hub?.goal ? "✓" : "6"}</em>Goal<small>目標</small></h2>
               <GoalPanel owner={address} hub={existing.hub} onChanged={() => setReload((n) => n + 1)} />
             </div>
@@ -456,7 +516,7 @@ function PageEditor({ start }: { start: EditorStart }) {
           <div className="phone"><div className="screen"><div className="notch" /><div className="scroll"><PageCard data={preview} /></div></div></div>
         </div>
       </div>
-      {plan && <PublishDialog plan={plan} onClose={() => setPlan(null)} onDone={(p) => setExisting({ name: p.register ?? existing?.name ?? ownedName, homePath: p.homePath, hub: existing?.hub ?? null, home: "current" })} />}
+      {plan && <PublishDialog plan={plan} onClose={() => setPlan(null)} onDone={(p) => { clearDraft(address); clearDraft(""); return setExisting({ name: p.register ?? existing?.name ?? ownedName, homePath: p.homePath, hub: existing?.hub ?? null, home: "current" }); }} />}
     </section>
   );
 }
@@ -503,4 +563,15 @@ function CarryNote({ carry, owner }: { carry: Carry; owner: string }) {
       )}
     </div>
   );
+}
+
+/** "just now", "5 minutes ago", "2 hours ago", "3 days ago". */
+function ago(at: number): string {
+  const m = Math.round((Date.now() - at) / 60000);
+  if (m < 1) return "just now";
+  if (m < 60) return `${m} minute${m === 1 ? "" : "s"} ago`;
+  const h = Math.round(m / 60);
+  if (h < 48) return `${h} hour${h === 1 ? "" : "s"} ago`;
+  const d = Math.round(h / 24);
+  return `${d} days ago`;
 }

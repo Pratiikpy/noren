@@ -111,9 +111,9 @@ Each is a task, closed with evidence; none is a cut.
 
 - A1 F2 links: edit a link in place; collections (groups) and archive. PENDING
 - A2 F3 header: social icons. PENDING (IPFS upload BLOCKED on H-9)
-- A3 F4 draft: keep an unpublished draft across a reload. PENDING
+- A3 F4 draft: keep an unpublished draft across a reload. PASS: kept in this browser per wallet, offered back after a reload with Restore or Discard, cleared on publish; live test: offered after a reload, chain content shown until chosen, Restore brings it back, Discard forgets it, no console errors
 - A4 F6 templates: real layouts, not only palettes. PENDING
-- A5 F7 checklist: count what the page actually has, not sections touched. PENDING
+- A5 F7 checklist: count what the page actually has, not sections touched. PASS: six items (name, photo, bio, a link, open for tips, a goal or wishlist) from the draft and the chain; "N of 6 done" with links to what is missing, "Your page is complete" when all are; tests; checked live (a visitor 0 of 6, Journey Four 3 of 6) at 390 and 1280 px
 - A6 F15 card: another realm can read a user's profile and render their card. PENDING
 - A7 hub render: a cancelled or missed goal on gnoweb shows a countdown and a refund button with no backers. PENDING
 - A8 SetSite: a stolen admin key could point every gnoweb unlock button elsewhere; S-5 says the admin cannot touch users. PENDING

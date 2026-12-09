@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { EXAMPLE_DRAFT, nymName, parseBulk, toContent, toSettings, validate } from "./draft";
+import { checklist, EXAMPLE_DRAFT, nymName, parseBulk, toContent, toSettings, validate } from "./draft";
 
 describe("draft", () => {
   it("accepts the example once a name is chosen", () => {
@@ -36,5 +36,23 @@ describe("draft", () => {
       { label: "youtube.com", url: "https://www.youtube.com/@me" },
     ]);
     expect(skipped).toBe(1);
+  });
+});
+
+describe("setup checklist (F7)", () => {
+  it("counts what the page has, not what was opened", () => {
+    const blank = { ...EXAMPLE_DRAFT, avatar: "", bio: "", links: [] };
+    const none = checklist(blank, { nameReady: false, onHub: false, hasGoalOrWishes: false });
+    expect(none.filter((i) => i.done)).toHaveLength(0);
+    expect(none).toHaveLength(6);
+    const some = checklist({ ...blank, bio: "Illustrator" }, { nameReady: true, onHub: false, hasGoalOrWishes: false });
+    expect(some.filter((i) => i.done).map((i) => i.key)).toEqual(["name", "bio"]);
+    const all = checklist({ ...EXAMPLE_DRAFT, avatar: "ipfs://bafy" }, { nameReady: true, onHub: true, hasGoalOrWishes: true });
+    expect(all.every((i) => i.done)).toBe(true);
+  });
+  it("does not count whitespace as content", () => {
+    const c = checklist({ ...EXAMPLE_DRAFT, avatar: "  ", bio: "   " }, { nameReady: true, onHub: true, hasGoalOrWishes: false });
+    expect(c.find((i) => i.key === "photo")?.done).toBe(false);
+    expect(c.find((i) => i.key === "bio")?.done).toBe(false);
   });
 });
