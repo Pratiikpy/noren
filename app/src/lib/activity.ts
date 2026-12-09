@@ -21,6 +21,8 @@ export type Activity = {
   /** Unix seconds of the block, when known. */
   time: number | null;
   hash: string;
+  /** The event's position in its transaction, so two events in one transaction stay apart. */
+  event: number;
   /** What the fan wrote with a tip, pledge or wish. */
   message: string;
   goal?: number;
@@ -56,7 +58,7 @@ export function toActivity(txs: IndexedTx[], hubPath: string, page: string): Act
   const out: Activity[] = [];
   for (const tx of txs) {
     const calls = tx.messages.map((m) => m.value).filter((v) => v.func);
-    for (const e of tx.response.events) {
+    for (const [event, e] of tx.response.events.entries()) {
       if (!e?.type || e.pkg_path !== hubPath) continue;
       const kind = EVENT_KIND[e.type];
       if (!kind) continue;
@@ -71,6 +73,7 @@ export function toActivity(txs: IndexedTx[], hubPath: string, page: string): Act
         height: tx.block_height,
         time: null,
         hash: hexHash(tx.hash),
+        event,
         message: call?.args?.[1] ?? "",
         ...(a.goal ? { goal: Number(a.goal) } : {}),
         ...(a.link ? { link: a.link } : {}),

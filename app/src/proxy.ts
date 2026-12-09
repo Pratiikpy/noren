@@ -15,7 +15,12 @@ export function isPageHandle(handle: string): boolean {
 }
 
 export function proxy(request: NextRequest) {
-  const handle = decodeURIComponent(request.nextUrl.pathname.slice(1));
+  let handle = "";
+  try {
+    handle = decodeURIComponent(request.nextUrl.pathname.slice(1));
+  } catch {
+    // A broken percent-encoding can't be a page.
+  }
   if (isPageHandle(handle)) return NextResponse.next();
   // No route matches this path, so Next renders app/not-found.tsx with a 404.
   return NextResponse.rewrite(new URL("/_/not-a-page", request.url));

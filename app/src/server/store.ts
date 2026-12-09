@@ -1,7 +1,8 @@
 import "server-only";
 
-// The unlock service's own small store (ARCHITECTURE: "Unlock service"):
-// single-use challenges, and paid-link URLs sealed with AES-256-GCM. It uses
+// The app server's own small store (ARCHITECTURE: "Unlock service"):
+// single-use challenges, paid-link URLs sealed with AES-256-GCM, and the
+// alert settings and outbox (alerts-store.ts). It uses
 // Node's built-in SQLite, one file under NOREN_DATA_DIR (default app/.data,
 // kept out of git). Nothing here is needed to read a page or move money;
 // losing it only means owners re-enter their paid-link URLs.
@@ -15,7 +16,7 @@ import { parseKey, type Sealed } from "./linkcrypto";
 
 let db: DatabaseSync | null = null;
 
-function database(): DatabaseSync {
+export function database(): DatabaseSync {
   if (db) return db;
   const dir = process.env.NOREN_DATA_DIR ?? join(process.cwd(), ".data");
   mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -52,6 +53,31 @@ function database(): DatabaseSync {
       PRIMARY KEY (page, link, hash)
     );
     CREATE INDEX IF NOT EXISTS challenges_exp ON challenges (exp);
+    -- Alerts (F17, alerts-store.ts): what each owner asked for, where to send
+    -- it (the Discord webhook sealed like a paid link), the outbox, and the
+    -- worker's cursor and lease.
+    CREATE TABLE IF NOT EXISTS alert_settings (
+      page        TEXT PRIMARY KEY,
+      kinds       TEXT NOT NULL,
+      d_salt      TEXT, d_iv TEXT, d_ciphertext TEXT, d_tag TEXT,
+      tg_chat     TEXT,
+      problem     TEXT,
+      updated     INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS alert_outbox (
+      id       INTEGER PRIMARY KEY AUTOINCREMENT,
+      dedupe   TEXT NOT NULL UNIQUE,
+      page     TEXT NOT NULL,
+      channel  TEXT NOT NULL,
+      text     TEXT NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      next_at  INTEGER NOT NULL,
+      created  INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS alert_outbox_due ON alert_outbox (next_at);
+    CREATE TABLE IF NOT EXISTS alert_sent (dedupe TEXT PRIMARY KEY, at INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS alert_state (name TEXT PRIMARY KEY, value TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS alert_tg_codes (code TEXT PRIMARY KEY, page TEXT NOT NULL, exp INTEGER NOT NULL);
   `);
   return db;
 }

@@ -4,9 +4,12 @@ import "server-only";
 // previews. gnoweb's own preview is the generic gno.land logo, so a link to
 // a page says nothing about it; this card shows the page.
 
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+
 import { ImageResponse } from "next/og";
 
-import { resolvePage } from "@/lib/chain";
+import { resolvePage, type ResolvedPage } from "@/lib/chain";
 import { gnot, THEMES, UNITS } from "@/lib/gno";
 import { md } from "@/lib/text";
 
@@ -14,47 +17,63 @@ import { fetchPhoto } from "./safe-image";
 
 export const CARD_SIZE = { width: 1200, height: 630 };
 
-const FONT_TIMEOUT_MS = 8_000;
-const fontCache = new Map<string, Promise<ArrayBuffer | null>>();
-
 /**
- * A TrueType subset of a Google font holding only the characters the card
- * uses (the Japanese faces are large). Fetched by the server, never by
- * visitors, and kept in memory.
+ * The two faces, shipped with the server (SIL OFL 1.1, fonts/OFL.txt), read
+ * once per process. Nothing is fetched from a font service per card.
  */
-function font(family: string, weight: number, text: string): Promise<ArrayBuffer | null> {
-  const chars = [...new Set(text)].sort().join("");
-  const key = `${family}|${weight}|${chars}`;
-  let p = fontCache.get(key);
-  if (!p) {
-    p = (async () => {
-      const css = await fetch(`https://fonts.googleapis.com/css2?family=${encodeURIComponent(family)}:wght@${weight}&text=${encodeURIComponent(chars)}`, {
-        signal: AbortSignal.timeout(FONT_TIMEOUT_MS),
-      }).then((r) => (r.ok ? r.text() : ""));
-      const src = /src: url\((https:\/\/fonts\.gstatic\.com\/[^)]+)\) format\('(?:truetype|opentype)'\)/.exec(css)?.[1];
-      if (!src) return null;
-      const res = await fetch(src, { signal: AbortSignal.timeout(FONT_TIMEOUT_MS) });
-      return res.ok ? await res.arrayBuffer() : null;
-    })().catch(() => null);
-    if (fontCache.size > 200) fontCache.clear();
-    fontCache.set(key, p);
-  }
-  return p;
+let fontsOnce: Promise<{ round: ArrayBuffer; body: ArrayBuffer }> | null = null;
+function fonts() {
+  fontsOnce ??= (async () => {
+    const dir = join(process.cwd(), "src", "server", "fonts");
+    const [round, body] = await Promise.all([readFile(join(dir, "MPLUSRounded1c-ExtraBold.ttf")), readFile(join(dir, "ZenMaruGothic-Medium.ttf"))]);
+    const ab = (b: Buffer) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
+    return { round: ab(round), body: ab(body) };
+  })();
+  return fontsOnce;
 }
+
+/** Finished cards per page, for five minutes, so repeat previews cost nothing. */
+const CARD_MS = 5 * 60_000;
+const CARD_ENTRIES = 300;
+const cards = new Map<string, { at: number; png: Promise<ArrayBuffer> }>();
 
 function clip(s: string, n: number): string {
   const chars = [...s];
   return chars.length > n ? `${chars.slice(0, n - 1).join("")}…` : s;
 }
 
-/** The card for a handle, or a plain Noren card when there is no such page. */
-export async function shareCard(handle: string): Promise<ImageResponse> {
-  const page = await resolvePage(handle).catch(() => null);
+const PNG_HEADERS = { "content-type": "image/png", "cache-control": "public, max-age=300, s-maxage=300" };
+
+/**
+ * The card for a handle. A handle with no page gets one fixed Noren card, so
+ * nothing typed into a URL is ever drawn, and only real pages cost a render.
+ */
+export async function shareCard(handle: string): Promise<Response> {
+  return cardFor(await resolvePage(handle).catch(() => null));
+}
+
+/** The fixed Noren card, rendered once and then served from memory. */
+export function genericCard(): Promise<Response> {
+  return cardFor(null);
+}
+
+async function cardFor(page: ResolvedPage | null): Promise<Response> {
+  const key = page ? page.address : "";
+  const hit = cards.get(key);
+  if (hit && Date.now() - hit.at < CARD_MS) return new Response(await hit.png, { headers: PNG_HEADERS });
+  const png = render(page).then((r) => r.arrayBuffer());
+  if (cards.size >= CARD_ENTRIES) cards.delete(cards.keys().next().value as string);
+  cards.set(key, { at: Date.now(), png });
+  png.catch(() => cards.delete(key));
+  return new Response(await png, { headers: PNG_HEADERS });
+}
+
+async function render(page: ResolvedPage | null): Promise<ImageResponse> {
   const f = page?.fields;
   const hub = page?.hub;
   const theme = THEMES.find((t) => t.key === f?.theme) ?? THEMES[0];
-  const shown = page?.name || (handle.startsWith("g1") ? `${handle.slice(0, 10)}…${handle.slice(-4)}` : handle);
-  const name = clip(f?.name || shown, 28);
+  const shown = page?.name || (page ? `${page.address.slice(0, 10)}…${page.address.slice(-4)}` : "");
+  const name = clip(f?.name || shown || "Noren 暖簾", 28);
   const bio = clip(f?.bio || (page ? "A little page on gno.land." : "Little pages on gno.land. Your page, your namespace, your fans."), 110);
   const unit = UNITS.find((u) => u.key === hub?.unit);
   const chips = hub
@@ -64,15 +83,14 @@ export async function shareCard(handle: string): Promise<ImageResponse> {
         hub.goal && hub.goal.status === "open" ? `${Math.min(100, Math.round((hub.goal.raisedUgnot / Math.max(1, hub.goal.targetUgnot)) * 100))}% to “${clip(md(hub.goal.title), 24)}”` : "",
       ].filter(Boolean)
     : [];
-  const path = `gno.land/u/${shown}`;
+  const path = page ? `gno.land/u/${clip(shown, 40)}` : "your page on gno.land";
   const photo = f?.avatar ? await fetchPhoto(f.avatar) : null;
   const initial = [...name.trim()][0]?.toUpperCase() ?? "暖";
 
-  const text = `${name}${bio}${path}${chips.join("")}${initial}Noren暖簾 on gno.land0123456789%Tip, back a goal or hang a wish. It goes straight to their wallet, with 0% taken.`;
-  const [round, body] = await Promise.all([font("M PLUS Rounded 1c", 800, text), font("Zen Maru Gothic", 500, text)]);
-  const fonts = [
-    ...(round ? [{ name: "Round", data: round, weight: 800 as const, style: "normal" as const }] : []),
-    ...(body ? [{ name: "Body", data: body, weight: 500 as const, style: "normal" as const }] : []),
+  const { round, body } = await fonts();
+  const fontList = [
+    { name: "Round", data: round, weight: 800 as const, style: "normal" as const },
+    { name: "Body", data: body, weight: 500 as const, style: "normal" as const },
   ];
 
   return new ImageResponse(
@@ -117,6 +135,6 @@ export async function shareCard(handle: string): Promise<ImageResponse> {
         </div>
       </div>
     ),
-    { ...CARD_SIZE, fonts, headers: { "cache-control": "public, max-age=300, s-maxage=300" } },
+    { ...CARD_SIZE, fonts: fontList },
   );
 }

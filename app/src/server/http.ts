@@ -35,16 +35,23 @@ function count(key: string, now: number): number {
   return ++h.n;
 }
 
-function limited(req: Request): boolean {
+/**
+ * Separate budgets, so a flood of free reads (history, status, share cards)
+ * can never lock owners and fans out of the signed actions, or the reverse.
+ */
+export type Bucket = "read" | "sign";
+
+/** Whether a request from a client (its forwarded-for header) is over its bucket's limits. */
+export function overLimit(bucket: Bucket, xff: string | null): boolean {
   const now = Date.now();
   if (now - lastPrune > WINDOW_MS) {
     lastPrune = now;
     for (const [k, v] of hits) if (now - v.start > WINDOW_MS) hits.delete(k);
   }
-  if (count("*", now) > GLOBAL) return true;
+  if (count(`*:${bucket}`, now) > GLOBAL) return true;
   const hops = Number(process.env.NOREN_TRUSTED_PROXY_HOPS ?? "0");
-  const ip = clientOf(req.headers.get("x-forwarded-for"), Number.isFinite(hops) ? hops : 0);
-  return ip !== null && count(`ip:${ip}`, now) > PER_CLIENT;
+  const ip = clientOf(xff, Number.isFinite(hops) ? hops : 0);
+  return ip !== null && count(`ip:${bucket}:${ip}`, now) > PER_CLIENT;
 }
 
 /** Reads the body as text, refusing anything over MAX_BODY bytes without buffering it. */
@@ -68,10 +75,14 @@ export async function readCapped(req: Request): Promise<string> {
   return Buffer.concat(chunks).toString("utf8");
 }
 
-export async function handle(req: Request, run: (body: Record<string, unknown>) => unknown): Promise<Response> {
+/**
+ * Runs a JSON POST: parses a capped body, applies the bucket's rate limits
+ * (bucket may depend on the body, for routes with free and signed actions),
+ * and turns ServiceErrors into their status and sentence.
+ */
+export async function handle(req: Request, run: (body: Record<string, unknown>) => unknown, bucket: Bucket | ((body: Record<string, unknown>) => Bucket) = "sign"): Promise<Response> {
   const headers = { "cache-control": "no-store" };
   try {
-    if (limited(req)) throw new ServiceError(429, "Too many requests. Wait a minute and try again.");
     let body: unknown;
     try {
       body = JSON.parse(await readCapped(req));
@@ -80,6 +91,8 @@ export async function handle(req: Request, run: (body: Record<string, unknown>) 
       throw new ServiceError(400, "Send JSON.");
     }
     if (!body || typeof body !== "object" || Array.isArray(body)) throw new ServiceError(400, "Send a JSON object.");
+    const b = typeof bucket === "function" ? bucket(body as Record<string, unknown>) : bucket;
+    if (overLimit(b, req.headers.get("x-forwarded-for"))) throw new ServiceError(429, "Too many requests. Wait a minute and try again.");
     return Response.json(await run(body as Record<string, unknown>), { headers });
   } catch (e) {
     if (e instanceof ServiceError) return Response.json({ error: e.message }, { status: e.status, headers });

@@ -1,0 +1,131 @@
+[
+ {
+  "hash": "hdTbiIdt3mscqt1YDShi9na79Z9e8N8So8zmrbuDMgA=",
+  "block_height": 1736640,
+  "messages": [
+   {
+    "value": {
+     "func": "SetGoal",
+     "caller": "g15xvy5ahp06k54q3acne7z4vlsee9h6ec2yf8ey",
+     "args": [
+      "New brushes for the zine",
+      "3000000",
+      "274909"
+     ]
+    }
+   }
+  ],
+  "response": {
+   "events": [
+    {
+     "type": "GoalSet",
+     "pkg_path": "gno.land/r/nym-noren001/hub/v2",
+     "attrs": [
+      {
+       "key": "page",
+       "value": "g15xvy5ahp06k54q3acne7z4vlsee9h6ec2yf8ey"
+      },
+      {
+       "key": "goal",
+       "value": "1"
+      },
+      {
+       "key": "target",
+       "value": "3000000"
+      },
+      {
+       "key": "deadline",
+       "value": "2011549"
+      }
+     ]
+    },
+    {}
+   ]
+  }
+ },
+ {
+  "hash": "7NLY1iSSCZ0/8y6ndrI0Tz3jfQPX8A2xDtc+k2IkAA8=",
+  "block_height": 1736654,
+  "messages": [
+   {
+    "value": {
+     "func": "Tip",
+     "caller": "g15j72qdshjt6t5phvzftvyh9x6yt8jr35qs04pa",
+     "args": [
+      "g15xvy5ahp06k54q3acne7z4vlsee9h6ec2yf8ey",
+      "Loved the last zine issue!"
+     ]
+    }
+   }
+  ],
+  "response": {
+   "events": [
+    {},
+    {},
+    {
+     "type": "Tip",
+     "pkg_path": "gno.land/r/nym-noren001/hub/v2",
+     "attrs": [
+      {
+       "key": "page",
+       "value": "g15xvy5ahp06k54q3acne7z4vlsee9h6ec2yf8ey"
+      },
+      {
+       "key": "fan",
+       "value": "g15j72qdshjt6t5phvzftvyh9x6yt8jr35qs04pa"
+      },
+      {
+       "key": "ugnot",
+       "value": "400000"
+      }
+     ]
+    },
+    {}
+   ]
+  }
+ },
+ {
+  "hash": "KOqliv4pjAeLY+inhFYrH2557r2AU/Oq6IZtbX36dtg=",
+  "block_height": 1736685,
+  "messages": [
+   {
+    "value": {
+     "func": "Pledge",
+     "caller": "g15j72qdshjt6t5phvzftvyh9x6yt8jr35qs04pa",
+     "args": [
+      "g15xvy5ahp06k54q3acne7z4vlsee9h6ec2yf8ey",
+      "For the brushes 暖簾"
+     ]
+    }
+   }
+  ],
+  "response": {
+   "events": [
+    {},
+    {
+     "type": "Pledge",
+     "pkg_path": "gno.land/r/nym-noren001/hub/v2",
+     "attrs": [
+      {
+       "key": "page",
+       "value": "g15xvy5ahp06k54q3acne7z4vlsee9h6ec2yf8ey"
+      },
+      {
+       "key": "fan",
+       "value": "g15j72qdshjt6t5phvzftvyh9x6yt8jr35qs04pa"
+      },
+      {
+       "key": "goal",
+       "value": "1"
+      },
+      {
+       "key": "ugnot",
+       "value": "300000"
+      }
+     ]
+    },
+    {}
+   ]
+  }
+ }
+]

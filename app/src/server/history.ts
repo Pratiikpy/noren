@@ -7,60 +7,13 @@ import "server-only";
 
 import { cacheLife } from "next/cache";
 
-import { reconcile, toActivity, type Activity, type ChainTotals, type IndexedTx } from "@/lib/activity";
+import { reconcile, toActivity, type Activity, type ChainTotals } from "@/lib/activity";
 import { getGoal, getHubPage, nameOf } from "@/lib/chain";
 import { config } from "@/lib/config";
 import { isAddress } from "@/lib/gno";
 
 import { ServiceError } from "./errors";
-
-const INDEXER_TIMEOUT_MS = 20_000;
-/** Block heights asked for in one indexer request (one alias each). */
-const BLOCKS_PER_QUERY = 60;
-
-async function gql<T>(query: string): Promise<T> {
-  const res = await fetch(config.indexerUrl, {
-    method: "POST",
-    headers: { "content-type": "application/json", "user-agent": "noren-studio" },
-    body: JSON.stringify({ query }),
-    signal: AbortSignal.timeout(INDEXER_TIMEOUT_MS),
-  });
-  if (!res.ok) throw new ServiceError(502, "The gno.land indexer didn't answer. Try again in a moment.");
-  const body = (await res.json()) as { data?: T; errors?: { message: string }[] };
-  if (body.errors?.length || !body.data) throw new ServiceError(502, "The gno.land indexer couldn't read this page's history right now.");
-  return body.data;
-}
-
-async function pageTransactions(page: string): Promise<IndexedTx[]> {
-  // page is a checked g1 address and hubPath comes from config: neither can
-  // break out of the GraphQL string.
-  const data = await gql<{ transactions: IndexedTx[] }>(`{
-    transactions(filter: { success: true, events: [{ gno_event: { pkg_path: "${config.hubPath}", attrs: [{ key: "page", value: "${page}" }] } }] }) {
-      hash block_height
-      messages { value { ... on MsgCall { func caller args } } }
-      response { events { ... on GnoEvent { type pkg_path attrs { key value } } } }
-    }
-  }`);
-  return data.transactions ?? [];
-}
-
-/** Unix seconds for each height, asked in batches with one alias per height. */
-async function blockTimes(heights: number[]): Promise<Map<number, number>> {
-  const out = new Map<number, number>();
-  const unique = [...new Set(heights)];
-  for (let i = 0; i < unique.length; i += BLOCKS_PER_QUERY) {
-    const batch = unique.slice(i, i + BLOCKS_PER_QUERY);
-    const q = batch.map((h) => `b${h}: blocks(filter: { from_height: ${h}, to_height: ${h} }) { height time }`).join("\n");
-    const data = await gql<Record<string, { height: number; time: string }[]>>(`{ ${q} }`);
-    for (const rows of Object.values(data)) {
-      for (const r of rows ?? []) {
-        const t = Date.parse(r.time);
-        if (Number.isFinite(t)) out.set(r.height, Math.floor(t / 1000));
-      }
-    }
-  }
-  return out;
-}
+import { blockTimes, hubTransactions } from "./indexer";
 
 async function chainTotals(page: string): Promise<ChainTotals> {
   const hub = await getHubPage(page);
@@ -71,6 +24,37 @@ async function chainTotals(page: string): Promise<ChainTotals> {
     if (g) goals.push({ id, raisedUgnot: g.raisedUgnot, refundedUgnot: g.refundedUgnot });
   }
   return { tippedUgnot: hub.tippedUgnot, supporters: hub.supporters, goals };
+}
+
+/** gno.land names, shared across pages for ten minutes. */
+const NAME_MS = 10 * 60_000;
+const NAME_ENTRIES = 5_000;
+/** Names looked up for one history at most; the rest show as short addresses. */
+const NAMES_PER_HISTORY = 500;
+const NAME_LOOKUPS_AT_ONCE = 8;
+const nameCache = new Map<string, { at: number; name: string }>();
+
+async function namesOf(addrs: string[]): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  const missing: string[] = [];
+  for (const a of addrs.slice(0, NAMES_PER_HISTORY)) {
+    const hit = nameCache.get(a);
+    if (hit && Date.now() - hit.at < NAME_MS) out[a] = hit.name;
+    else missing.push(a);
+  }
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(NAME_LOOKUPS_AT_ONCE, missing.length) }, async () => {
+      while (next < missing.length) {
+        const a = missing[next++];
+        const name = await nameOf(a).catch(() => "");
+        if (nameCache.size >= NAME_ENTRIES) nameCache.delete(nameCache.keys().next().value as string);
+        nameCache.set(a, { at: Date.now(), name });
+        out[a] = name;
+      }
+    }),
+  );
+  return out;
 }
 
 export type History = {
@@ -84,13 +68,15 @@ export type History = {
 async function readHistory(page: string): Promise<History> {
   "use cache";
   cacheLife({ stale: 10, revalidate: 15, expire: 300 });
-  const [txs, totals] = await Promise.all([pageTransactions(page), chainTotals(page)]);
+  const [{ txs, through }, totals] = await Promise.all([hubTransactions({ page, after: 0 }), chainTotals(page)]);
   const acts = toActivity(txs, config.hubPath, page);
   const times = await blockTimes(acts.map((a) => a.height));
   const activity = acts.map((a) => ({ ...a, time: times.get(a.height) ?? null }));
   const fans = [...new Set(activity.map((a) => a.fan))];
-  const names = Object.fromEntries(await Promise.all(fans.map(async (f) => [f, await nameOf(f).catch(() => "")] as const)));
-  return { page, activity, names, check: reconcile(activity, totals), readAt: Math.floor(Date.now() / 1000) };
+  const names = await namesOf(fans);
+  const check = reconcile(activity, totals);
+  if (through !== Number.MAX_SAFE_INTEGER) check.problems.push(`history read up to block ${through} only`);
+  return { page, activity, names, check: { ok: check.ok && through === Number.MAX_SAFE_INTEGER, problems: check.problems }, readAt: Math.floor(Date.now() / 1000) };
 }
 
 export async function history(page: unknown): Promise<History> {

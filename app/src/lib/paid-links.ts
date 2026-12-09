@@ -1,30 +1,12 @@
-// The browser side of paid links: ask the Noren server for a challenge, sign
-// it in Adena (a signature, not a transaction: it moves no funds), and send
-// the proof. See src/server/unlock.ts for what the server checks.
+// The browser side of paid links: a signed owner or buyer proof (noren-api.ts)
+// goes with each request. See src/server/unlock.ts for what the server checks.
 
-import { signProof, WalletError } from "./adena";
 import { checkLine, checkUrl, gnot, HUB, LIMITS, parseGnot } from "./gno";
-
-async function post<T>(path: string, body: unknown): Promise<T> {
-  const res = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-  const json = (await res.json().catch(() => ({}))) as T & { error?: string };
-  if (!res.ok) throw new Error(json.error ?? `The Noren server answered ${res.status}.`);
-  return json;
-}
-
-async function proveFor(purpose: "set-link" | "reveal", signer: string, page: string, link: string) {
-  const { text } = await post<{ text: string }>("/api/challenge", { purpose, page, link });
-  const why = purpose === "reveal" ? "Open a paid link on Noren" : "Store a paid link's address on Noren";
-  try {
-    return await signProof(signer, text, why);
-  } catch (e) {
-    throw e instanceof WalletError ? e : new Error("Adena did not sign.");
-  }
-}
+import { post, prove } from "./noren-api";
 
 /** The owner stores a link's URL; returns the hash for SetPaidLink. */
 export async function storePaidLink(owner: string, link: string, url: string): Promise<string> {
-  const proof = await proveFor("set-link", owner, owner, link);
+  const proof = await prove("set-link", owner, owner, link);
   const { secretHash } = await post<{ secretHash: string }>("/api/paid-links", { proof, url });
   return secretHash;
 }
@@ -43,7 +25,7 @@ export async function openPaidLink(signer: string, page: string, link: string): 
   } catch {
     /* storage can be blocked; signing again is fine */
   }
-  const proof = await proveFor("reveal", signer, page, link);
+  const proof = await prove("reveal", signer, page, link);
   const { url } = await post<{ url: string }>("/api/unlock", { proof });
   try {
     sessionStorage.setItem(key, url);

@@ -14,7 +14,12 @@ import { isAddress, isNymName } from "@/lib/gno";
 type Props = { params: Promise<{ handle: string }> };
 
 function handleOf(raw: string): string | null {
-  const h = decodeURIComponent(raw);
+  let h: string;
+  try {
+    h = decodeURIComponent(raw);
+  } catch {
+    return null;
+  }
   return isAddress(h) || isNymName(h) || /^[a-z][a-z0-9_-]{2,63}$/.test(h) ? h : null;
 }
 

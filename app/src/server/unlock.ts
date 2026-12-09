@@ -29,7 +29,13 @@ export { ServiceError };
 export const CHALLENGE_SECONDS = 300;
 const LINK_ID = /^[a-z0-9-]{1,24}$/;
 
-export type Purpose = "set-link" | "reveal";
+export type Purpose = "set-link" | "reveal" | "alerts";
+
+const PURPOSE_TEXT: Record<Purpose, string> = {
+  "set-link": "Store my paid link's address",
+  reveal: "Open a paid link I unlocked",
+  alerts: "Change my Noren alerts",
+};
 
 const now = () => Math.floor(Date.now() / 1000);
 
@@ -46,13 +52,13 @@ function checkTarget(page: unknown, link: unknown): { page: string; link: string
 
 /** site is the origin the app is served from, shown inside the signed text. */
 export function challenge(purpose: unknown, page: unknown, link: unknown, site: string): { text: string; exp: number } {
-  need(purpose === "set-link" || purpose === "reveal", 400, "Unknown purpose.");
+  need(purpose === "set-link" || purpose === "reveal" || purpose === "alerts", 400, "Unknown purpose.");
   const t = checkTarget(page, link);
   const exp = now() + CHALLENGE_SECONDS;
   const nonce = randomUUID();
   // The wallet shows this text before signing, so it reads as a sentence.
   const text = JSON.stringify({
-    noren: purpose === "reveal" ? "Open a paid link I unlocked" : "Store my paid link's address",
+    noren: PURPOSE_TEXT[purpose as Purpose],
     site,
     warning: `Only sign this on ${site}`,
     purpose, page: t.page, link: t.link, nonce, exp, chain: config.chainId,
@@ -62,7 +68,7 @@ export function challenge(purpose: unknown, page: unknown, link: unknown, site: 
 }
 
 /** Verifies a signed proof and spends its challenge; returns who signed what. */
-function spend(proof: unknown, purpose: Purpose) {
+export function spend(proof: unknown, purpose: Purpose) {
   const v = verifyProof(proof, config.chainId);
   if (!v.ok) throw new ServiceError(401, `The signature did not check out (${v.reason}).`);
   let nonce = "";

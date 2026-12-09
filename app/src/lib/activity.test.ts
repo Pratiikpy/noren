@@ -7,7 +7,7 @@ const HUB = "gno.land/r/nym-noren001/hub/v2";
 const PAGE = "g15xvy5ahp06k54q3acne7z4vlsee9h6ec2yf8ey";
 const FAN = "g15j72qdshjt6t5phvzftvyh9x6yt8jr35qs04pa";
 
-const act = (over: Partial<Activity>): Activity => ({ kind: "tip", fan: FAN, ugnot: 0, height: 1, time: 1_000, hash: "h", message: "", ...over });
+const act = (over: Partial<Activity>): Activity => ({ kind: "tip", fan: FAN, ugnot: 0, height: 1, time: 1_000, hash: "h", event: 0, message: "", ...over });
 
 describe("page activity from the indexer (live onyx capture)", () => {
   const acts = toActivity(fixture as IndexedTx[], HUB, PAGE);

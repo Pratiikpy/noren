@@ -18,6 +18,7 @@ import { QuickEdits } from "../editor/QuickEdits";
 import { Koban } from "../Koban";
 import { toast } from "../Toast";
 
+import { AlertsPanel } from "./AlertsPanel";
 import { ActivityList, Sources, Stats } from "./StudioPanels";
 
 type History = { activity: Activity[]; names: Record<string, string>; check: { ok: boolean; problems: string[] }; readAt: number };
@@ -169,7 +170,9 @@ function OwnerStudio({ address }: { address: string }) {
       <div className="cols">
         <ActivityList acts={history.activity} names={history.names} now={history.readAt} unit={unit} />
         <div className="pn">
-          <h3>Keys</h3>
+          <h3>Alerts &amp; keys</h3>
+          <AlertsPanel owner={address} />
+          <h3 style={{ borderTop: "1px solid var(--hair)" }}>Quick edits</h3>
           <div style={{ padding: "4px 18px 18px" }}>
             {page.fields ? <QuickEdits owner={address} homePath={page.homePath} onChange={noop} /> : <p className="hint">Quick edits need your page&apos;s home realm. Open it from the editor first.</p>}
           </div>

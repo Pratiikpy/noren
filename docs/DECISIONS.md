@@ -258,3 +258,10 @@ Why each technical choice was made. Each record says what was decided, why, what
 - **Choice:** the landing shows pages open, GNOT sent to creators, GNOT pledged, wishes and seals, summed from the hub's own state by one read-only `qeval` that iterates `st.pages`. Cached 5 minutes; if the read fails, the band is not shown.
 - **Why not the indexer:** these are totals the chain holds exactly; summing events would show an indexer's lag as fact.
 - **Why not a hub change now:** hub v2 holds live pages and money; a v3 only to export totals would mean a migration. A query has a gas limit, so this works while the hub has hundreds of pages, not tens of thousands. The next hub version (needed anyway for mainnet, H-7) should keep running totals and export them.
+
+## ADR-23: the share card ships its fonts and only draws pages that exist
+
+- **Decided:** 2026-12-09, after the security review of 5.2 and 5.3.
+- **Choice:** the card's two faces (M PLUS Rounded 1c ExtraBold, Zen Maru Gothic Medium, SIL OFL 1.1, unmodified, `app/src/server/fonts/OFL.txt`) ship with the server, about 7.4 MB, read once per process. A handle with no page gets one fixed Noren card, so nothing typed into a URL is drawn. Finished cards are cached per page for 5 minutes. Owner photos go through the guard in S-18.
+- **Why not Google Fonts subsets per card:** each new text was a fresh fetch from Google, which an attacker could force with endless made-up handles, and the card depended on an outside service being up.
+- **Indexer note, found while fixing the alert reader:** the onyx tx-indexer's `_or` drops rows when combined with other filters, a negative number in a filter matches nothing, and an empty result is `null`, not `[]`. The reader uses only height ranges and single-block index paging, checked against the live indexer.
