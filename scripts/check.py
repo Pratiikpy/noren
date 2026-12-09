@@ -60,9 +60,11 @@ def run(cmd: list, cwd: Path) -> None:
 
 
 def check_format(pkg: Path) -> None:
-    res = subprocess.run([GNO, "fmt", "-l", "."], cwd=pkg, capture_output=True, text=True)
-    if res.stdout.strip():
-        print(f"FAIL: gno fmt would change files in {pkg.relative_to(ROOT)}:\n{res.stdout}")
+    res = subprocess.run(
+        [GNO, "fmt", "-diff", "."], cwd=pkg, capture_output=True, text=True, encoding="utf-8", errors="replace"
+    )
+    if res.returncode != 0:
+        print(f"FAIL: gno fmt would change files in {pkg.relative_to(ROOT)}:\n{res.stdout}{res.stderr}")
         sys.exit(1)
 
 

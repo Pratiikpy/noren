@@ -50,7 +50,7 @@ func pay(cur realm, to address, amount int64) {
 func recordSupport(p *page, fan address, amount int64, msg, kind string) {
 	pageKey, fanKey := p.owner.String(), fan.String()
 	now := runtime.ChainHeight()
-	sKey := "s/"+pageKey+"/"
+	sKey := "s/" + pageKey + "/"
 	count, total, first := int64(0), int64(0), now
 	if f, ok := getRecord(sKey, fanKey); ok {
 		count, total, first = atoi64(f[0]), atoi64(f[1]), atoi64(f[2])
@@ -151,7 +151,7 @@ func Pledge(cur realm, page address, message string) {
 		panic("this page has no open goal")
 	}
 	msg := checkOptionalText(message, noren.MaxMessageLen, "message")
-	key := "q/"+p.owner.String()+"/"+i64(int64(g.id))+"/"
+	key := "q/" + p.owner.String() + "/" + i64(int64(g.id)) + "/"
 	held := int64(0)
 	if f, ok := getRecord(key, fan.String()); ok {
 		held = atoi64(f[0])
@@ -205,7 +205,7 @@ func Refund(cur realm, page address, goalID int) {
 		panic("refunds open only when a goal is missed or cancelled")
 	}
 	fan := callerOf(0, cur)
-	key := "q/"+p.owner.String()+"/"+i64(int64(g.id))+"/"
+	key := "q/" + p.owner.String() + "/" + i64(int64(g.id)) + "/"
 	f, ok := getRecord(key, fan.String())
 	if !ok {
 		panic("you have nothing to take back from this goal")

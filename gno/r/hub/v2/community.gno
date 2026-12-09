@@ -23,7 +23,7 @@ func React(cur realm, page address, kind string) {
 	p := mustPage(page.String())
 	i := reactionIndex(kind)
 	fan := callerOf(0, cur).String()
-	key := "r/"+p.owner.String()+"/"
+	key := "r/" + p.owner.String() + "/"
 	bits := int64(0)
 	if f, ok := getRecord(key, fan); ok {
 		bits = atoi64(f[0])

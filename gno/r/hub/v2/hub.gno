@@ -90,7 +90,7 @@ type wish struct {
 
 type paidLink struct {
 	id         string
-	seq        int // unique per page, so a re-added id starts with no unlocks
+	seq        int    // unique per page, so a re-added id starts with no unlocks
 	label      string // escaped markdown
 	price      int64
 	secretHash string // hex SHA-256 the unlock service checks; the URL is never stored
@@ -113,9 +113,9 @@ type page struct {
 	listed     bool
 	openedAt   int64
 	supporters int
-	tipped     int64 // tips and unlocks forwarded
-	withdrawn  int64 // goal money paid out
-	recentLog  string // packed recent supporters, see recents.gno
+	tipped     int64   // tips and unlocks forwarded
+	withdrawn  int64   // goal money paid out
+	recentLog  string  // packed recent supporters, see recents.gno
 	goals      []*goal // all goals, oldest first; the last may be open
 	wishes     []wish
 	wishBase   int64 // tipped when the wishlist was last set
@@ -123,7 +123,7 @@ type page struct {
 	paidLinks  []paidLink
 	linkSeq    int
 	emaSeq     int
-	emaFirst   int // index of the oldest chunk still kept
+	emaFirst   int    // index of the oldest chunk still kept
 	pinnedLog  string // packed pinned wishes, see ema.gno
 }
 
