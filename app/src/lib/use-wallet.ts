@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { account as readAccount, connect as connectAdena, hasAdena, WalletError, type Account } from "./adena";
+
+/** How long to wait for the Adena extension to inject itself. */
+const ADENA_WAIT_MS = 4000;
 import { config } from "./config";
 
 export type WalletState =
@@ -53,12 +56,21 @@ export function useWallet() {
   }, []);
 
   useEffect(() => {
-    // Adena injects window.adena shortly after load.
-    const t = setTimeout(() => {
-      if (!hasAdena()) setState({ status: "missing" });
-      else if (remembered()) void refresh();
-      else setState({ status: "disconnected" });
-    }, 300);
+    // Adena injects window.adena after the page loads, sometimes seconds
+    // later on a busy machine, so look for it for a while before saying no.
+    const started = Date.now();
+    let t: ReturnType<typeof setTimeout>;
+    const look = () => {
+      if (hasAdena()) {
+        if (remembered()) void refresh();
+        else setState({ status: "disconnected" });
+      } else if (Date.now() - started < ADENA_WAIT_MS) {
+        t = setTimeout(look, 200);
+      } else {
+        setState({ status: "missing" });
+      }
+    };
+    t = setTimeout(look, 100);
     return () => clearTimeout(t);
   }, [refresh]);
 

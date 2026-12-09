@@ -30,6 +30,7 @@ export function Editor() {
   const [touched, setTouched] = useState<Set<Step>>(new Set());
   const [existing, setExisting] = useState<Existing>(null);
   const [ownedName, setOwnedName] = useState("");
+  const [otherHome, setOtherHome] = useState(false);
   const [nameCheck, setNameCheck] = useState<{ name: string; state: "free" | "taken" | "error" } | null>(null);
   const [label, setLabel] = useState("");
   const [url, setUrl] = useState("");
@@ -50,6 +51,8 @@ export function Editor() {
         setOwnedName(name);
         const page = await resolvePage(address);
         if (gone || !page) return;
+        setOtherHome(!!page.otherHome && !page.fields);
+        if (!page.fields && !page.hub) return;
         setExisting({ name: page.name, homePath: page.homePath, hub: page.hub });
         if (page.fields) {
           setDraft((d) => ({
@@ -202,7 +205,14 @@ export function Editor() {
           <div className="fs">
             <h3><em className={nameReady ? "ok" : ""}>{nameReady ? "✓" : "1"}</em>Your gno.land name<small>名前</small></h3>
             {existing || nameLocked ? (
-              <div className="namestate"><span className="chip on"><Icon name="check" /> {existing?.name || ownedName || shortAddress(address)}</span><span>Your page lives at gno.land/u/{existing?.name || ownedName || address}</span></div>
+              <>
+                <div className="namestate"><span className="chip on"><Icon name="check" /> {existing?.name || ownedName || shortAddress(address)}</span><span>Your page lives at gno.land/u/{existing?.name || ownedName || address}</span></div>
+                {otherHome && (
+                  <p className="warnbox" style={{ marginTop: 10 }}>
+                    gno.land/u/{ownedName} already shows a home realm of your own. Opening your Noren page replaces it, which gno.land allows only if you deployed it as a private realm from this wallet. If not, Adena will show an error and nothing changes.
+                  </p>
+                )}
+              </>
             ) : (
               <>
                 <div className="nym" style={{ opacity: draft.useAddress ? 0.45 : 1 }}>

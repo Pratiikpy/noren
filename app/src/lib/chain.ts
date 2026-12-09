@@ -76,16 +76,29 @@ export async function isNameTaken(name: string): Promise<boolean> {
 
 export type HomeFields = { name: string; bio: string; avatar: string; theme: string; links: string };
 
-/** A deployed home realm's content, or null when nothing is deployed there. */
-export async function getHomeFields(path: string): Promise<HomeFields | null> {
+export type HomeStatus =
+  | { kind: "none" }
+  | { kind: "noren"; fields: HomeFields }
+  /** A home realm that is not a Noren page (someone's own code). */
+  | { kind: "other" };
+
+/** What is deployed at a home realm path. */
+export async function getHomeStatus(path: string): Promise<HomeStatus> {
   try {
     const r = await evalJSON(path, "Fields()");
     const [name, bio, avatar, theme, links] = r.map((v) => (typeof v === "string" ? v : ""));
-    return { name, bio, avatar, theme, links };
+    return { kind: "noren", fields: { name, bio, avatar, theme, links } };
   } catch (e) {
-    if (isMissingPackage(e)) return null;
+    if (isMissingPackage(e)) return { kind: "none" };
+    if (/not declared|undefined/i.test(e instanceof Error ? e.message : String(e))) return { kind: "other" };
     throw e;
   }
+}
+
+/** A Noren home realm's content, or null when there is none at path. */
+export async function getHomeFields(path: string): Promise<HomeFields | null> {
+  const st = await getHomeStatus(path);
+  return st.kind === "noren" ? st.fields : null;
 }
 
 export type ResolvedPage = {
@@ -95,6 +108,8 @@ export type ResolvedPage = {
   homePath: string;
   fields: HomeFields | null;
   hub: HubPage | null;
+  /** The name's home path holds someone's own (non-Noren) realm. */
+  otherHome?: boolean;
 };
 
 /**
@@ -118,16 +133,19 @@ export async function resolvePage(handle: string): Promise<ResolvedPage | null> 
   const candidates = name ? [homePath(name), homePath(address)] : [homePath(address)];
   let fields: HomeFields | null = null;
   let path = candidates[0];
+  let otherHome = false;
   for (const c of candidates) {
-    fields = await getHomeFields(c);
-    if (fields) {
+    const st = await getHomeStatus(c);
+    if (st.kind === "noren") {
+      fields = st.fields;
       path = c;
       break;
     }
+    if (st.kind === "other" && c === candidates[0]) otherHome = true;
   }
   const hub = await getHubPage(address);
-  if (!fields && !hub) return null;
-  return { address, name, homePath: path, fields, hub };
+  if (!fields && !hub && !otherHome) return null;
+  return { address, name, homePath: path, fields, hub, otherHome };
 }
 
 export async function chainHeight(): Promise<number> {

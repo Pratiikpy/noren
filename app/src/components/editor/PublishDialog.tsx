@@ -59,7 +59,7 @@ export function PublishDialog({ plan, onClose, onDone }: { plan: PublishPlan; on
       const settings = toSettings(plan.draft);
       const messages =
         plan.mode === "claim"
-          ? claimMessages({ owner: plan.owner, name: plan.register, content, settings })
+          ? claimMessages({ owner: plan.owner, namespace: plan.namespace, register: !!plan.register, content, settings })
           : [publish(plan.owner, plan.homePath, content), openPage(plan.owner, settings)];
       // The network switch happens inside send; the register is part of the
       // same signature, so both steps complete when Adena returns.
@@ -106,6 +106,9 @@ export function PublishDialog({ plan, onClose, onDone }: { plan: PublishPlan; on
             <li key={l} className={steps[i] === "todo" ? "" : steps[i]}>{l}</li>
           ))}
         </ol>
+        {!live && !error && !tx && (
+          <p className="pnote" role="status">Approve in the Adena window. When it says the transaction was submitted, press Close there and your page goes live here.</p>
+        )}
         {error && (
           <div style={{ marginTop: 14 }}>
             <p className="warnbox" role="alert">{error}</p>

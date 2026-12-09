@@ -132,6 +132,9 @@ export async function send(
 /** Turns a failed transaction into the words the realm used, when it gave any. */
 function chainError(res: AdenaResponse<{ error?: unknown }>): string {
   const text = JSON.stringify(res.data?.error ?? res.message ?? "");
+  if (/already exists/i.test(text)) {
+    return "A home realm already exists at this name and this wallet can't replace it. Use your wallet address for the page instead.";
+  }
   const panic = /panic: ([^"\\]+)/.exec(text) ?? /"message":"([^"]+)"/.exec(text);
   return panic ? panic[1].trim() : res.message || "The transaction failed on chain.";
 }

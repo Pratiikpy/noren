@@ -45,15 +45,18 @@ export type PageSettings = { unit: string; priceUgnot: number; thanks: string; l
  */
 export function claimMessages(args: {
   owner: string;
-  name: string | null;
+  /** Where the home realm goes: the owner's gno.land name, or their address. */
+  namespace: string;
+  /** True when the name is new and must be registered in the same signature. */
+  register: boolean;
   content: HomeContent;
   settings: PageSettings;
 }): AdenaMessage[] {
-  const { owner, name, content, settings } = args;
-  const ns = name ?? owner;
-  const { path, files } = homeFiles(ns, owner, content);
+  const { owner, namespace, register, content, settings } = args;
+  if (register && !/^nym-[a-z]{5,13}\d{3}$/.test(namespace)) throw new Error("only nym- names can be registered here");
+  const { path, files } = homeFiles(namespace, owner, content);
   const msgs: AdenaMessage[] = [];
-  if (name) msgs.push(call(owner, config.nameRegistry, "Register", [name]));
+  if (register) msgs.push(call(owner, config.nameRegistry, "Register", [namespace]));
   msgs.push({
     type: "/vm.m_addpkg",
     value: { creator: owner, package: { name: "home", path, files }, send: "", max_deposit: "" },
