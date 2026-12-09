@@ -8,9 +8,9 @@
   --shu:#df4a3d; --shu-d:#b3352b; --kin:#c9a24a; --kin-l:#ead7a6;
   --ink:#2a2440; --ink2:#4f4460; --ink3:#66587a; --hair:rgba(42,36,64,.10); --hair2:rgba(42,36,64,.16);
   --ok:#2f6b3f; --ok-bg:#e3f0d8; --info-bg:#e4eef8;
-  --round:"M PLUS Rounded 1c","Zen Maru Gothic",system-ui,sans-serif;
-  --jp:"Zen Maru Gothic","M PLUS Rounded 1c",sans-serif;
-  --body:"Figtree","Zen Maru Gothic",system-ui,sans-serif;
+  --round:var(--font-round),var(--font-maru),system-ui,sans-serif;
+  --jp:var(--font-maru),var(--font-round),sans-serif;
+  --body:var(--font-figtree),var(--font-maru),system-ui,sans-serif;
   --soft:0 1px 0 rgba(42,36,64,.04),0 18px 40px -24px rgba(90,30,60,.30),0 6px 14px -10px rgba(90,30,60,.12);
   --lift:0 1px 0 rgba(42,36,64,.04),0 26px 50px -26px rgba(90,30,60,.38);
 }
@@ -609,3 +609,9 @@ p{margin:0}
 .reacts button:disabled{opacity:.6}
 .ema .hidb{align-self:center;font-weight:700;font-size:11px}
 .shop .top .hanko{overflow:hidden}
+.key .kr b{word-break:normal;overflow-wrap:anywhere}
+.key .kr .pills button{padding:5px 12px;font-size:13px}
+@media (max-width:560px){.key .kr{flex-direction:column;gap:2px;margin-top:8px}.key .kr b{text-align:left}}
+.key .sesslist{margin-top:14px;padding-top:12px;border-top:1.5px dashed #d9e3f2}
+.key .sesslist .kr{align-items:center}
+.key .sesslist .kr span{font-size:12.5px;color:var(--ink2)}

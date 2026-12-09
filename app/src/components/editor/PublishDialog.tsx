@@ -11,6 +11,7 @@ import { config } from "@/lib/config";
 import { gnot } from "@/lib/gno";
 import { depositUgnot, STORAGE, storage } from "@/lib/costs";
 import { claimMessages, openPage, publish } from "@/lib/tx";
+import { sendWithSession, SessionError } from "@/lib/session";
 
 import { Koban, type Face } from "../Koban";
 import { burstFrom, toast } from "../Toast";
@@ -26,7 +27,21 @@ export type PublishPlan = {
   namespace: string;
   homePath: string;
   draft: Draft;
+  /** Edit mode only: the hub settings (unit, price, thanks, listing) changed and must be sent too. */
+  settingsChanged: boolean;
+  /** Edit mode only: quick edits are on, so content can be signed without Adena (F5). */
+  quick: boolean;
 };
+
+function labelsFor(plan: PublishPlan, quick: boolean): string[] {
+  if (quick) return ["Signing with your quick-edit key", "Saving on chain"];
+  return [
+    `Switch Adena to ${networkName()}`,
+    ...(plan.register ? [`Register ${plan.register} (free)`] : []),
+    plan.mode === "claim" ? "Approve your page: one signature" : plan.mode === "upgrade" ? "Approve the update: one signature" : "Approve your changes: one signature",
+    plan.mode === "edit" ? "Saving on chain" : "Going live: gno.land checks new code (about a minute)",
+  ];
+}
 
 type StepState = "todo" | "now" | "ok" | "bad";
 
@@ -34,12 +49,10 @@ type StepState = "todo" | "now" | "ok" | "bad";
 const LIVE_TIMEOUT_MS = 180_000;
 
 export function PublishDialog({ plan, onClose, onDone }: { plan: PublishPlan; onClose: () => void; onDone: (p: PublishPlan) => void }) {
-  const labels = [
-    `Switch Adena to ${networkName()}`,
-    ...(plan.register ? [`Register ${plan.register} (free)`] : []),
-    plan.mode === "claim" ? "Approve your page: one signature" : plan.mode === "upgrade" ? "Approve the update: one signature" : "Approve your changes: one signature",
-    plan.mode === "edit" ? "Saving on chain" : "Going live: gno.land checks new code (about a minute)",
-  ];
+  const [quick, setQuick] = useState(plan.mode === "edit" && plan.quick && !plan.settingsChanged);
+  /** Why a quick edit moved over to Adena, kept on screen while Adena is open. */
+  const [notice, setNotice] = useState("");
+  const labels = labelsFor(plan, quick);
   const [steps, setSteps] = useState<StepState[]>(labels.map((_, i) => (i === 0 ? "now" : "todo")));
   const [error, setError] = useState("");
   const [face, setFace] = useState<Face>("normal");
@@ -52,30 +65,50 @@ export function PublishDialog({ plan, onClose, onDone }: { plan: PublishPlan; on
   const appUrl = `${typeof window === "undefined" ? "" : window.location.origin}/${plan.namespace}`;
   const gnowebUrl = `${config.gnowebUrl}/u/${plan.namespace}`;
 
-  async function run() {
+  async function run(useQuick = quick) {
     setError("");
     setFace("normal");
+    const runLabels = labelsFor(plan, useQuick);
     const mark = (i: number, s: StepState) => setSteps((prev) => prev.map((v, j) => (j === i ? s : j === i + 1 && s === "ok" ? "now" : v)));
-    const approveIndex = labels.length - 2;
-    const liveIndex = labels.length - 1;
+    const approveIndex = runLabels.length - 2;
+    const liveIndex = runLabels.length - 1;
     try {
-      setSteps(labels.map((_, i) => (i === 0 ? "now" : "todo")));
+      setSteps(runLabels.map((_, i) => (i === 0 ? "now" : "todo")));
       const content = toContent(plan.draft);
       const settings = toSettings(plan.draft);
-      const messages =
-        plan.mode !== "edit"
-          ? claimMessages({ owner: plan.owner, namespace: plan.namespace, register: !!plan.register, content, settings })
-          : [publish(plan.owner, plan.homePath, content), openPage(plan.owner, settings)];
-      // The network switch happens inside send; the register is part of the
-      // same signature, so both steps complete when Adena returns.
-      mark(0, "ok");
-      for (let i = 1; i < approveIndex; i++) mark(i, "ok");
-      const hash = await send(messages, { storageBytes:
-          plan.mode === "edit"
-            ? storage.publish(Object.values(content).join(""))
-            : plan.mode === "upgrade"
-              ? storage.upgrade()
-              : storage.claim(!!plan.register), memo: "noren publish" });
+      const contentBytes = storage.publish(Object.values(content).join(""));
+      let hash: string;
+      if (useQuick) {
+        try {
+          hash = await sendWithSession(plan.owner, plan.homePath, [{ func: "Publish", args: [content.name, content.bio, content.avatar, content.theme, content.links] }], {
+            storageBytes: contentBytes,
+            memo: "noren quick edit",
+            landed: async () => JSON.stringify(await getHomeFields(plan.homePath)) === JSON.stringify(content),
+          });
+        } catch (e) {
+          // Expired, revoked or out of today's budget: the same edit goes
+          // through Adena instead, so the owner never loses it.
+          if (!(e instanceof SessionError) || e.kind === "failed") throw e;
+          setNotice(e.message);
+          setQuick(false);
+          return run(false);
+        }
+      } else {
+        const messages =
+          plan.mode !== "edit"
+            ? claimMessages({ owner: plan.owner, namespace: plan.namespace, register: !!plan.register, content, settings })
+            : [publish(plan.owner, plan.homePath, content), ...(plan.settingsChanged ? [openPage(plan.owner, settings)] : [])];
+        // The network switch happens inside send; the register is part of the
+        // same signature, so both steps complete when Adena returns.
+        mark(0, "ok");
+        for (let i = 1; i < approveIndex; i++) mark(i, "ok");
+        hash = await send(messages, { storageBytes:
+            plan.mode === "edit"
+              ? contentBytes
+              : plan.mode === "upgrade"
+                ? storage.upgrade()
+                : storage.claim(!!plan.register), memo: "noren publish" });
+      }
       setTx(hash);
       mark(approveIndex, "ok");
       await waitLive(plan, content.name);
@@ -116,8 +149,11 @@ export function PublishDialog({ plan, onClose, onDone }: { plan: PublishPlan; on
             <li key={l} className={steps[i] === "todo" ? "" : steps[i]}>{l}</li>
           ))}
         </ol>
+        {notice && !live && <p className="pnote" role="status"><b>{notice}</b></p>}
         {!live && !error && !tx && (
-          <p className="pnote" role="status">Approve in the Adena window. When it says the transaction was submitted, press Close there and your page goes live here.</p>
+          <p className="pnote" role="status">
+            {quick ? "No wallet window this time: your quick-edit key signs this edit to your page." : "Approve in the Adena window. When it says the transaction was submitted, press Close there and your page goes live here."}
+          </p>
         )}
         {error && (
           <div style={{ marginTop: 14 }}>

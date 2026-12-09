@@ -150,7 +150,7 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
           <div className="tipnote">Tips open once this page is opened on the Noren hub.</div>
         )}
 
-        {links.map((l, i) => (
+        {links.filter((l) => /^https?:\/\//i.test(l.url)).map((l, i) => (
           <a key={`${l.label}-${i}`} className="row" style={{ animationDelay: `${i * 60}ms` }} href={l.url} target="_blank" rel="noopener noreferrer nofollow ugc">
             <span className="tl"><Icon name="link" /></span>
             <span className="t">{l.label}</span>

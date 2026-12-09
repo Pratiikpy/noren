@@ -218,3 +218,24 @@ Why each technical choice was made. Each record says what was decided, why, what
 - **App:** `costs.ts` budgets `homeCode` 7,600 bytes for every claim and upgrade, so the balance check covers the enable charge. The editor tells users part of the cost comes after Adena. A parked upgrade is detected (`vm/qpkgmeta_json` `pending`) and explained, including "add GNOT, then Try again" when the wallet is short.
 - **True cost of a page now:** about 1.3 GNOT with a new name (2,342 + 3,147 + 7,158 bytes, plus fees), about 1.05 GNOT with an owned name.
 - **Rejected:** keeping page content in a shared Noren realm, which would be cheaper. It breaks the promise that a page lives in its owner's own realm.
+
+## ADR-20: quick edits sign page content only; settings stay with Adena
+
+- **Decided:** 2026-12-09, building F5 (4.4).
+- **Choice:**
+  - The session's only path is the owner's home realm (ADR-10). An edit whose hub settings (unit, price, thanks, listing) did not change is one `Publish` call, signed with the session key and no wallet window. An edit that changes settings goes through Adena as before, with `Publish` and `OpenPage` in one signature.
+  - Every edit now sends `OpenPage` only when the settings changed, which also saves about 10M gas on Adena edits.
+  - If the session has expired, been revoked or used its day's budget, the same edit moves to Adena inside the publish dialog, which says why. A key the chain no longer has is forgotten.
+  - The key is made in the browser, sealed in IndexedDB with a non-extractable AES-GCM key, and bound to the chain and the owner's address. It never leaves the browser.
+  - The session key is sent as a protobuf `PubKeySecp256k1` inside the Any; raw key bytes are refused (`TxDecodeError: invalid field num 0`).
+- **Why not add the hub to the session's paths:** the hub has payable and destructive functions (`Tip`, `CancelGoal`, `SetPaidLink`, `HideEma`). A stolen key could then cancel a goal and refund every backer, or spend the daily budget tipping. Keeping settings with Adena costs one window when prices change, which is rare.
+- **Why IndexedDB and not a key derived from a wallet signature:** Adena's `SignArbitrary` gives no deterministic signature guarantee we can rely on to rederive a key, and a passphrase would add a step to every edit. The non-extractable wrap only protects the bytes at rest; script running in the page could still use the key. The chain bounds that case: home realm only, at most 0.5 GNOT a day, an expiry, and one-click revoke from any device.
+- **Measured:** a bio edit by session cost 12,880 ugnot of fee and 3,500 ugnot of storage, both counted against the session budget (tx `871d860c…`).
+- **After the security review (2026-12-09):**
+  - Errors are sorted by the client's typed session errors and the chain's log, never by class names, which production builds minify. A spend over the limit keeps the key and moves that edit to Adena; only a session the chain confirms is gone or expired is forgotten. A network failure keeps the key.
+  - A new key waits in a pending slot until Adena confirms, so a cancelled approval never disturbs a working key.
+  - The panel lists every session the chain holds for the owner, from any browser, with "Switch off" for each and "Switch off every key", so a key on a lost or cleared browser can always be revoked from the app.
+  - Budget and expiry are measured in block time. A broadcast that times out is checked against the chain before it is reported as lost.
+  - The editor follows account and network switches in Adena (`window.adena.On`) and remounts per wallet.
+- **Ed25519 tried and refused:** a non-extractable WebCrypto Ed25519 key would let script in the page use the key but never copy it. The chain verifies Ed25519, but Adena 1.23.1 refuses an Ed25519 `session_key` with `INVALID_FORMAT` before any prompt (two runs). Sessions are created through Adena, so the key stays secp256k1. Revisit when Adena accepts other key types.
+- **Content-Security-Policy:** every response gets `script-src 'self' 'unsafe-inline'`, `connect-src` limited to this site and the chain's RPC and indexer, `frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, plus `nosniff`, a referrer policy and a permissions policy. A nonce cannot be used with Partial Prerendering, and SRI with `script-src 'self'` was built and tried: it blocked Next's inline streaming scripts and hydration failed on every page (28 violations on `/`). Inline scripts are therefore allowed; scripts from other hosts are not. The app has no user-controlled HTML sink (the only two raw-HTML spots insert constants). Fonts are self-hosted with `next/font`, so no visitor request goes to Google.

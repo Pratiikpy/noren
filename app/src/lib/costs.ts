@@ -36,11 +36,15 @@ const GAS_PER_MESSAGE: Record<string, number> = {
   Unlock: 32_000_000,
   SetWishes: 16_000_000,
   addpkg: 35_000_000,
+  /** Creating or revoking a session (auth module, no VM). */
+  session: 3_000_000,
 };
 const GAS_DEFAULT = 32_000_000;
 
 function messageKey(m: AdenaMessage): string {
-  return m.type === "/vm.m_addpkg" ? "addpkg" : m.value.func;
+  if (m.type === "/vm.m_addpkg") return "addpkg";
+  if (m.type === "/vm.m_call") return m.value.func;
+  return "session";
 }
 
 /** Gas to ask for: the sum of each message's budget. */

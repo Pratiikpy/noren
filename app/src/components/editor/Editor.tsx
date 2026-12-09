@@ -17,9 +17,10 @@ import { PageCard } from "../PageCard";
 import { Icon } from "../Sprite";
 import { burstFrom, toast } from "../Toast";
 
-import { EXAMPLE_DRAFT, nymName, parseBulk, validate, type Draft } from "./draft";
+import { EXAMPLE_DRAFT, nymName, parseBulk, toSettings, validate, type Draft } from "./draft";
 import { GoalPanel } from "./GoalPanel";
 import { PaidLinkPanel } from "./PaidLinkPanel";
+import { QuickEdits } from "./QuickEdits";
 import { WishPanel } from "./WishPanel";
 import { PublishDialog, type PublishPlan } from "./PublishDialog";
 
@@ -51,7 +52,18 @@ function upgradeCostUgnot(): number {
 /** What the landing page hands the editor: a name stem and a curtain. */
 export type EditorStart = { nymStem?: string; theme?: string };
 
+/**
+ * The editor for whichever Adena account is connected. Switching accounts in
+ * Adena remounts it, so nothing from the previous account's page (its draft,
+ * name or quick-edit state) carries over to the next one.
+ */
 export function Editor({ start = {} }: { start?: EditorStart }) {
+  const { state } = useWallet();
+  const who = state.status === "connected" ? state.account.address : state.status;
+  return <PageEditor key={who} start={start} />;
+}
+
+function PageEditor({ start }: { start: EditorStart }) {
   const { state: wallet, connect } = useWallet();
   // Bumped after an on-chain change (a goal started, cancelled or withdrawn)
   // so the page is read from the chain again.
@@ -70,6 +82,7 @@ export function Editor({ start = {} }: { start?: EditorStart }) {
   const [url, setUrl] = useState("");
   const [bulk, setBulk] = useState("");
   const [plan, setPlan] = useState<PublishPlan | null>(null);
+  const [quickOn, setQuickOn] = useState(false);
 
   const address = wallet.status === "connected" ? wallet.account.address : "";
 
@@ -214,7 +227,13 @@ export function Editor({ start = {} }: { start?: EditorStart }) {
       return;
     }
     const ns = existing ? existing.homePath.replace(/^gno\.land\/r\//, "").replace(/\/home$/, "") : nameLocked ? ownedName : draft.useAddress ? acc.address : candidate;
+    const s = toSettings(draft);
+    const hub = existing?.hub;
+    // The hub stores the thank-you note escaped (ADR-11); the draft holds it as typed.
+    const settingsChanged = !hub || hub.unit !== s.unit || hub.priceUgnot !== s.priceUgnot || md(hub.thanks).trim() !== s.thanks || hub.listed !== s.listed;
     setPlan({
+      settingsChanged,
+      quick: quickOn && existing?.home === "current" && acc.address === address,
       mode: !existing || existing.home === "none" ? "claim" : existing.home === "outdated" ? "upgrade" : "edit",
       owner: acc.address,
       register: !existing && !nameLocked && !draft.useAddress ? candidate : null,
@@ -391,13 +410,20 @@ export function Editor({ start = {} }: { start?: EditorStart }) {
             </div>
           )}
 
+          {existing?.home === "current" && address && (
+            <div className="fs">
+              <h3><em className={quickOn ? "ok" : ""}>{quickOn ? "✓" : "9"}</em>Quick edits<small>らくらく</small></h3>
+              <QuickEdits owner={address} homePath={existing.homePath} onChange={setQuickOn} />
+            </div>
+          )}
+
           <div className="pub">
             <div className="row2">
               <span className="hanko" style={{ width: 36, height: 36, fontSize: 16 }}>開</span>
               <div>
                 <b style={{ fontFamily: "var(--round)" }}>{existing ? "Publish your changes" : "Ready to open?"}</b>
                 <small style={{ display: "block" }}>
-                  {existing?.home === "outdated" ? `One signature in Adena · moves your page to the newest Noren template, keeping your content · up to ${gnot(upgradeCostUgnot())} GNOT of network fee and storage` : existing?.home === "current" ? "One signature in Adena · a small network fee" : `One signature in Adena · up to ${gnot(claimCostUgnot(!nameLocked && !draft.useAddress))} GNOT of network fee and storage deposit, paid to gno.land, not Noren. Part of it is taken when gno.land switches on your page a moment later, so Adena shows less; it charges only what is used.`}
+                  {existing?.home === "outdated" ? `One signature in Adena · moves your page to the newest Noren template, keeping your content · up to ${gnot(upgradeCostUgnot())} GNOT of network fee and storage` : existing?.home === "current" ? (quickOn ? "Quick edits are on · content publishes with no wallet window; price, thanks or listing changes ask Adena once" : "One signature in Adena · a small network fee") : `One signature in Adena · up to ${gnot(claimCostUgnot(!nameLocked && !draft.useAddress))} GNOT of network fee and storage deposit, paid to gno.land, not Noren. Part of it is taken when gno.land switches on your page a moment later, so Adena shows less; it charges only what is used.`}
                 </small>
               </div>
             </div>

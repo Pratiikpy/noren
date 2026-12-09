@@ -7,7 +7,17 @@ import { homeFiles, type HomeContent } from "./home-source";
 
 export type AdenaMessage =
   | { type: "/vm.m_call"; value: { caller: string; send: string; max_deposit: string; pkg_path: string; func: string; args: string[] } }
-  | { type: "/vm.m_addpkg"; value: { creator: string; package: { name: string; path: string; files: { name: string; body: string }[] }; send: string; max_deposit: string } };
+  | { type: "/vm.m_addpkg"; value: { creator: string; package: { name: string; path: string; files: { name: string; body: string }[] }; send: string; max_deposit: string } }
+  | SessionMessage;
+
+/** The auth messages that create and end quick-edit sessions (session.ts). */
+export type SessionMessage =
+  | {
+      type: "/auth.m_create_session";
+      value: { creator: string; session_key: { type_url: string; value: string }; expires_at: string; allow_paths: string[]; spend_limit: string; spend_period: string };
+    }
+  | { type: "/auth.m_revoke_session"; value: { creator: string; session_key: { type_url: string; value: string } } }
+  | { type: "/auth.m_revoke_all_sessions"; value: { creator: string } };
 
 // Network costs (gas, fee, storage deposit) live in costs.ts.
 
