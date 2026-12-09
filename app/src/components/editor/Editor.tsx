@@ -277,7 +277,11 @@ export function Editor({ start = {} }: { start?: EditorStart }) {
                 <label className="f" style={{ marginBottom: 4 }}>Photo link (optional)
                   <input className="inp" value={draft.avatar} placeholder="ipfs://…, or a GitHub or imgur image" onChange={(e) => set("look", "avatar", e.target.value.trim())} />
                 </label>
-                <small>{errors.avatar ?? "Leave it empty and Koban the cat smiles on your page. gno.land shows ipfs://, GitHub and imgur images."}</small>
+                {errors.avatar ? (
+                  <small role="alert" style={{ color: "#9b2a22", fontWeight: 600 }}>{errors.avatar}</small>
+                ) : (
+                  <small>Leave it empty and Koban the cat smiles on your page. gno.land shows ipfs://, GitHub and imgur images.</small>
+                )}
               </div>
             </div>
           </div>
@@ -347,7 +351,7 @@ export function Editor({ start = {} }: { start?: EditorStart }) {
               <div>
                 <b style={{ fontFamily: "var(--round)" }}>{existing ? "Publish your changes" : "Ready to open?"}</b>
                 <small style={{ display: "block" }}>
-                  {existing?.home === "outdated" ? "One signature in Adena · moves your page to the newest Noren template, keeping your content" : existing?.home === "current" ? "One signature in Adena · a small network fee" : "One signature in Adena · about 0.5 GNOT of network fee and storage deposit, paid to gno.land, not Noren"}
+                  {existing?.home === "outdated" ? "One signature in Adena · moves your page to the newest Noren template, keeping your content" : existing?.home === "current" ? "One signature in Adena · a small network fee" : "One signature in Adena · about 0.35 GNOT of network fee and storage deposit, paid to gno.land, not Noren"}
                 </small>
               </div>
             </div>

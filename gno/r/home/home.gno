@@ -152,7 +152,53 @@ func profile() noren.Profile {
 	if p.Name == "" {
 		p.Name = "A Noren page"
 	}
+	p.Avatar = sizedAvatar(p.Avatar)
 	return p
+}
+
+// avatarPixels is the size a photo is asked for. gnoweb shows an image at its
+// own size and markdown cannot set one, so the photo is fetched small instead.
+const avatarPixels = "128"
+
+// sizedAvatar asks the photo's host for a small version: GitHub avatars take
+// an s=<pixels> parameter, imgur serves a 160-pixel thumbnail when "t" follows
+// the image id. Other sources (ipfs://, SVG data URIs) are shown as they are;
+// Noren's uploader sizes them before pinning. The stored value is unchanged.
+func sizedAvatar(a string) string {
+	const gh = "https://avatars.githubusercontent.com/"
+	const imgur = "https://i.imgur.com/"
+	switch {
+	case strings.HasPrefix(a, gh):
+		base, query := a, ""
+		if i := strings.Index(a, "?"); i >= 0 {
+			base, query = a[:i], a[i+1:]
+		}
+		kept := []string{}
+		for _, kv := range strings.Split(query, "&") {
+			if kv != "" && !strings.HasPrefix(kv, "s=") && !strings.HasPrefix(kv, "size=") {
+				kept = append(kept, kv)
+			}
+		}
+		kept = append(kept, "s="+avatarPixels)
+		return base + "?" + strings.Join(kept, "&")
+	case strings.HasPrefix(a, imgur):
+		file := a[len(imgur):]
+		dot := strings.LastIndex(file, ".")
+		if dot < 5 || dot > 8 || strings.ContainsAny(file, "/?#") || !isAlnum(file[:dot]) {
+			return a
+		}
+		return imgur + file[:dot] + "t" + file[dot:]
+	}
+	return a
+}
+
+func isAlnum(s string) bool {
+	for _, r := range s {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9') {
+			return false
+		}
+	}
+	return true
 }
 
 // Card returns a compact card of this page for other realms to show.

@@ -6,6 +6,8 @@ import (
 
 	"gno.land/p/nt/testutils/v0"
 	"gno.land/p/nt/uassert/v0"
+
+	"gno.land/p/nym-noren001/noren/v0"
 )
 
 func TestInitContent(t *testing.T) {
@@ -71,4 +73,28 @@ func TestEditForm(cur realm, t *testing.T) {
 	out := Render("edit")
 	uassert.True(t, strings.Contains(out, `<gno-form exec="Set">`))
 	uassert.True(t, strings.Contains(out, `<gno-select name="key" value="links" />`))
+}
+
+func TestSizedAvatar(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"https://avatars.githubusercontent.com/u/1?v=4", "https://avatars.githubusercontent.com/u/1?v=4&s=128"},
+		{"https://avatars.githubusercontent.com/u/1", "https://avatars.githubusercontent.com/u/1?s=128"},
+		{"https://avatars.githubusercontent.com/u/1?s=999&v=4", "https://avatars.githubusercontent.com/u/1?v=4&s=128"},
+		{"https://i.imgur.com/abc1234.png", "https://i.imgur.com/abc1234t.png"},
+		{"https://i.imgur.com/a/album.png", "https://i.imgur.com/a/album.png"},
+		{"https://i.imgur.com/abc1234.png?x=1", "https://i.imgur.com/abc1234.png?x=1"},
+		{"ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi", "ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi"},
+		{"", ""},
+	}
+	for _, c := range cases {
+		if got := sizedAvatar(c.in); got != c.want {
+			t.Errorf("sizedAvatar(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+	// A sized URL still passes the package's avatar check.
+	for _, c := range cases {
+		if err := noren.CheckAvatar(sizedAvatar(c.in)); err != nil {
+			t.Errorf("CheckAvatar(%q): %v", sizedAvatar(c.in), err)
+		}
+	}
 }
