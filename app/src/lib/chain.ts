@@ -255,3 +255,22 @@ export async function getGoal(page: string, id: number): Promise<Goal | null> {
   const [view, ok] = await evalJSON(config.hubPath, `GetGoal(${arg(page)}, ${Math.max(1, Math.trunc(id))})`);
   return ok === true ? toGoal(view) : null;
 }
+
+export type HubTotals = { pages: number; tippedUgnot: number; supports: number; pledgedUgnot: number; wishes: number };
+
+/**
+ * Hub-wide totals, summed on chain by a read-only evaluation of the hub's own
+ * state (no hub function exports them yet; a query's gas limit bounds how
+ * many pages this can sum, so a later hub version should keep running totals).
+ * supports counts each wallet once per page it supported.
+ */
+export async function getHubTotals(): Promise<HubTotals> {
+  const expr =
+    "func() []int64 { var pages, tipped, supporters, raised, wishes int64; " +
+    "st.pages.Iterate(\"\", \"\", func(_ string, v any) bool { p := v.(*page); pages++; tipped += p.tipped; supporters += int64(p.supporters); wishes += int64(p.emaSeq); for _, g := range p.goals { raised += g.raised }; return false }); " +
+    "return []int64{pages, tipped, supporters, raised, wishes} }()";
+  const [list] = await evalJSON(config.hubPath, expr);
+  const n = Array.isArray(list) ? list.map((x) => (typeof x === "number" ? x : Number(x))) : [];
+  if (n.length !== 5 || n.some((x) => !Number.isFinite(x))) throw new Error("unexpected hub totals");
+  return { pages: n[0], tippedUgnot: n[1], supports: n[2], pledgedUgnot: n[3], wishes: n[4] };
+}

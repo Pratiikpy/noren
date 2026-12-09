@@ -239,3 +239,22 @@ Why each technical choice was made. Each record says what was decided, why, what
   - The editor follows account and network switches in Adena (`window.adena.On`) and remounts per wallet.
 - **Ed25519 tried and refused:** a non-extractable WebCrypto Ed25519 key would let script in the page use the key but never copy it. The chain verifies Ed25519, but Adena 1.23.1 refuses an Ed25519 `session_key` with `INVALID_FORMAT` before any prompt (two runs). Sessions are created through Adena, so the key stays secp256k1. Revisit when Adena accepts other key types.
 - **Content-Security-Policy:** every response gets `script-src 'self' 'unsafe-inline'`, `connect-src` limited to this site and the chain's RPC and indexer, `frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, plus `nosniff`, a referrer policy and a permissions policy. A nonce cannot be used with Partial Prerendering, and SRI with `script-src 'self'` was built and tried: it blocked Next's inline streaming scripts and hydration failed on every page (28 violations on `/`). Inline scripts are therefore allowed; scripts from other hosts are not. The app has no user-controlled HTML sink (the only two raw-HTML spots insert constants). Fonts are self-hosted with `next/font`, so no visitor request goes to Google.
+
+## ADR-21: alerts run in the app server from the indexer, through an outbox
+
+- **Decided:** 2026-12-09, building F17 (5.3).
+- **Choice:**
+  - A worker inside the app server, started by `instrumentation.ts` and holding a SQLite lease so only one process sends, reads new hub events from the tx-indexer (`getTransactions`, filtered to the hub's events, whole blocks, at most 3,000 blocks a tick) and queues one delivery per event, channel and page in an outbox with a unique key. A drain step sends them, retrying with backoff (30 s to 8 min, six tries).
+  - On first start the cursor begins at the indexer's head: nothing from before alerts existed is sent.
+  - Discord goes to a webhook for the owner's own channel, so Noren needs no Discord account. The webhook is checked with a test message before it is saved, sealed at rest like a paid link, and switched off with the reason shown in Studio when Discord says it is gone. Mentions are disabled and fans' words are markdown-escaped.
+  - Telegram goes through a Noren bot: Studio gives a one-time `t.me/<bot>?start=<code>` link (12 random bytes, 10 minutes, single use, private chats only), and `/stop` unlinks. Messages are plain text. The bot token is the owner's to create (H-10).
+  - Kinds: tips, goal pledges (with "goal reached"), paid links, wishes, and goal reminders at 48 h and 8 h. Reading the switches needs nothing; every change is a signed Noren challenge with purpose `alerts`.
+- **Why not a separate service now:** one process to deploy (H-2 is still open), the same store and keys as the unlock service, and the lease already makes a second instance safe. The worker is one module, so it can move to its own process without changes.
+- **Why the indexer and not chain polling:** the indexer filters by event and page in one query; reading every block from RPC would cost far more and miss nothing the indexer has. Studio's history uses the same queries.
+
+## ADR-22: the landing's live numbers are summed on chain by a read-only evaluation
+
+- **Decided:** 2026-12-09, building F23 (6.1).
+- **Choice:** the landing shows pages open, GNOT sent to creators, GNOT pledged, wishes and seals, summed from the hub's own state by one read-only `qeval` that iterates `st.pages`. Cached 5 minutes; if the read fails, the band is not shown.
+- **Why not the indexer:** these are totals the chain holds exactly; summing events would show an indexer's lag as fact.
+- **Why not a hub change now:** hub v2 holds live pages and money; a v3 only to export totals would mean a migration. A query has a gas limit, so this works while the hub has hundreds of pages, not tens of thousands. The next hub version (needed anyway for mainnet, H-7) should keep running totals and export them.

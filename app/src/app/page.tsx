@@ -1,7 +1,9 @@
 import Link from "next/link";
+import { Suspense } from "react";
 
 import { Koban } from "@/components/Koban";
 import { ClaimForm, Gallery, GoalDemo, HeroScene, Petals, TryIt } from "@/components/landing/Islands";
+import { LiveCounts } from "@/components/landing/LiveCounts";
 import { Icon } from "@/components/Sprite";
 
 const MARQUEE: [string, string][] = [
@@ -73,6 +75,10 @@ export default function Home() {
           ))}
         </div>
       </div>
+
+      <Suspense fallback={null}>
+        <LiveCounts />
+      </Suspense>
 
       <section className="sec" id="l-templates"><div className="in">
         <div className="head"><span className="k"><b>暖簾</b> curtains</span><h2 className="H2">Five curtains. One of them is you.</h2><p className="P">Each template is a full page. Pick one, swap in your name and links, and you&apos;re open.</p></div>

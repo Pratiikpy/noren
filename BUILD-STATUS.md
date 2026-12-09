@@ -67,7 +67,15 @@ All network costs now come from one measured table (`app/src/lib/costs.ts`, ADR-
 | 5.2 | Share card (F18) | A 1200×630 card of the page (photo, name, path, bio, supporters, price, goal) for link previews; `/s/<name>` serves it and sends people on to `gno.land/u/<name>`; owner photos fetched without SSRF; missing pages 404 | PASS | Cards rendered from chain data for Fan Test (photo, goal 10%) and Seal Fan (initial fallback), Japanese glyphs from server-side font subsets (images looked at). `/s/nym-norenfan001` carries og:image, og:title, og:url = gnoweb and `summary_large_image`; a browser landed on `onyx.testnets.gno.land/u/nym-norenfan001`; `/s/nobody-here-xyz` 404 + noindex; our own `/<name>` pages now carry the card too. Photo fetch: https only, every resolved address must be public and the socket is pinned to it, no redirects, 5 s, 2 MB, PNG/JPEG by magic bytes (6 tests, one live). Studio has "Copy share link". **Depends on H-2:** og:image URLs are absolute from `NEXT_PUBLIC_SITE_URL`, so previews work once the site has its public domain |
 | 5.3 | Alerts (F17) | Opt-in Telegram and Discord pings from hub events | PENDING | — |
 
-## Phases 6 to 8
+## Phase 6: surfaces and polish
+
+| # | Item | Done checks | State | Evidence |
+|---|---|---|---|---|
+| 6.1 | Landing with real counts (F23) | The landing shows live totals from the hub on chain, says where they come from, hides itself if the chain can't be read, phone and desktop | PASS | `LiveCounts` reads hub-wide totals with one read-only evaluation of the hub's own state on onyx (3 pages, 0.91 GNOT sent, 0.3 GNOT pledged, 4 wishes, 2 seals at the time), cached 5 minutes; a live test checks the on-chain sum against every listed page read one by one (`NOREN_ONYX=1`). Desktop and 390 px screenshots looked at, no overflow, no console errors. A query's gas limit bounds how many pages one evaluation can sum: the next hub version should keep running totals (noted in ADR-22) |
+| 6.2 | Layouts, motion, accessibility, speed | Every view on desktop and phone; reduced motion; keyboard and screen reader; speed on a mid-range phone | PENDING | — |
+| 6.3 | Card package and perks reads for other projects (F25) | Documented with an example realm; one real integration offered | PENDING | — |
+
+## Phases 7 to 8
 
 Not started. Each feature gets its row, with done checks written before it is built (GOAL.md, loop step 1).
 
