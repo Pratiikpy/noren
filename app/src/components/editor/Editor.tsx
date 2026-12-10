@@ -338,6 +338,12 @@ function PageEditor({ start }: { start: EditorStart }) {
         return;
       }
     }
+    // Until this wallet's page is read from the chain, the editor cannot tell
+    // a new page from an existing one: publishing now could claim a second name.
+    if (loadedFor !== acc.address) {
+      toast("Reading your page from the chain. Try again in a moment.", "worried");
+      return;
+    }
     if (blocking.length) {
       toast(blocking[0] as string, "worried");
       return;
@@ -661,7 +667,7 @@ function PageEditor({ start }: { start: EditorStart }) {
             </div>
             {carry && <CarryNote carry={carry} owner={address} />}
             <div className="row2" style={{ marginTop: 12 }}>
-              <button className="btn b-shu" type="button" onClick={startPublish}>{existing ? "Publish changes" : "Open my page"}</button>
+              <button className="btn b-shu" type="button" onClick={startPublish} disabled={!!address && loadedFor !== address}>{address && loadedFor !== address ? "Reading your page…" : existing ? "Publish changes" : "Open my page"}</button>
               {wallet.status === "connected" && <span className="chip"><Icon name="wallet" />Adena · {gnot(wallet.account.balanceUgnot)} GNOT</span>}
             </div>
           </div>
