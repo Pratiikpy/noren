@@ -336,3 +336,15 @@ Why each technical choice was made. Each record says what was decided, why, what
   - Existing pages move over with the template upgrade they already use: the editor redeploys the home with its current content (ADR-19).
 - **Logos:** gnoweb's icon set has no brand logos, so the logos are SVG paths from Simple Icons (CC0-1.0). Each sits on a white rounded square, so dark logos stay visible in gnoweb's dark theme. `scripts/gen-social-icons.mjs` writes the same table into the realm and the app, so the two cannot drift. Brand marks belong to their owners and are used only to link to the owner's own profile.
 - **Why not a hub-side card or more slots in page/v1:** a page's content belongs in its own realm (ADR-5), and page/v1 is immutable. A new version keeps every existing page working until its owner next publishes.
+
+## ADR-32: Discover caches each page's details and draws the street in steps
+
+- **Decided:** 2026-12-10, from the final audit (A14).
+- **Problem:** Discover's one-minute refresh re-read every listed page's gno.land name, home realm and hub view. The work grew with the number of pages, every minute, even when nothing had changed. It also drew every card at once.
+- **Choice:**
+  - The street listing and its counts (one `Street` read per 50 pages) still refresh every minute.
+  - A page's name and home content are cached per page for ten minutes.
+  - A goal's progress is cached per page for a minute, and only pages with a goal are read.
+  - The street shows 48 shop fronts, with "Show more" for the rest. Search and sort still cover every listed page.
+- **Measured:** on the dev server against onyx, the first load of /discover took 4.1 s and the next 0.9 s from cache, with no console errors.
+- **Limit, stated:** the hub's `Street` read is paged at 50 and `getWholeStreet` stops after 40 pages, so 2,000 listed pages. Beyond that, the street needs server-side search over an index, which belongs with the hosting work (H-2).

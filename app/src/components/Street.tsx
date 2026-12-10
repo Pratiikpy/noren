@@ -33,19 +33,23 @@ export function filterStreet(cards: StreetCard[], query: string, by: Sort): Stre
     .sort((a, b) => score(b, by) - score(a, by));
 }
 
+/** Shop fronts drawn at once; more come in steps, so a long street stays quick. */
+export const STREET_STEP = 48;
+
 export function Street({ cards }: { cards: StreetCard[] }) {
   const [by, setBy] = useState<Sort>("loved");
   const [query, setQuery] = useState("");
+  const [shown, setShown] = useState(STREET_STEP);
   const list = useMemo(() => filterStreet(cards, query, by), [cards, query, by]);
 
   return (
     <>
       <div className="filters" role="group" aria-label="Sort">
         {SORTS.map((s) => (
-          <button key={s.key} type="button" aria-pressed={by === s.key} onClick={() => setBy(s.key)}>{s.label}</button>
+          <button key={s.key} type="button" aria-pressed={by === s.key} onClick={() => { setBy(s.key); setShown(STREET_STEP); }}>{s.label}</button>
         ))}
       </div>
-      <input className="inp search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search pages…" aria-label="Search pages" />
+      <input className="inp search" value={query} onChange={(e) => { setQuery(e.target.value); setShown(STREET_STEP); }} placeholder="Search pages…" aria-label="Search pages" />
       <p className="hint" style={{ textAlign: "center", marginBottom: 18 }} role="status">
         {cards.length === 0 ? "" : `${list.length} of ${cards.length} page${cards.length === 1 ? "" : "s"} on the street`}
       </p>
@@ -58,7 +62,7 @@ export function Street({ cards }: { cards: StreetCard[] }) {
             <div style={{ marginTop: 12 }}><Link className="btn b-shu sm" href="/make">Open my page</Link></div>
           </div>
         )}
-        {list.map((c, i) => {
+        {list.slice(0, shown).map((c, i) => {
           const hue = THEMES.find((t) => t.key === c.theme)?.accent ?? "#e46a7f";
           return (
             <Link key={c.address} href={`/${c.handle}`} className="shop pg" data-p={c.theme} style={{ animationDelay: `${Math.min(i, 12) * 50}ms`, textDecoration: "none", color: "inherit" }}>
@@ -86,6 +90,13 @@ export function Street({ cards }: { cards: StreetCard[] }) {
           );
         })}
       </div>
+      {list.length > shown && (
+        <div style={{ textAlign: "center", marginTop: 22 }}>
+          <button className="btn sm" type="button" onClick={() => setShown((n) => n + STREET_STEP)}>
+            Show more ({list.length - shown} more)
+          </button>
+        </div>
+      )}
     </>
   );
 }

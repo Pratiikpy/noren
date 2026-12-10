@@ -30,3 +30,18 @@ describe("filterStreet", () => {
     expect(filterStreet(cards, "nobody", "loved")).toEqual([]);
   });
 });
+
+describe("Street paging", () => {
+  it("draws the first 48 shop fronts and offers the rest", async () => {
+    const { renderToString } = await import("react-dom/server");
+    const { createElement } = await import("react");
+    const { Street, STREET_STEP } = await import("./Street");
+    const many = Array.from({ length: 60 }, (_, i) => card({ address: `g${i}`, handle: `p${i}`, name: `Page ${i}` }));
+    const html = renderToString(createElement(Street, { cards: many }));
+    expect(STREET_STEP).toBe(48);
+    expect(html.match(/class="shop pg"/g)).toHaveLength(48);
+    expect(html).toContain("Show more (<!-- -->12<!-- --> more)");
+    const few = renderToString(createElement(Street, { cards: many.slice(0, 5) }));
+    expect(few).not.toContain("Show more");
+  });
+});
