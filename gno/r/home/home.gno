@@ -6,7 +6,7 @@ package home
 import (
 	"chain/runtime/unsafe"
 
-	"gno.land/p/nym-noren001/blocks/v0"
+	"gno.land/p/nym-noren001/blocks/v1"
 	"gno.land/p/nym-noren001/page/v3"
 
 	"gno.land/r/nym-noren001/hub/v4"

@@ -1,6 +1,6 @@
 # Noren: architecture
 
-> Status: **v0.2, 2026-12-09, updated with the Phase 0 results** (all 21 tests in [TEST-PLAN.md](TEST-PLAN.md) have results). Test references (T-#) point at the evidence. Function signatures are proposals; the code must follow the `gno` skill references and the monorepo source, not this file.
+> Status: **v0.3, 2026-12-10**, current packages: `p/noren/v2`, `p/page/v3`, `p/blocks/v1`, `r/hub/v4`, `r/perks/v4` (ADR-31 to ADR-37); earlier sections keep the Phase 0 reasoning (all 21 tests in [TEST-PLAN.md](TEST-PLAN.md) have results). Test references (T-#) point at the evidence. Function signatures are proposals; the code must follow the `gno` skill references and the monorepo source, not this file.
 
 ## 1. Principles
 
@@ -14,7 +14,7 @@
 
 | Component | Kind | Path (namespace per T-1) | Holds | Role |
 |---|---|---|---|---|
-| Noren package | `/p/` pure | `p/nym-noren001/noren/v0` (onyx; mainnet name H-9) | Nothing (stateless) | Types, validation (URL scheme, lengths, `nym-` format), sanitized rendering, the five curtain templates, the card, perk helpers |
+| Noren package | `/p/` pure | `p/nym-noren001/noren/v2` (onyx; mainnet name H-9) | Nothing (stateless) | Types, validation (URL scheme, lengths, `nym-` format), sanitized rendering, the five curtain templates, the card, perk helpers |
 | Hub | `/r/` realm | `r/nym-noren001/hub/v4` (versioned, see §6; T-1) | Page settings, supporters, seals, goals and escrow, wishes, ema, reactions, paid-link records, directory | Every money and community action |
 | Home realm | `/r/` realm, `private = true`, one per user | `r/<name or address>/home` | Profile slots: name, bio, avatar, links, theme, layout | The user's official `/u/` page |
 | Web app | Next.js (ADR-3) | Public URL (H-2) | Nothing durable | Editor, page view, Discover, Studio, landing |
@@ -80,7 +80,7 @@ How a wishlist is credited (a tip marked for a wish) is settled in USER-JOURNEYS
   - `Set(cur, key, value)` and `Delete(cur, key)`, owner only, with bounded and validated values;
   - `Manifest()` returns per-slot hashes, so the editor knows what to re-push after a redeploy (T-4).
 - **`Render(path)`:**
-  - the header and links are drawn by `p/.../noren/v0`;
+  - the header and links are drawn by `p/.../noren/v2` through `p/.../page/v3`;
   - the money and community blocks come from `hub.PageBlocks(owner)` (T-3);
   - fan actions are transaction links to the hub, so a fan acts straight from `/u/<name>` with no Noren site (PRD F26, T-12).
 
@@ -98,7 +98,7 @@ Realm code cannot change once deployed, so the hub path carries a version: `hub/
 
 - **Money is never migrated by code.** Open goals in `v0` settle in `v0`. `v0` keeps `Refund` and `Withdraw` working forever.
 - An admin switch in `v0` can stop new goals and new paid links, but it can never move or freeze anyone's coins.
-- `v1` reads history (supporters, seals) from `v0` through its non-crossing reads, so a fan's seals and an owner's supporters carry over.
+- What carries over between versions, as built: the editor moves a page's settings, wishlist and paid links in the same signature (ADR-28); Studio reads history from every hub; `hub/v4` counts `hub/v3` supporters and seals in `IsSupporter`, `Support` and `SupportedPages` (ADR-33). A page's public supporter count is the current hub's own (ADR-28).
 - Home realms import a specific hub version. Moving a home to `v1` is a private redeploy plus slot re-push (ADR-4), done by the editor.
 - The admin key: who holds it, and whether it is a multisig, is H-7 for mainnet.
 

@@ -1,4 +1,4 @@
-// The hub blocks a page can hide, mirroring gno.land/p/nym-noren001/blocks/v0
+// The hub blocks a page can hide, mirroring gno.land/p/nym-noren001/blocks/v1
 // (ADR-34). Hidden blocks keep their data; the page only stops showing them,
 // on gno.land and here alike.
 

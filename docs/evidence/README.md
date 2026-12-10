@@ -18,6 +18,11 @@ These are screenshots from Noren's own test runs. Each one comes from a real bro
 | `j12-*` | J12: tipping straight from gno.land |
 | `j13-*` | J13: the share card |
 | `jcarry-*` | Settings carried from hub v2 to hub v3 (ADR-28) |
+| `jv4-*` | The move to hub v4 through the editor and Adena, with the card on the hub (ADR-33) |
+| `jv5-*` | Hiding blocks from the editor's first step, on the chain and gnoweb (ADR-34) |
+| `j2b-*` | Quick edits: turned on, a no-window publish, the card follow-up (ADR-35) |
+| `par-*` | The prototype (left) next to the production build (right), every view, at 1440×900 and 390×844 (A16) |
+| `intent-*` | The editor's "What will your page do?" step at desktop and phone width |
 | `jv1-*` | Link groups, archive, a social link and the Cards layout, published on Onyx (ADR-31) |
 | `gnoweb-*` | The five layouts as gno.land itself draws them: desktop (light) and phone (dark) |
 | `v1-*` | The editor's layout picker, social links and link groups, with a preview of each layout |

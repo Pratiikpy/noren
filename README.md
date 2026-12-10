@@ -32,7 +32,7 @@ Earlier versions (`hub/v2` and `v3`, `noren/v0` and `v1`, `page/v0` to `v2`, `pe
 
 - **A realm per user.** Each page is a private `home` realm deployed under the owner's own namespace (`gnomod.toml` with `private = true`). Its `Render()` *is* the page. Owner checks use the crossing frame's `cur.Previous().Address()`. Helpers that take a second `realm` check `rlm.IsCurrent()` first.
 - **One audited place for money.** Fans call the hub directly. Every function that takes coins pairs `cur.Previous().IsUserCall()` with an `unsafe.OriginSend()` amount check. Home realms hold no coins and never forward a fan's action.
-- **Bounded storage, paid fairly.** Per-fan records are packed into fixed-size chunks, so a fan's first tip stores about 60 bytes instead of about 2 KB. Every collection has a hard limit, and the ema wall has a shared budget against floods.
+- **Bounded storage, paid fairly.** Per-fan records are packed into fixed-size chunks, so a fan's record costs about 60 bytes instead of about 2 KB (measured: a first tip stores 627–1,105 bytes with the page's own records, a later tip 62–89). Every collection has a hard limit, and the ema wall has a shared budget against floods.
 - **Readable by other realms.** The hub exposes plain-value reads (`IsSupporter`, `Support`, `SupportedPages`, `GetPage`, and `Card` for any page's card). `perks/v4` builds on them, and [docs/INTEGRATE.md](docs/INTEGRATE.md) shows how to add your own.
 - **gnoweb first.** The hub and every home realm render tip, pledge and unlock buttons as gnoweb links that Adena can sign. The web app is a nicer editor and viewer on top, not a gatekeeper.
 
@@ -65,7 +65,7 @@ cd app && npm install && npm run dev
 | Ema wall (supporters-only option), reactions | Working |
 | Discover, Studio, share cards | Working |
 | Quick edits with a session key | Working |
-| Discord alerts | Working |
+| Discord alerts | Built and tested against Discord's API shape; delivery to a real channel not yet shown (needs a webhook, H-10) |
 | Telegram alerts | Built; waiting for a bot token |
 | Photo upload to IPFS | Built; waiting for a pinning account (a photo link works today) |
 | Hosted app on a public URL | Waiting for a domain; gnoweb pages work now |

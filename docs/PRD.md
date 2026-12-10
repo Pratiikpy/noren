@@ -1,7 +1,7 @@
 # Noren (暖簾): Product Requirements Document
 
 > Name: Noren (暖簾), the fabric curtain hung at a Japanese shop entrance, carrying its name and crest. It means "this is me, and I am open". Does not start with "Gno" (hackathon rule).
-> Status: draft v0.2, 2026-12-09 (v0.1 2026-12-08; v0.2 matches the prototype). The v0 scope is awaiting the owner's lock (HUMAN.md H-1). Items marked **NOT VERIFIED** must be proven before the build depends on them.
+> Status: v0.2, 2026-12-09, v0 scope locked by the owner on 2026-12-09 (F1–F15, F17, F18, F20–F26). Later changes are recorded as decisions in DECISIONS.md. Items marked **NOT VERIFIED** must be proven before the build depends on them.
 
 ## 1. One line
 
@@ -71,7 +71,7 @@
 | ID | Feature | Acceptance criteria |
 |---|---|---|
 | F14 | **Directory** | An opt-in list in the hub: newest, most supported, search by name |
-| F15 | **Card package** | `p/.../noren/card`: `Card(data) string` returns a compact markdown card that any realm can embed |
+| F15 | **Card** | A compact markdown card of any page that another realm can show. Built as `hub.Card(page)` on the hub (ADR-33), because home realms are private and cannot be imported |
 | F16 | **On-chain life block** | An auto section: packages and realms the user published (from gnoweb contributions or `vm/qpaths`), badges held, pages supported |
 | F17 | **Alerts** | The hub emits events (`Tip`, `Guestbook`, `Pledge`). An off-chain bot reads the tx-indexer and DMs the owner on Telegram or Discord (opt-in) |
 | F20 | **Wishlist** | Small named items with a cost and progress, showing what support buys. Bounded count |
@@ -101,9 +101,9 @@
 
 | Component | Kind | Role |
 |---|---|---|
-| `p/<ns>/noren/v0` | pure package | Profile and link types for rendering, validation (URL scheme, lengths), sanitized markdown rendering, templates, the card |
+| `p/<ns>/noren/v2` | pure package | Profile and link types for rendering, validation (URL scheme, lengths), sanitized markdown rendering, templates, the card |
 | `r/<user>/home` | user realm, generated, `private = true` | Holds **the user's own** profile as slots (moul's `r/moul/home` pattern: content and layout are avl entries; editing is a tx, not a redeploy). Owner-only crossing setters (`cur.Previous().Address() == owner`, captured in `init`). Exchanges **only strings** with the hub (private realms panic if their objects cross). New templates ship by redeploy + slot re-push, which was proven on onyx (see `VALIDATION.md`) |
-| `r/<ns>/noren` | hub realm | Directory, tips (forwarding), supporter records, guestbook, goal escrow, events. One audited place for money |
+| `r/<ns>/hub/v4` | hub realm | Directory, tips (forwarding), supporter records, guestbook, goal escrow, events. One audited place for money |
 | Web editor | off-chain (TypeScript, Adena SDK / gno-js) | Templates, live preview, draft→publish, deploy of the home realm, session keys |
 | Alert bot | off-chain (Go or TS) | Reads tx-indexer GraphQL for hub events → Telegram / Discord |
 | Share service | off-chain | OG image + redirect |
@@ -146,5 +146,5 @@
 
 ## 11. Release plan
 - **v0 (hackathon):** F1–F15, F17, F18, F20–F26 on onyx, with README and demo video (proposed; H-1).
-- **v1 (month 1 after):** mainnet, F13, F16, F19 upstream proposal.
+- **v1 (month 1 after):** mainnet, F16, F19 upstream proposal (F13 shipped in v0).
 - **Monthly:** new templates and blocks, card versions, integrations requested by projects.

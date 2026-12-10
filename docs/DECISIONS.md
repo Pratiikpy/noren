@@ -6,7 +6,7 @@ Why each technical choice was made. Each record says what was decided, why, what
 
 - **Decided:** 2026-12-08.
 - **Choice:** every fan action (tip, pledge, wish, reaction, unlock) is a direct user transaction to the Noren hub realm. A home realm never forwards a user's action to the hub.
-- **Why:** the retention prize counts only "transactions directly calling the project's realms", and "cross-realm calls from another realm do not count" ([HACKATHON.md](../../HACKATHON.md)). One audited realm also holds all the money logic.
+- **Why:** the retention prize counts only "transactions directly calling the project's realms", and "cross-realm calls from another realm do not count" (HACKATHON.md (outside this repository)). One audited realm also holds all the money logic.
 - **Rejected:** tips handled inside each user's home realm. That spreads money logic across thousands of copies, makes audits impossible, and likely doesn't count toward retention.
 - **Unproven:** whether owner edits to their own `r/<you>/home` count (assumed not).
 
@@ -398,3 +398,17 @@ Why each technical choice was made. Each record says what was decided, why, what
 - **Finding:** `/nym-doesnotexist999` answers HTTP 200 with "No page by that name yet" and `<meta name="robots" content="noindex">`. The generic 404 (`/no/such/route`) answers 404.
 - **Why:** a page route sends its static shell (nav and loading state, `[handle]/loading.tsx`) before the chain read decides whether the page exists. Once streaming has started the status is committed, so `notFound()` can only add `noindex`. This is how Next documents it. A true 404 would mean holding every page's first byte until two chain reads finish. Every real visitor would then see a blank screen for about a second instead of "Opening the curtain…".
 - **Choice:** keep streaming. Crawlers do not index the page (`noindex`), and visitors see an honest not-found page. Also from discovery: the generic 404 page now has the title "Page not found" (D-2), and a page whose name already carries the brand is not titled "Noren 暖簾 · Noren 暖簾" (D-3).
+
+## ADR-37: blocks/v1, and what the second final audit found
+
+- **Decided:** 2026-12-10, from the independent final audit (7.4, second run).
+- **Bug:** blocks/v0 treated the reaction buttons as part of the supporters section, because they sit under its heading. Hiding "Recent supporters" therefore hid reactions too on gno.land, while the app hid them separately. `p/nym-noren001/blocks/v1` treats the reaction line as its own block (tested both ways), and the home template imports it. blocks/v0 stays deployed; pages move to v1 with their next publish.
+- **Also fixed from the same audit:**
+  - The README called Discord alerts "Working" although no ping has reached a real channel (now stated, H-10).
+  - The README called a first tip about 60 bytes, the size of one packed record. A first tip measures 627–1,105 bytes.
+  - J3 quoted ≈ 0.01 GNOT for a tip. It is about 0.02 GNOT in fees, plus about 0.1 GNOT deposit on a fan's first tip, as the landing says.
+  - Stale versions and statuses in app/README, ARCHITECTURE, PRD, SECURITY, USER-JOURNEYS, HUMAN H-2 and the editor's comment.
+  - Links to files outside the repository, or internal ones, in GOAL.md and DECISIONS.md.
+  - Missing evidence for the prototype match, the hub v4 move, hidden blocks and quick edits, now in docs/evidence.
+  - Proxy realms on the wall and reactions, now S-28.
+- **Showcase:** Fan Test's page carries test content written by the journeys (a timestamped bio, `example.com` links, and a GitHub avatar that belongs to someone else). It is reset to clean content when the QA run ends, because the journeys write to it.

@@ -27,8 +27,8 @@ Every variable is described in [.env.example](.env.example). The ones that matte
 | Variable | Default | Meaning |
 |---|---|---|
 | `NEXT_PUBLIC_CHAIN_ID`, `NEXT_PUBLIC_RPC_URL`, `NEXT_PUBLIC_GNOWEB_URL` | Onyx | The chain the app reads and asks Adena to sign on |
-| `NEXT_PUBLIC_HUB_PATH` | `gno.land/r/nym-noren001/hub/v3` | The current hub |
-| `NEXT_PUBLIC_PREVIOUS_HUB_PATHS` | `hub/v2` | Earlier hubs whose pages, unlocks and history are carried forward. Set it empty on a fresh chain |
+| `NEXT_PUBLIC_HUB_PATH` | `gno.land/r/nym-noren001/hub/v4` | The current hub |
+| `NEXT_PUBLIC_PREVIOUS_HUB_PATHS` | `hub/v3,hub/v2` | Earlier hubs whose pages, unlocks and history are carried forward. Set it empty on a fresh chain |
 | `NEXT_PUBLIC_SITE_URL` | | The public origin, used in share links |
 | `INDEXER_URL` | Onyx indexer | Studio history and alerts. Figures are checked against the chain before they are shown as final |
 | `NOREN_UNLOCK_KEY` | | 32 random bytes in base64. Seals paid-link URLs and Discord webhooks. Without it, paid links and alerts are off |

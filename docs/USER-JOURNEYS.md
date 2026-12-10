@@ -1,6 +1,6 @@
 # Noren: user journeys
 
-> Status: **v0.2, 2026-12-09**, costs updated from the Phase 0 tests. Every journey in the prototype, with its states and the copy users see. Every feature's done checks in BUILD-STATUS.md are written from this file. Finalized when Phase 0 exits.
+> Status: **v0.3, 2026-12-10**, costs from the measured table (`app/src/lib/costs.ts`). Every journey in the prototype, with its states and the copy users see. Every feature's done checks in BUILD-STATUS.md are written from this file. Finalized when Phase 0 exits.
 
 ## States every journey shares
 
@@ -22,7 +22,7 @@
 |---|---|---|---|
 | J1 | **Claim a page** | New owner | Landing, claim field (letters only, `nym-` shown) → Make with an example filled in → pick a name (5–13 letters plus 3 digits; reserved prefixes and taken names rejected) or use the address → curtain and photo → about → tip unit and price → links, goal and wishlist → "Ready to open? One signature in Adena · ≈ 1.6 GNOT of network fee and storage deposit (1.3 with an owned name)" → steps: connect, switch network, register the name, approve the page, going live → "Your page is open", with the URL, QR, Copy link and See my page. Cancel at any step: "Nothing was sent" |
 | J2 | **Edit a page** | Owner | Change anything → live preview → Publish changes. With a session key, there is no Adena pop-up. The progress ring counts steps the owner made their own |
-| J3 | **Tip** | Fan | Page → Buy <name> a <unit> → connect if needed → ×1 / ×3 / ×5 or any amount → optional public message → "You send X GNOT to @owner now. Nothing recurring. Network fee and storage ≈ 0.01 GNOT" (the exact amount comes from Adena's estimate) → Confirm in Adena → seal stamped, the owner's thank-you note shown, Share my seal. The supporter shows in "Recent supporters" and the count rises |
+| J3 | **Tip** | Fan | Page → Buy <name> a <unit> → connect if needed → ×1 / ×3 / ×5 or any amount → optional public message → "You send X GNOT to @owner now. Nothing recurring. Network fee ≈ 0.02 GNOT, plus a deposit of about 0.1 GNOT on a fan's first tip here" (the exact amount comes from Adena's estimate) → Confirm in Adena → seal stamped, the owner's thank-you note shown, Share my seal. The supporter shows in "Recent supporters" and the count rises |
 | J4 | **Back a goal** | Fan, owner | Tip with "Count it toward <goal>" → held in escrow, shown on the progress bar. At the deadline: goal met → the owner sees Withdraw; missed → each backer sees "Take my GNOT back". The owner is never able to take a missed goal's money |
 | J5 | **Wishlist** | Owner, fan | The owner lists items with costs; tips are credited to the wishlist in order of the list (exact rule settled with T-8); the bars show what support bought |
 | J6 | **Unlock a paid link** | Fan | Tap a locked link → "Unlock <label>", price, wallet line → Confirm in Adena → "Unlocked!", Open link. The link stays open for that wallet on any device after signing a challenge (T-9) |
