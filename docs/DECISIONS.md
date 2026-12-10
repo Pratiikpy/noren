@@ -378,3 +378,16 @@ Why each technical choice was made. Each record says what was decided, why, what
   - The editor's first step has the prototype's four choices and six switches, and the preview follows them.
 - **Why not in the hub:** what a page shows is the owner's presentation, which belongs in the owner's own realm (ADR-5). A hub change would also have moved every page to a new hub again.
 - **Live on onyx:** blocks/v0 `1e3c9b58…`; Noren's home on the template `89d9aa88…`. Journey jv5: Account 1 hid reactions and the ema wall through Adena (a move onto the template), then showed reactions again (`SetBlocks` only). The realm, gnoweb and the app agreed each time.
+
+## ADR-35: quick edits keep working for the header; the card follows with one approval
+
+- **Decided:** 2026-12-10, found by re-running journey J2b after hub v4.
+- **Problems:**
+  - **Card change blocked quick edits.** Since ADR-33 a publish that changes the card (name, bio, photo, curtain, social links) also calls the hub's `SetCard`. The quick-edit key is limited to the home realm (ADR-10), so the editor sent every such edit through Adena, and quick edits stopped working for the most common changes.
+  - **A race turning quick edits on.** Adena returns once the session transaction is sent. The editor read the chain at once, found no session yet, decided the key was gone, and deleted it from the browser.
+- **Considered:** an allowed path is a whole realm (`vm/exec:<path>`, gno.land/pkg/gnoland/allow_paths.go), not one function. Letting the key reach the hub would let it call `Tip` and send GNOT, breaking the promise that it only pays fees.
+- **Choice:**
+  - A quick edit publishes the page with no wallet window, as before.
+  - When the card also changed, the done screen says the card still shows the previous header and offers "Update my card", one Adena approval for `SetCard`.
+  - Turning quick edits on (and switching them off) now waits until the chain shows the change before the editor checks it.
+- **Proof:** journey J2b, run twice on onyx (once from quick edits on, once from off): turned on, a bio change published with no Adena window and read back, the card updated in one approval and read back from `hub.Card`, switched off. No console errors.

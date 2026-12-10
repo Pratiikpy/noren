@@ -56,7 +56,11 @@ type StepState = "todo" | "now" | "ok" | "bad";
 const LIVE_TIMEOUT_MS = 180_000;
 
 export function PublishDialog({ plan, onClose, onDone }: { plan: PublishPlan; onClose: () => void; onDone: (p: PublishPlan) => void }) {
-  const [quick, setQuick] = useState(plan.mode === "edit" && plan.quick && !plan.settingsChanged && !plan.cardChanged);
+  // The quick-edit key reaches only the home realm (ADR-10), so the card on
+  // the hub follows a quick edit with its own approval (ADR-35).
+  const [quick, setQuick] = useState(plan.mode === "edit" && plan.quick && !plan.settingsChanged);
+  /** The card still shows the old header after a quick edit: idle, sending, done, failed. */
+  const [card, setCardState] = useState<"none" | "behind" | "sending" | "done" | "failed">("none");
   /** Why a quick edit moved over to Adena, kept on screen while Adena is open. */
   const [notice, setNotice] = useState("");
   const labels = labelsFor(plan, quick);
@@ -92,6 +96,7 @@ export function PublishDialog({ plan, onClose, onDone }: { plan: PublishPlan; on
             memo: "noren quick edit",
             landed: async () => JSON.stringify(await getHomeFields(plan.homePath)) === JSON.stringify(content),
           });
+          if (plan.cardChanged) setCardState("behind");
         } catch (e) {
           // Expired, revoked or out of today's budget: the same edit goes
           // through Adena instead, so the owner never loses it.
@@ -114,7 +119,7 @@ export function PublishDialog({ plan, onClose, onDone }: { plan: PublishPlan; on
         mark(0, "ok");
         for (let i = 1; i < approveIndex; i++) mark(i, "ok");
         const baseBytes = plan.mode === "edit" ? contentBytes : plan.mode === "upgrade" ? storage.upgrade() : storage.claim(!!plan.register);
-        const cardText = content.name + content.bio + content.avatar + content.theme + content.social;
+        const cardText = cardTextOf(content);
         // A claim or a move counts the card in its estimate; an edit adds its change.
         const cardBytes = plan.mode === "edit" && plan.cardChanged ? storage.card(false, cardText) : 0;
         hash = await send(messages, { storageBytes: baseBytes + carriedBytes + cardBytes, memo: "noren publish" });
@@ -184,6 +189,25 @@ export function PublishDialog({ plan, onClose, onDone }: { plan: PublishPlan; on
               <a className="btn sm" href={gnowebUrl} target="_blank" rel="noopener noreferrer">On gno.land ↗</a>
               <button className="btn sm" type="button" onClick={onClose}>Keep editing</button>
             </div>
+            {card !== "none" && (
+              <div className="carry" role="status" style={{ marginTop: 12 }}>
+                {card === "done" ? (
+                  <><b>Your card is up to date</b>, so other projects show your new name and photo too.</>
+                ) : (
+                  <>
+                    <b>One more step for your card.</b> Other projects on gno.land show your page&apos;s card from the Noren hub, which your quick-edit key can&apos;t reach. It still shows your previous name, bio or photo until you approve this once in Adena.
+                    {card === "failed" && <span className="hint" role="alert"> That didn&apos;t go through; try again.</span>}
+                    <div className="pbtns" style={{ marginTop: 8 }}>
+                      <button className="btn b-shu sm" type="button" disabled={card === "sending"} onClick={() => {
+                        setCardState("sending");
+                        send([setCard(plan.owner, toContent(plan.draft))], { storageBytes: storage.card(false, cardTextOf(toContent(plan.draft))), memo: "noren card" })
+                          .then(() => setCardState("done"), () => setCardState("failed"));
+                      }}>{card === "sending" ? "Confirm in Adena…" : "Update my card"}</button>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
             <p className="pnote">Tips already work. They go straight to your wallet. {tx && <>Transaction <code className="mono">{tx.slice(0, 10)}…</code></>}</p>
             <p className="pnote" style={{ fontSize: 12 }}>Also at <a href={appUrl}>{appUrl.replace(/^https?:\/\//, "")}</a></p>
           </div>
@@ -223,4 +247,9 @@ async function waitLive(plan: PublishPlan, expectedName: string): Promise<void> 
     throw new Error("The transaction went through, but gno.land's approver didn't switch your page to the new code, so it won't look again by itself. Press Try again to send it once more: it costs only the network fee, and your page keeps working meanwhile.");
   }
   throw new Error("The transaction went through, but gno.land hasn't enabled the page yet. It usually takes a minute; refresh this page in a little while.");
+}
+
+/** The text the card stores, for its storage estimate. */
+function cardTextOf(c: { name: string; bio: string; avatar: string; theme: string; social: string }): string {
+  return c.name + c.bio + c.avatar + c.theme + c.social;
 }

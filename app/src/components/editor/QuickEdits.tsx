@@ -18,6 +18,7 @@ import {
   DEFAULT_SESSION_DAYS,
   forgetLocal,
   prepareSession,
+  waitForSessions,
   revokeAllSessionsMessage,
   revokeSessionMessage,
   SESSION_DAYS,
@@ -101,12 +102,14 @@ export function QuickEdits({ owner, homePath, onChange }: { owner: string; homeP
     act(async () => {
       await send([revokeSessionMessage(owner, s.pubKey)], { memo: "noren quick edits off" });
       if (s.here) await forgetLocal(owner);
+      await waitForSessions(owner, (list) => !list.includes(s.address));
     }, s.here ? "Quick edits are off" : "That key is switched off");
 
   const revokeAll = () =>
     act(async () => {
       await send([revokeAllSessionsMessage(owner)], { memo: "noren quick edits off" });
       await forgetLocal(owner);
+      await waitForSessions(owner, (list) => list.length === 0);
     }, "Every quick-edit key is switched off");
 
   if (!view) return <p className="hint">Checking quick edits…</p>;

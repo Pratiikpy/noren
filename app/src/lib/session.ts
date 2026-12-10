@@ -215,6 +215,30 @@ export async function prepareSession(master: string, homePath: string, expiresAt
 /** After Adena confirmed: the pending key becomes the one this browser uses. */
 export async function confirmSession(master: string): Promise<void> {
   await promotePending(master);
+  // Adena returns once the transaction is sent, which can be a block before
+  // the chain lists the new key. Checking at once would find no session and
+  // throw away a key that is about to be valid, so wait for it first.
+  const row = await readSlot(master);
+  if (row) await waitForSessions(master, (list) => list.includes(row.address));
+}
+
+/** How long to wait for the chain to show a session change, and how often to look. */
+const SESSION_WAIT_MS = 60_000;
+const SESSION_POLL_MS = 1_500;
+
+/**
+ * Waits until the chain's session list for master satisfies ok, or the wait
+ * runs out (the caller then reads the chain as it is). Read errors count as
+ * "not yet".
+ */
+export async function waitForSessions(master: string, ok: (addresses: string[]) => boolean): Promise<boolean> {
+  const until = Date.now() + SESSION_WAIT_MS;
+  for (;;) {
+    const list = await (await provider()).getSessions(master).catch(() => null);
+    if (list && ok(list.map((s) => s.address))) return true;
+    if (Date.now() >= until) return false;
+    await new Promise((r) => setTimeout(r, SESSION_POLL_MS));
+  }
 }
 
 /** After Adena refused or failed: drop the pending key; the active one is untouched. */
