@@ -84,7 +84,9 @@ p{margin:0}
 .msheet a.it{display:flex;justify-content:space-between;padding:13px 6px;border-bottom:1px solid var(--hair);text-decoration:none;font-family:var(--round);font-weight:800;font-size:17px}
 
 .view{display:none}.view.on{display:block;animation:vin .45s ease}
-@keyframes vin{from{opacity:0;transform:translateY(10px)}}
+/* A slide only: text at opacity 0 does not count as painted, so a fade from 0
+   held back the largest paint by the length of the fade (6.2b). */
+@keyframes vin{from{transform:translateY(10px)}}
 
 /* Koban */
 .koban{display:block;line-height:0}

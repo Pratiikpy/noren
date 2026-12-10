@@ -16,23 +16,27 @@
 // session address on the signature. Adena creates only secp256k1 session keys
 // (an Ed25519 key is refused with INVALID_FORMAT), so the key is secp256k1.
 
-import { decodeTxMessages, GnoWallet, MsgCall, type SessionAccountInfo } from "@gnolang/gno-js-client";
-import {
-  PubKeySecp256k1,
-  SessionExpiredError,
-  SessionNotAllowedError,
-  SessionNotFoundError,
-  TM2Error,
-  TransactionEndpoint,
-  Tx,
-  UnknownAddressError,
-} from "@gnolang/tm2-js-client";
-import { sha256 } from "@noble/hashes/sha2.js";
-import { secp256k1 } from "@noble/curves/secp256k1.js";
+import type { SessionAccountInfo } from "@gnolang/gno-js-client";
+import type { Tx } from "@gnolang/tm2-js-client";
 
 import { provider } from "./chain";
 import { depositUgnot, UGNOT_PER_KILOGAS } from "./costs";
 import { clearSlot, promotePending, readSlot, sealPending, unseal, type StoredSession } from "./session-store";
+
+/**
+ * The wallet, protobuf and curve libraries, about 280 KB compressed. They are
+ * loaded the first time quick edits are turned on or used, so the editor does
+ * not download them on every visit (6.2b).
+ */
+export type Tm2 = typeof import("@gnolang/tm2-js-client");
+function libs() {
+  return Promise.all([
+    import("@gnolang/gno-js-client"),
+    import("@gnolang/tm2-js-client"),
+    import("@noble/hashes/sha2.js"),
+    import("@noble/curves/secp256k1.js"),
+  ]).then(([gno, tm2, hashes, curves]) => ({ gno, tm2, sha256: hashes.sha256, secp256k1: curves.secp256k1 }));
+}
 import type { SessionMessage } from "./tx";
 
 /** ADR-10: 0.5 GNOT per day, for network fees and storage only. */
@@ -81,7 +85,9 @@ function b64(bytes: Uint8Array): string {
  */
 export function sessionKeyValue(compressedPubKey: Uint8Array): string {
   if (compressedPubKey.length !== 33) throw new Error("expected a 33-byte compressed secp256k1 key");
-  return b64(PubKeySecp256k1.encode({ key: compressedPubKey }).finish());
+  // The message has one field: key (field 1, length-delimited), so its bytes
+  // are 0x0a, the length, then the key. Tested against the library's encoder.
+  return b64(Uint8Array.from([0x0a, compressedPubKey.length, ...compressedPubKey]));
 }
 
 /** The single path a Noren session may call: the owner's home realm. */
@@ -191,6 +197,8 @@ export async function sessionStatus(master: string, homePath: string): Promise<S
  * holds a live one, revoke it in the same signature so no orphan stays behind.
  */
 export async function prepareSession(master: string, homePath: string, expiresAt: number): Promise<SessionMessage[]> {
+  const { gno, secp256k1 } = await libs();
+  const { GnoWallet } = gno;
   const priv = secp256k1.utils.randomSecretKey();
   try {
     const pubKey = sessionKeyValue(secp256k1.getPublicKey(priv, true));
@@ -222,15 +230,16 @@ export async function forgetLocal(master: string): Promise<void> {
 // ---------- signing an edit ----------
 
 /** The chain's own words for a failed transaction: the realm's panic, or the log's first line. */
-function chainText(e: unknown): string {
-  const log = e instanceof TM2Error ? (e.log ?? "") : "";
+function chainText(e: unknown, t: Tm2): string {
+  const log = e instanceof t.TM2Error ? (e.log ?? "") : "";
   const all = `${e instanceof Error ? e.message : String(e)}\n${log}`;
   const panic = /panic: ([^\n"\\]+)/.exec(all);
   return panic ? panic[1].trim() : "";
 }
 
-/** Sorts a chain error into what the editor should do. */
-export function classify(e: unknown): SessionError {
+/** Sorts a chain error into what the editor should do. t is the loaded tm2 library. */
+export function classify(e: unknown, t: Tm2): SessionError {
+  const { SessionExpiredError, SessionNotAllowedError, SessionNotFoundError, UnknownAddressError } = t;
   if (e instanceof SessionError) return e;
   if (e instanceof SessionExpiredError) return new SessionError("gone", "Quick edits have expired, so this edit goes through Adena.");
   if (e instanceof SessionNotFoundError || e instanceof UnknownAddressError) return new SessionError("gone", "Quick edits were turned off for this page, so this edit goes through Adena.");
@@ -241,11 +250,11 @@ export function classify(e: unknown): SessionError {
       ? new SessionError("budget", "Today's quick-edit budget is used up, so this edit goes through Adena.")
       : new SessionError("gone", "Quick edits can't make this change, so it goes through Adena.");
   }
-  return new SessionError("failed", chainText(e) || "The edit didn't go through. Nothing was saved.");
+  return new SessionError("failed", chainText(e, t) || "The edit didn't go through. Nothing was saved.");
 }
 
-function txHash(tx: Tx): string {
-  return Array.from(sha256(Tx.encode(tx).finish()), (b) => b.toString(16).padStart(2, "0")).join("").toUpperCase();
+function txHash(tx: Tx, t: Tm2, sha256: (b: Uint8Array) => Uint8Array): string {
+  return Array.from(sha256(t.Tx.encode(tx).finish()), (b) => b.toString(16).padStart(2, "0")).join("").toUpperCase();
 }
 
 /**
@@ -287,6 +296,8 @@ export async function sendWithSession(
     await clearSlot(master);
     throw new SessionError("gone", "This browser can't open its quick-edit key any more, so this edit goes through Adena.");
   }
+  const { gno, tm2, sha256 } = await libs();
+  const { GnoWallet, MsgCall, decodeTxMessages } = gno;
   try {
     const wallet = await GnoWallet.fromPrivateKey(priv);
     const prov = await provider();
@@ -312,7 +323,7 @@ export async function sendWithSession(
     try {
       gas = Math.ceil(Number(await prov.estimateGas(await sign(SIMULATION_GAS))) * GAS_HEADROOM);
     } catch (e) {
-      throw await settle(master, classify(e));
+      throw await settle(master, classify(e, tm2));
     }
     const fee = Math.ceil((gas / 1000) * UGNOT_PER_KILOGAS);
     if (fee + deposit > budgetOf(live, now).left) {
@@ -320,13 +331,13 @@ export async function sendWithSession(
     }
     const tx = await sign(gas);
     try {
-      const res = await wallet.sendTransaction(tx, TransactionEndpoint.BROADCAST_TX_COMMIT);
+      const res = await wallet.sendTransaction(tx, tm2.TransactionEndpoint.BROADCAST_TX_COMMIT);
       return String(res.hash);
     } catch (e) {
       // A network error after the node took the transaction: check the chain
       // before saying nothing was saved, so a retry does not publish twice.
-      if (!(e instanceof TM2Error) && opts.landed && (await opts.landed().catch(() => false))) return txHash(tx);
-      throw await settle(master, classify(e));
+      if (!(e instanceof tm2.TM2Error) && opts.landed && (await opts.landed().catch(() => false))) return txHash(tx, tm2, sha256);
+      throw await settle(master, classify(e, tm2));
     }
   } finally {
     priv.fill(0);

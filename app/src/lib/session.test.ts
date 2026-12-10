@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import * as tm2 from "@gnolang/tm2-js-client";
 import { PubKeySecp256k1, SessionExpiredError, SessionNotAllowedError, SessionNotFoundError, TM2Error } from "@gnolang/tm2-js-client";
 
 import { allowPathFor, budgetOf, classify, createSessionMessage, revokeSessionMessage, SESSION_SPEND_UGNOT, sessionKeyValue } from "./session";
@@ -48,13 +49,13 @@ describe("quick-edit sessions (ADR-10)", () => {
   });
 
   it("sorts chain errors by type and the chain's log, not by class names (they are minified in production)", () => {
-    expect(classify(new SessionNotAllowedError("session spend limit would be exceeded: attempted=900ugnot")).kind).toBe("budget");
-    expect(classify(new SessionNotAllowedError("msg vm/exec:gno.land/r/x/hub not permitted by session AllowPaths")).kind).toBe("gone");
-    expect(classify(new SessionExpiredError("session expired")).kind).toBe("gone");
-    expect(classify(new SessionNotFoundError()).kind).toBe("gone");
-    const panic = classify(new TM2Error("internal error", "VM call panic: only the page owner can edit this page\nstack..."));
+    expect(classify(new SessionNotAllowedError("session spend limit would be exceeded: attempted=900ugnot"), tm2).kind).toBe("budget");
+    expect(classify(new SessionNotAllowedError("msg vm/exec:gno.land/r/x/hub not permitted by session AllowPaths"), tm2).kind).toBe("gone");
+    expect(classify(new SessionExpiredError("session expired"), tm2).kind).toBe("gone");
+    expect(classify(new SessionNotFoundError(), tm2).kind).toBe("gone");
+    const panic = classify(new TM2Error("internal error", "VM call panic: only the page owner can edit this page\nstack..."), tm2);
     expect(panic.kind).toBe("failed");
     expect(panic.message).toBe("only the page owner can edit this page");
-    expect(classify(new TypeError("fetch failed")).kind).toBe("failed");
+    expect(classify(new TypeError("fetch failed"), tm2).kind).toBe("failed");
   });
 });

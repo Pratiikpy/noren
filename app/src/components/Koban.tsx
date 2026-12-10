@@ -3,7 +3,7 @@
 // Koban, Noren's maneki-neko, ported from the prototype. Four faces, a waving
 // paw, and eyes that can follow the pointer.
 
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useRef } from "react";
 
 export type Face = "normal" | "happy" | "wink" | "worried";
 
@@ -62,8 +62,6 @@ type KobanProps = {
 };
 
 export function Koban({ face = "normal", track = false, hop = 0, className, style }: KobanProps) {
-  const raw = useId().replace(/[^a-zA-Z0-9]/g, "");
-  const kb = `kb${raw}`, kk = `kk${raw}`, kg = `kg${raw}`;
   const root = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
@@ -93,51 +91,12 @@ export function Koban({ face = "normal", track = false, hop = 0, className, styl
   return (
     <span ref={root} className={`koban${className ? ` ${className}` : ""}`} style={style} aria-hidden="true">
       <span className="kb">
+      {/* The body and paw are drawn once per page, in the sprite (Sprite.tsx);
+          only the face is inline, so the eyes can follow the pointer. */}
       <svg viewBox="0 0 200 206">
-        <defs>
-          <radialGradient id={kb} cx=".38" cy=".3" r=".85">
-            <stop offset="0" stopColor="#ffffff" />
-            <stop offset=".65" stopColor="#fff8f1" />
-            <stop offset="1" stopColor="#f3e0d2" />
-          </radialGradient>
-          <radialGradient id={kk} cx=".5" cy=".5" r=".5">
-            <stop offset="0" stopColor="#ff9fb2" stopOpacity=".95" />
-            <stop offset="1" stopColor="#ff9fb2" stopOpacity="0" />
-          </radialGradient>
-          <radialGradient id={kg} cx=".35" cy=".3" r=".8">
-            <stop offset="0" stopColor="#fff2b8" />
-            <stop offset=".6" stopColor="#f6c94a" />
-            <stop offset="1" stopColor="#c48f14" />
-          </radialGradient>
-        </defs>
-        <ellipse cx="100" cy="198" rx="62" ry="7" fill="#2a2440" opacity=".12" />
-        <g className="body">
-          <path d="M40 156 C40 118 62 104 100 104 C138 104 160 118 160 156 C160 184 138 194 100 194 C62 194 40 184 40 156Z" fill={`url(#${kb})`} stroke="#2a2440" strokeWidth="5" />
-          <path d="M150 170 C176 168 182 146 170 136" fill="none" stroke="#2a2440" strokeWidth="10" strokeLinecap="round" />
-          <path d="M150 170 C176 168 182 146 170 136" fill="none" stroke="#fff" strokeWidth="4" strokeLinecap="round" />
-          <ellipse cx="128" cy="160" rx="21" ry="26" fill={`url(#${kg})`} stroke="#2a2440" strokeWidth="4" />
-          <path d="M114 148 L142 148 M112 160 L144 160 M114 172 L142 172" stroke="#c48f14" strokeWidth="2.5" strokeLinecap="round" />
-          <ellipse cx="121" cy="146" rx="4" ry="6" fill="#fff" opacity=".7" />
-          <ellipse cx="146" cy="152" rx="13" ry="11" fill={`url(#${kb})`} stroke="#2a2440" strokeWidth="4" />
-          <path d="M28 52 L30 14 L66 38Z" fill={`url(#${kb})`} stroke="#2a2440" strokeWidth="5" strokeLinejoin="round" />
-          <path d="M36 44 L37 24 L56 37Z" fill="#ffb7c8" />
-          <path d="M172 52 L170 14 L134 38Z" fill={`url(#${kb})`} stroke="#2a2440" strokeWidth="5" strokeLinejoin="round" />
-          <path d="M164 44 L163 24 L144 37Z" fill="#ffb7c8" />
-          <ellipse cx="100" cy="80" rx="74" ry="56" fill={`url(#${kb})`} stroke="#2a2440" strokeWidth="5" />
-          <path d="M150 46 C156 40 164 42 166 50 C160 48 154 50 150 54Z" fill="#f6a23a" stroke="#2a2440" strokeWidth="3" />
-          <path d="M40 52 C46 44 56 44 60 52 C54 50 46 52 42 58Z" fill="#2a2440" opacity=".85" />
-          <ellipse cx="66" cy="56" rx="16" ry="8" fill="#fff" opacity=".9" transform="rotate(-24 66 56)" />
-          <ellipse cx="60" cy="100" rx="15" ry="9" fill={`url(#${kk})`} />
-          <ellipse cx="140" cy="100" rx="15" ry="9" fill={`url(#${kk})`} />
-          <g stroke="#2a2440" strokeWidth="2.5" strokeLinecap="round" opacity=".5">
-            <path d="M40 92 L22 88 M40 100 L22 102 M160 92 L178 88 M160 100 L178 102" />
-          </g>
-          <g className="face">
-            <FaceMarks face={face} />
-          </g>
-          <path d="M58 124 Q100 140 142 124 L142 134 Q100 150 58 134Z" fill="#df4a3d" stroke="#2a2440" strokeWidth="3.5" strokeLinejoin="round" />
-          <circle cx="100" cy="144" r="9" fill={`url(#${kg})`} stroke="#2a2440" strokeWidth="3.5" />
-          <path d="M100 146 L100 151" stroke="#2a2440" strokeWidth="2.5" strokeLinecap="round" />
+        <use href="#koban-body" />
+        <g className="face">
+          <FaceMarks face={face} />
         </g>
       </svg>
       {/* The paw is its own layer over the body, in the same coordinates, so
@@ -145,8 +104,7 @@ export function Koban({ face = "normal", track = false, hop = 0, className, styl
           animating it inside the SVG restyled the whole page every frame. */}
       <span className="pawl">
         <svg viewBox="0 0 200 206">
-          <path d="M44 150 C30 132 30 110 40 98 C50 88 66 94 66 110 C66 124 60 138 58 150Z" fill={`url(#${kb})`} stroke="#2a2440" strokeWidth="5" strokeLinejoin="round" />
-          <path d="M42 104 C46 100 52 100 56 104" fill="none" stroke="#ffb7c8" strokeWidth="4" strokeLinecap="round" />
+          <use href="#koban-paw" />
         </svg>
       </span>
       </span>
