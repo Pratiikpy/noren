@@ -23,7 +23,7 @@ A *noren* is the fabric curtain hung over a shop door in Japan to show the shop 
 | [`gno.land/p/nym-noren001/noren/v1`](https://onyx.testnets.gno.land/p/nym-noren001/noren/v1) | pure package | Types, limits, validation, the five curtains and five layouts, link groups, social links, escaped page and card rendering |
 | [`gno.land/p/nym-noren001/page/v2`](https://onyx.testnets.gno.land/p/nym-noren001/page/v2) | pure package | A home realm's content (name, bio, photo, curtain, links, social links, layout): owner-only `Set` and `Publish`, every field checked |
 | [`gno.land/r/nym-noren001/hub/v3`](https://onyx.testnets.gno.land/r/nym-noren001/hub/v3) | realm | Everything that touches money or the community: pages, tips, goals and escrow, wishlist, paid-link records, ema wall, reactions, seals, directory |
-| `gno.land/r/<you>/home` | realm, one per user | That user's page; its `Card()` lets any realm show it. Example: [`r/nym-noren001/home`](https://onyx.testnets.gno.land/r/nym-noren001/home), shown at [`/u/nym-noren001`](https://onyx.testnets.gno.land/u/nym-noren001) |
+| `gno.land/r/<you>/home` | realm, one per user | That user's page. Example: [`r/nym-noren001/home`](https://onyx.testnets.gno.land/r/nym-noren001/home), shown at [`/u/nym-noren001`](https://onyx.testnets.gno.land/u/nym-noren001) |
 | [`gno.land/r/nym-noren001/perks/v3`](https://onyx.testnets.gno.land/r/nym-noren001/perks/v3) | realm | An example of building on Noren: a supporters-only corner that imports the hub's read API |
 
 Earlier versions (`hub/v2`, `noren/v0`, `page/v0` and `v1`, `perks/v0`–`v2`) stay on chain, and pages carry their settings forward. Gno realm paths are immutable, so each change ships as a new version ([docs/DECISIONS.md](docs/DECISIONS.md), ADR-15 and ADR-28).
@@ -69,7 +69,8 @@ cd app && npm install && npm run dev
 | Telegram alerts | Built; waiting for a bot token |
 | Photo upload to IPFS | Built; waiting for a pinning account (a photo link works today) |
 | Hosted app on a public URL | Waiting for a domain; gnoweb pages work now |
-| Link groups and archive, editing a link in place, social logos, five layouts, a card other realms can read | Working (noren/v1, page/v2) |
+| Link groups and archive, editing a link in place, social logos, five layouts | Working (noren/v1, page/v2) |
+| A card of any page that other realms can show | In progress (hub v4) |
 
 ## Licence
 
