@@ -391,3 +391,10 @@ Why each technical choice was made. Each record says what was decided, why, what
   - When the card also changed, the done screen says the card still shows the previous header and offers "Update my card", one Adena approval for `SetCard`.
   - Turning quick edits on (and switching them off) now waits until the chain shows the change before the editor checks it.
 - **Proof:** journey J2b, run twice on onyx (once from quick edits on, once from off): turned on, a bio change published with no Adena window and read back, the card updated in one approval and read back from `hub.Card`, switched off. No console errors.
+
+## ADR-36: an unknown page answers 200 with noindex while it streams
+
+- **Decided:** 2026-12-10, from QA discovery (D-1).
+- **Finding:** `/nym-doesnotexist999` answers HTTP 200 with "No page by that name yet" and `<meta name="robots" content="noindex">`. The generic 404 (`/no/such/route`) answers 404.
+- **Why:** a page route sends its static shell (nav and loading state, `[handle]/loading.tsx`) before the chain read decides whether the page exists. Once streaming has started the status is committed, so `notFound()` can only add `noindex`. This is how Next documents it. A true 404 would mean holding every page's first byte until two chain reads finish. Every real visitor would then see a blank screen for about a second instead of "Opening the curtain…".
+- **Choice:** keep streaming. Crawlers do not index the page (`noindex`), and visitors see an honest not-found page. Also from discovery: the generic 404 page now has the title "Page not found" (D-2), and a page whose name already carries the brand is not titled "Noren 暖簾 · Noren 暖簾" (D-3).

@@ -1,6 +1,9 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 
 import { Koban } from "@/components/Koban";
+
+export const metadata: Metadata = { title: "Page not found", robots: { index: false } };
 
 /** Any address on the site that leads nowhere. */
 export default function NotFound() {

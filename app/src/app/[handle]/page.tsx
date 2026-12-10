@@ -20,7 +20,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const page = await resolveOnce(decodeURIComponent(handle)).catch(() => null);
   if (!page) return { title: "Page not found" };
   const name = page.fields?.name || (handle.startsWith("g1") ? `${handle.slice(0, 8)}…${handle.slice(-4)}` : handle);
-  return { title: name, description: page.fields?.bio || `${name} on Noren, a little page on gno.land.` };
+  // A page whose name already carries the brand (Noren's own) is not titled twice.
+  const title = /Noren\s*暖簾/.test(name) ? { absolute: name } : name;
+  return { title, description: page.fields?.bio || `${name} on Noren, a little page on gno.land.` };
 }
 
 export default async function HandlePage({ params }: Props) {
