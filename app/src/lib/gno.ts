@@ -22,7 +22,7 @@ export const LIMITS = {
   socials: 8,
 } as const;
 
-/** Hub limits from gno.land/r/nym-noren001/hub/v3 (hub.gno). */
+/** Hub limits from gno.land/r/nym-noren001/hub/v4 (hub.gno). */
 export const HUB = {
   minUgnot: 10_000,
   minGoalBlocks: 100,

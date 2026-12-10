@@ -63,11 +63,22 @@ export function claimMessages(args: {
     value: { creator: owner, package: { name: "home", path, files }, send: "", max_deposit: "" },
   });
   if (withSettings) msgs.push(openPage(owner, settings));
+  msgs.push(setCard(owner, content));
   return msgs;
 }
 
 export function openPage(owner: string, s: PageSettings): AdenaMessage {
   return hubCall(owner, "OpenPage", [s.unit, String(s.priceUgnot), s.thanks, String(s.listed)]);
+}
+
+/** The card other realms show for the page (hub v4 SetCard): the home page's header fields. */
+export function setCard(owner: string, c: HomeContent): AdenaMessage {
+  return hubCall(owner, "SetCard", [c.name, c.bio, c.avatar, c.theme, c.social]);
+}
+
+/** Whether two versions of a page show a different card. */
+export function cardDiffers(a: HomeContent, b: Pick<HomeContent, "name" | "bio" | "avatar" | "theme" | "social"> | null): boolean {
+  return !b || a.name !== b.name || a.bio !== b.bio || a.avatar !== b.avatar || a.theme !== b.theme || a.social !== b.social;
 }
 
 export function publish(owner: string, home: string, c: HomeContent): AdenaMessage {

@@ -32,7 +32,7 @@ export type Carry = {
  */
 export function goalStillHolds(g: Goal): boolean {
   if (g.status === "open" || g.status === "succeeded") return true;
-  if (g.status === "failed" || g.status === "cancelled") return g.raisedUgnot > g.refundedUgnot;
+  if (g.status === "failed" || g.status === "cancelled" || g.status === "unclaimed") return g.raisedUgnot > g.refundedUgnot;
   return false;
 }
 

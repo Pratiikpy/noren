@@ -1,12 +1,12 @@
 // Package home is a Noren page (暖簾), shown at gno.land/u/<name>. Its logic
-// is in gno.land/p/nym-noren001/page/v2, stored once for every page; the
+// is in gno.land/p/nym-noren001/page/v3, stored once for every page; the
 // Noren hub supplies the tips, goal, wishlist, supporters, ema wall and seals.
 package home
 
 import (
-	"gno.land/p/nym-noren001/page/v2"
+	"gno.land/p/nym-noren001/page/v3"
 
-	"gno.land/r/nym-noren001/hub/v3"
+	"gno.land/r/nym-noren001/hub/v4"
 )
 
 const homePath = "gno.land/r/nym-noren001/home"
@@ -19,7 +19,7 @@ var pg page.Page
 
 func init() {
 	// noren:content-begin
-	pg = page.New(owner, homePath, "Noren 暖簾", "Little pages on gno.land: links, tips, goals and a wall of wishes.", "", "sakura", "Noren hub\thttps://gno.land/r/nym-noren001/hub/v3", "", "")
+	pg = page.New(owner, homePath, "Noren 暖簾", "Little pages on gno.land: links, tips, goals and a wall of wishes.", "", "sakura", "Noren hub\thttps://gno.land/r/nym-noren001/hub/v4", "", "")
 	// noren:content-end
 }
 
@@ -35,7 +35,9 @@ func Publish(cur realm, name, bio, avatar, theme, links, social, layout string) 
 }
 
 // Card is a compact card of this page (photo, name, curtain, bio, social
-// links and a link to the page) that any realm can show: home.Card().
+// links and a link to the page), for clients reading it with vm/qeval. This
+// realm is private, so other realms cannot import it: they show the same card
+// from the Noren hub, hub.Card(<owner address>).
 func Card() string {
 	return pg.Card()
 }

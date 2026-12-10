@@ -1,4 +1,4 @@
-// Typed views of the Noren hub's getters (gno/r/hub/v3/reads.gno). The field
+// Typed views of the Noren hub's getters (gno/r/hub/v4/reads.gno). The field
 // lists must match the Go structs' field order exactly; views.test.ts checks
 // them against the Go source.
 
@@ -18,7 +18,7 @@ export type Recent = { fan: string; ugnot: number; message: string; height: numb
 export type Goal = {
   id: number; title: string; targetUgnot: number; raisedUgnot: number; refundedUgnot: number;
   backers: number; largestUgnot: number; deadline: number;
-  status: "open" | "succeeded" | "failed" | "withdrawn" | "cancelled";
+  status: "open" | "succeeded" | "failed" | "withdrawn" | "cancelled" | "unclaimed";
 };
 export type Wish = { name: string; icon: string; costUgnot: number; coveredUgnot: number };
 export type PaidLink = { id: string; label: string; priceUgnot: number; secretHash: string; unlocks: number };

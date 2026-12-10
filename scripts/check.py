@@ -47,6 +47,10 @@ ACCEPTED: dict = {
         1,
         "the same deliberate test as page/v1, kept in page/v2 (ADR-26, ADR-31); the package itself has no hit.",
     ),
+    "current_guard gno/p/page/v3": (
+        1,
+        "the same deliberate test as page/v1, kept in page/v3 (ADR-26, ADR-33); the package itself has no hit.",
+    ),
 }
 
 

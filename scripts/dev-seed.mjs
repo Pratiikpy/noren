@@ -6,7 +6,7 @@
 
 import { refusal, startGnomcp, txHash } from "./lib/gnomcp.mjs";
 
-const HUB = process.env.NOREN_HUB ?? "gno.land/r/nym-noren001/hub/v3";
+const HUB = process.env.NOREN_HUB ?? "gno.land/r/nym-noren001/hub/v4";
 const { tool, close } = await startGnomcp({ profile: "local", client: "noren-dev-seed" });
 // gnodev's proxy answers /status before the node serves queries (a 502), so
 // keep trying for a while when the failure is the chain not answering yet.

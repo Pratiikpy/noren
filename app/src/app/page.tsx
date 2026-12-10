@@ -141,7 +141,7 @@ export default function Home() {
         <div className="steps">
           <div className="st"><div className="n">1 <small>一</small></div><b>Claim your name</b><p>Pick a free gno.land name like nym-hanamori001, or just use your address. Connect Adena.</p></div>
           <div className="st"><div className="n">2 <small>二</small></div><b>Dress your curtain</b><p>Colours, photo, links, a goal. The preview updates as you type.</p></div>
-          <div className="st"><div className="n">3 <small>三</small></div><b>Open your page</b><p>One signature and about 1.3 GNOT of network fee and storage deposit with a new name (about 1.05 with a name you already have). Live in about a minute.</p></div>
+          <div className="st"><div className="n">3 <small>三</small></div><b>Open your page</b><p>One signature and about 1.6 GNOT of network fee and storage deposit with a new name (about 1.3 with a name you already have). Live in about a minute.</p></div>
         </div>
         <TryIt />
       </div></section>
@@ -181,8 +181,8 @@ export default function Home() {
             <b>What gno.land charges</b><p>These go to the network, not to Noren. Measured on the gno.land testnet.</p>
             <div className="cost">
               <span>Register a nym name</span><b>free</b>
-              <span>Open your page with a new name (network fee + storage deposit)</span><b>≈ 1.3 GNOT</b>
-              <span>…or with a gno.land name you already have</span><b>≈ 1.05 GNOT</b>
+              <span>Open your page with a new name (network fee + storage deposit)</span><b>≈ 1.6 GNOT</b>
+              <span>…or with a gno.land name you already have</span><b>≈ 1.3 GNOT</b>
               <span>A tip, wish or reaction (network fee)</span><b>≈ 0.02 GNOT</b>
             </div>
             <p style={{ marginTop: 12 }}>Visitors pay the small network fee for their own tips and wishes. A fan&apos;s first tip on a page also stores their supporter record, a deposit of about 0.1 GNOT. Measured on the gno.land testnet.</p>

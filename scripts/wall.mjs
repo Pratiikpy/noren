@@ -21,7 +21,7 @@ if (!ownerKey || !supporterKey || !outsiderKey) {
   console.error("usage: node scripts/wall.mjs <owner key> <supporter key> <outsider key>");
   process.exit(2);
 }
-const HUB = process.env.NOREN_HUB ?? "gno.land/r/nym-noren001/hub/v3";
+const HUB = process.env.NOREN_HUB ?? "gno.land/r/nym-noren001/hub/v4";
 const BUDGET = 10; // hub v3 EmaOpenPerWindow
 const FLOOD = Array.from({ length: BUDGET + 1 }, (_, i) => `wall${i + 1}`);
 const GAS_MONEY = 1_000_000; // ugnot per throwaway wallet: one wish's fee and storage, swept back after

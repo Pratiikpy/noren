@@ -6,15 +6,17 @@
 // outcome it must produce; the run fails if any differs.
 //
 // Usage: node scripts/hostile.mjs [profile]   (default: testnet)
-// Hub: NOREN_HUB, default gno.land/r/nym-noren001/hub/v3.
-// Keys: gnomcp's "default" (owns Noren's page, hub admin), "fan", "fan3".
-// State it needs on that hub: Fan Test's page with an open goal and the paid
-// link "brush-pack…" (any price); Noren's page with no goal.
+// Hub: NOREN_HUB, default gno.land/r/nym-noren001/hub/v4 (the admin, site and
+// card cases are v4's; earlier hubs are covered by this script's history).
+// Keys: gnomcp's "default" (owns Noren's page, hub admin), "fan", "fan2" (an
+// unlisted page with no goal) and "fan3" (no page).
+// State it needs on that hub: Fan Test's page with an open goal and a paid
+// link (any id and price).
 
 import { refusal, startGnomcp } from "./lib/gnomcp.mjs";
 
 const profile = process.argv[2] ?? "testnet";
-const HUB = process.env.NOREN_HUB ?? "gno.land/r/nym-noren001/hub/v3";
+const HUB = process.env.NOREN_HUB ?? "gno.land/r/nym-noren001/hub/v4";
 const FAN_TEST = "g15xvy5ahp06k54q3acne7z4vlsee9h6ec2yf8ey"; // a page with an open goal and a paid link
 const NOREN = "g176nfw8ucuyrv7kpdzjqugx4zvuj8g2f8dwud5d"; // Noren's page, owned by the default key
 const NO_PAGE = "g1fkehhutgkcl8mk3lzzjqmjp245jx6nnd23gjm3"; // fan3: a wallet with no page
@@ -24,7 +26,7 @@ const { tool, close } = await startGnomcp({ profile, client: "noren-hostile" });
 // The paid link's live hash, so the price case is judged on price alone.
 const linkView = await tool("gno_eval", { path: HUB, expr: `GetPage("${FAN_TEST}")` });
 const hash = /"?([0-9a-f]{64})"?/.exec(linkView.text)?.[1] ?? "";
-const linkId = /brush-pack[a-z0-9-]*/.exec(linkView.text)?.[0] ?? "";
+const linkId = /\(struct\{\("([a-z0-9-]+)" string\),\("[^"]*" string\),\(\d+ int64\),\("[0-9a-f]{64}" string\)/.exec(linkView.text)?.[1] ?? "";
 // The link's price and the open goal's number, read live, so each case tests what it says.
 const price = Number(new RegExp(`\\("${linkId}" string\\),\\("[^"]*" string\\),\\((\\d+) int64\\)`).exec(linkView.text)?.[1] ?? NaN);
 // GoalView: ID, Title, Target, Raised, Refunded, Backers, Largest, Deadline, Status.
@@ -48,11 +50,11 @@ const cases = [
   C("fan", "Tip", [FAN_TEST, "hi\n# fake heading"], "1000000ugnot", /line breaks or control characters/, "a message that breaks the markdown"),
   C("fan", "Tip", [FAN_TEST, "x".repeat(200)], "1000000ugnot", /too long/, "an overlong message"),
   // Goals.
-  C("fan", "Pledge", [NOREN, ""], "1000000ugnot", /no open goal/, "a pledge to a page without a goal"),
-  C("fan", "Refund", [FAN_TEST, String(goalId)], "", /refunds open only when a goal is missed or cancelled/, "a refund from a goal still running"),
+  C("fan", "Pledge", [NO_PAGE, ""], "1000000ugnot", /there is no Noren page for/, "a pledge to a wallet that has no page"),
+  C("fan", "Refund", [FAN_TEST, String(goalId)], "", /refunds open only when a goal is missed, cancelled or never withdrawn/, "a refund from a goal still running"),
   C("fan", "Refund", [FAN_TEST, "99"], "", /no such goal/, "a refund from a goal that never existed"),
   C("fan", "Withdraw", [], "", /there is no Noren page for/, "a withdraw by a wallet with no page"),
-  C("default", "SetGoal", ["Too short", "1000000", "5"], "", /between 100 and 3,600,000 blocks/, "a goal that ends almost at once"),
+  C("fan2", "SetGoal", ["Too short", "1000000", "5"], "", /between 100 and 3,600,000 blocks/, "a goal that ends almost at once"),
   C("default", "SetGoal", ["Pay me", "1000000", "1000"], "5ugnot", /takes no coins/, "coins attached to setting a goal"),
   // Paid links.
   C("fan", "Unlock", [FAN_TEST, linkId, wrongHash], `${price}ugnot`, /changed since you opened it/, "an unlock pinned to a hash the owner never set"),
@@ -74,10 +76,20 @@ const cases = [
   C("default", "SetEmaWall", ["true"], "5ugnot", /takes no coins/, "coins attached to the wall switch"),
   // Admin.
   C("fan", "SetFrozen", ["true"], "", /only the hub admin can do this/, "a non-admin freezing the hub"),
-  C("fan", "TransferAdmin", [NO_PAGE], "", /only the hub admin can do this/, "a non-admin taking the hub"),
-  C("fan", "SetSite", ["https://evil.example"], "", /only the hub admin can do this/, "a non-admin pointing paid links at another site"),
-  C("default", "SetSite", ["http://noren.example"], "", /https:\/\/ address without a trailing slash/, "a site that is not https"),
-  C("default", "SetSite", ["https://noren.example/x\"onclick"], "", /site: |https:\/\/ address/, "a site that would break out of the button"),
+  C("fan", "ProposeAdmin", [NO_PAGE], "", /only the hub admin can do this/, "a non-admin offering the hub to someone"),
+  C("fan", "AcceptAdmin", [], "", /the admin role was not offered to you/, "taking the admin role without an offer"),
+  C("fan", "ProposeSite", ["https://evil.example"], "", /only the hub admin can do this/, "a non-admin pointing paid links at another site"),
+  C("fan", "ClearSite", [], "", /only the hub admin can do this/, "a non-admin clearing the site"),
+  C("fan", "ApplySite", [], "", /no site address is waiting/, "applying a site change nobody proposed"),
+  C("default", "ProposeSite", ["http://noren.example"], "", /https:\/\/ address without a trailing slash/, "a site that is not https"),
+  C("default", "ProposeSite", ["https://noren.example/x\"onclick"], "", /site: |https:\/\/ address/, "a site that would break out of the button"),
+  C("default", "ProposeSite", ["https://noren.example"], "5ugnot", /takes no coins/, "coins attached to a site proposal"),
+  // The card (hub v4).
+  C("fan3", "SetCard", ["Eve", "", "", "sakura", ""], "", /there is no Noren page for/, "a card for a wallet with no page"),
+  C("default", "SetCard", ["Noren", "", "", "sakura", "github\thttps://evil.example"], "", /social: /, "a GitHub logo that leads elsewhere"),
+  C("default", "SetCard", ["", "", "", "sakura", ""], "", /name: /, "a card with no name"),
+  C("default", "SetCard", ["Noren", "", "https://evil.example/a.png", "sakura", ""], "", /avatar: /, "a photo from a host gnoweb will not load"),
+  C("default", "SetCard", ["Noren", "", "", "sakura", ""], "5ugnot", /takes no coins/, "coins attached to a card"),
 ];
 
 let failed = 0;

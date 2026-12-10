@@ -95,15 +95,24 @@ export const STORAGE = {
   reactRepeat: 50,
   /** A goal's pledge record, on top of the supporter part. */
   pledgeRecord: 600,
+  /**
+   * The card other realms show (hub v4 SetCard), on top of its text.
+   * Measured on onyx: the first set for Noren's page stored 1,093 bytes with
+   * about 90 bytes of text (tx ac2c2c56…); setting it again with the same
+   * text stored nothing (82c574e9…), so a later set costs about its change.
+   */
+  cardFirst: 1_050,
+  cardRepeat: 20,
 } as const;
 
 export const storage = {
   /** Opening a page, with or without registering a new name in the same signature. */
-  claim: (registersName: boolean) => STORAGE.homeCode + STORAGE.page + (registersName ? STORAGE.register : 0),
+  claim: (registersName: boolean) => STORAGE.homeCode + STORAGE.page + STORAGE.cardFirst + (registersName ? STORAGE.register : 0),
   /** Moving a page onto the current template: its code again, plus a hub page if new. */
-  upgrade: () => STORAGE.homeCode + STORAGE.page,
+  upgrade: () => STORAGE.homeCode + STORAGE.page + STORAGE.cardFirst,
   /** Publishing content; new text can only grow storage by its own size. */
   publish: (contentText: string) => STORAGE.publish + textBytes(contentText),
+  card: (firstTime: boolean, cardText: string) => (firstTime ? STORAGE.cardFirst : STORAGE.cardRepeat) + textBytes(cardText),
   tip: (firstTime: boolean, message: string) => (firstTime ? STORAGE.tipFirst : STORAGE.tipRepeat) + textBytes(message),
   /** A pledge counts as support (like a tip) and holds a per-goal record. */
   pledge: (newSupporter: boolean, firstPledge: boolean, message: string) =>

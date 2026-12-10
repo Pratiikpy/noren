@@ -1,4 +1,4 @@
-// The rules of an all-or-nothing goal, as the hub enforces them (r/hub/v3:
+// The rules of an all-or-nothing goal, as the hub enforces them (r/hub/v4:
 // SetGoal, Pledge, CancelGoal, Withdraw, Refund). Checking them here lets the
 // app explain a problem before Adena opens, instead of after the chain
 // refuses.
@@ -56,7 +56,7 @@ export function ownerGoalActions(goal: Goal | null) {
   const s = goal?.status;
   return {
     /** A new goal needs the last one finished: not open, not succeeded. */
-    canSetNew: !goal || s === "failed" || s === "cancelled" || s === "withdrawn",
+    canSetNew: !goal || s === "failed" || s === "cancelled" || s === "withdrawn" || s === "unclaimed",
     canCancel: s === "open",
     canWithdraw: s === "succeeded",
   };
@@ -64,7 +64,12 @@ export function ownerGoalActions(goal: Goal | null) {
 
 /** Whether a backer can take their pledge back from a goal. */
 export function canRefund(goal: Goal, pledgedUgnot: number): boolean {
-  return (goal.status === "failed" || goal.status === "cancelled") && pledgedUgnot > 0;
+  return isClosedWithRefunds(goal.status) && pledgedUgnot > 0;
+}
+
+/** Closed states in which backers take their pledges back. */
+export function isClosedWithRefunds(status: Goal["status"]): boolean {
+  return status === "failed" || status === "cancelled" || status === "unclaimed";
 }
 
 export type PledgeCheck = { ok: true; ugnot: number } | { ok: false; reason: string };

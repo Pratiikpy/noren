@@ -10,7 +10,7 @@ import { config } from "@/lib/config";
 import { gnot } from "@/lib/gno";
 import { depositUgnot, STORAGE, storage } from "@/lib/costs";
 import { carryMessages, carryStorageBytes, type Carry } from "@/lib/carry";
-import { claimMessages, openPage, publish } from "@/lib/tx";
+import { claimMessages, openPage, setCard, publish } from "@/lib/tx";
 import { sendWithSession, SessionError } from "@/lib/session";
 
 import { Koban, type Face } from "../Koban";
@@ -30,6 +30,8 @@ export type PublishPlan = {
   draft: Draft;
   /** Edit mode only: the hub settings (unit, price, thanks, listing) changed and must be sent too. */
   settingsChanged: boolean;
+  /** The card other realms show changes (hub v4 SetCard), or was never set. */
+  cardChanged: boolean;
   /** Edit mode only: quick edits are on, so content can be signed without Adena (F5). */
   quick: boolean;
   /** A page moving from an earlier hub: its wishlist and paid links, set in the same signature (ADR-28). */
@@ -52,7 +54,7 @@ type StepState = "todo" | "now" | "ok" | "bad";
 const LIVE_TIMEOUT_MS = 180_000;
 
 export function PublishDialog({ plan, onClose, onDone }: { plan: PublishPlan; onClose: () => void; onDone: (p: PublishPlan) => void }) {
-  const [quick, setQuick] = useState(plan.mode === "edit" && plan.quick && !plan.settingsChanged);
+  const [quick, setQuick] = useState(plan.mode === "edit" && plan.quick && !plan.settingsChanged && !plan.cardChanged);
   /** Why a quick edit moved over to Adena, kept on screen while Adena is open. */
   const [notice, setNotice] = useState("");
   const labels = labelsFor(plan, quick);
@@ -101,7 +103,7 @@ export function PublishDialog({ plan, onClose, onDone }: { plan: PublishPlan; on
         const messages = [
           ...(plan.mode !== "edit"
             ? claimMessages({ owner: plan.owner, namespace: plan.namespace, register: !!plan.register, content, settings, withSettings: plan.mode === "claim" || plan.settingsChanged })
-            : [publish(plan.owner, plan.homePath, content), ...(plan.settingsChanged ? [openPage(plan.owner, settings)] : [])]),
+            : [publish(plan.owner, plan.homePath, content), ...(plan.settingsChanged ? [openPage(plan.owner, settings)] : []), ...(plan.cardChanged ? [setCard(plan.owner, content)] : [])]),
           ...carried,
         ];
         const carriedBytes = plan.carry ? carryStorageBytes(plan.carry) : 0;
@@ -110,7 +112,10 @@ export function PublishDialog({ plan, onClose, onDone }: { plan: PublishPlan; on
         mark(0, "ok");
         for (let i = 1; i < approveIndex; i++) mark(i, "ok");
         const baseBytes = plan.mode === "edit" ? contentBytes : plan.mode === "upgrade" ? storage.upgrade() : storage.claim(!!plan.register);
-        hash = await send(messages, { storageBytes: baseBytes + carriedBytes, memo: "noren publish" });
+        const cardText = content.name + content.bio + content.avatar + content.theme + content.social;
+        // A claim or a move counts the card in its estimate; an edit adds its change.
+        const cardBytes = plan.mode === "edit" && plan.cardChanged ? storage.card(false, cardText) : 0;
+        hash = await send(messages, { storageBytes: baseBytes + carriedBytes + cardBytes, memo: "noren publish" });
       }
       setTx(hash);
       mark(approveIndex, "ok");

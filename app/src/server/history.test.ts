@@ -39,7 +39,8 @@ vi.mock("@/lib/chain", () => ({
 beforeEach(() => {
   vi.resetModules();
   process.env.NEXT_PUBLIC_HUB_PATH = V3;
-  delete process.env.NEXT_PUBLIC_PREVIOUS_HUB_PATHS;
+  // A deployment where v3 is current and v2 came before it.
+  process.env.NEXT_PUBLIC_PREVIOUS_HUB_PATHS = V2;
 });
 
 describe("history across hub versions", () => {

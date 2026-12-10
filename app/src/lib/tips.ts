@@ -1,4 +1,4 @@
-// The rules of a tip, as the hub enforces them (r/hub/v3 Tip): at least
+// The rules of a tip, as the hub enforces them (r/hub/v4 Tip): at least
 // 0.01 GNOT, a one-line public message of at most 120 characters, never to
 // your own page. Checking them here lets the sheet explain a problem before
 // Adena opens, instead of after the chain refuses.

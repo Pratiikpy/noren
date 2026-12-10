@@ -9,7 +9,8 @@ import { checkLine, checkUrl, decodeLinks, encodeLinks, gnot, LIMITS, parseGnot,
 import { checkSocial, decodeSocials, encodeSocials, guessKind, layoutOf, LAYOUTS, SOCIAL_KINDS, socialKind } from "@/lib/social";
 import { depositUgnot, feeUgnot, storage } from "@/lib/costs";
 import { homePath, isCurrentTemplate } from "@/lib/home-source";
-import { claimMessages } from "@/lib/tx";
+import type { HomeContent } from "@/lib/home-source";
+import { cardDiffers, claimMessages } from "@/lib/tx";
 import { md } from "@/lib/text";
 import { useWallet } from "@/lib/use-wallet";
 import type { HubPage } from "@/lib/views";
@@ -20,7 +21,7 @@ import { Icon } from "../Sprite";
 import { burstFrom, toast } from "../Toast";
 
 import { clearDraft, loadDraft, saveDraft, type SavedDraft } from "./draft-store";
-import { checklist, EXAMPLE_DRAFT, nymName, parseBulk, toSettings, validate, type Draft } from "./draft";
+import { checklist, EXAMPLE_DRAFT, nymName, parseBulk, toContent, toSettings, validate, type Draft } from "./draft";
 import { GoalPanel } from "./GoalPanel";
 import { PaidLinkPanel } from "./PaidLinkPanel";
 import { QuickEdits } from "./QuickEdits";
@@ -33,7 +34,8 @@ type Step = "name" | "look" | "about" | "tips" | "links";
 
 /** The wallet's page as found on chain. home says whether its home realm is
  *  missing, built from the current template, or from an older one. */
-type Existing = { name: string; homePath: string; hub: HubPage | null; home: "none" | "current" | "outdated" } | null;
+/** fields: the home page as published, to tell what a publish changes. */
+type Existing = { name: string; homePath: string; hub: HubPage | null; home: "none" | "current" | "outdated"; fields: HomeContent | null } | null;
 
 /** The most a first publish can cost: fee plus storage, from measured budgets. */
 function claimCostUgnot(registersName: boolean): number {
@@ -146,7 +148,7 @@ function PageEditor({ start }: { start: EditorStart }) {
           home = isCurrentTemplate(await getHomeSource(page.homePath), ns, address) ? "current" : "outdated";
           if (gone) return;
         }
-        setExisting({ name: page.name, homePath: page.homePath, hub: page.hub, home });
+        setExisting({ name: page.name, homePath: page.homePath, hub: page.hub, home, fields: page.fields });
         if (page.fields) {
           setDraft((d) => ({
             ...d,
@@ -346,8 +348,11 @@ function PageEditor({ start }: { start: EditorStart }) {
     const hub = existing?.hub;
     // The hub stores the thank-you note escaped (ADR-11); the draft holds it as typed.
     const settingsChanged = !hub || hub.unit !== s.unit || hub.priceUgnot !== s.priceUgnot || md(hub.thanks).trim() !== s.thanks || hub.listed !== s.listed;
+    // The card shows the header; a page on an earlier hub has none here yet.
+    const cardChanged = !hub || cardDiffers(toContent(draft), existing?.fields ?? null);
     setPlan({
       settingsChanged,
+      cardChanged,
       quick: quickOn && existing?.home === "current" && acc.address === address,
       mode: !existing || existing.home === "none" ? "claim" : existing.home === "outdated" ? "upgrade" : "edit",
       owner: acc.address,
@@ -622,7 +627,7 @@ function PageEditor({ start }: { start: EditorStart }) {
           <div className="phone"><div className="screen"><div className="notch" /><div className="scroll"><PageCard data={preview} /></div></div></div>
         </div>
       </div>
-      {plan && <PublishDialog plan={plan} onClose={() => setPlan(null)} onDone={(p) => { clearDraft(address); clearDraft(""); return setExisting({ name: p.register ?? existing?.name ?? ownedName, homePath: p.homePath, hub: existing?.hub ?? null, home: "current" }); }} />}
+      {plan && <PublishDialog plan={plan} onClose={() => setPlan(null)} onDone={(p) => { clearDraft(address); clearDraft(""); return setExisting({ name: p.register ?? existing?.name ?? ownedName, homePath: p.homePath, hub: existing?.hub ?? null, home: "current", fields: toContent(p.draft) }); }} />}
     </section>
   );
 }
@@ -660,7 +665,7 @@ function CarryNote({ carry, owner }: { carry: Carry; owner: string }) {
   return (
     <div className="carry" role="note">
       <b>Your page moves to the new Noren hub.</b> Coming along in the same signature: {moving.join(", ")}.
-      {carry.supporters > 0 && <> Your {carry.supporters} supporter{carry.supporters === 1 ? "" : "s"} so far stay recorded on the earlier hub; new support counts here.</>}
+      {carry.supporters > 0 && <> Your {carry.supporters} supporter{carry.supporters === 1 ? "" : "s"} so far keep their seals and still count as your supporters; the totals on your page start again from new support.</>}
       {carry.goal && (
         <>
           {" "}Your goal &ldquo;{md(carry.goal.title)}&rdquo; settles where it was pledged:{" "}

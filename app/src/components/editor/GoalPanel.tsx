@@ -65,6 +65,7 @@ export function GoalPanel({ owner, hub, onChanged }: { owner: string; hub: HubPa
           {goal.status === "succeeded" && " Reached! You can withdraw it now."}
           {goal.status === "failed" && " It missed its target; backers can take their pledges back."}
           {goal.status === "cancelled" && " Cancelled; backers can take their pledges back."}
+          {goal.status === "unclaimed" && " It reached its target but was not withdrawn within 30 days of its end, so backers can now take their pledges back."}
           {goal.status === "withdrawn" && " Funded and paid out to you."}
         </div>
       )}

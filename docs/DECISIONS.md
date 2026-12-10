@@ -348,3 +348,21 @@ Why each technical choice was made. Each record says what was decided, why, what
   - The street shows 48 shop fronts, with "Show more" for the rest. Search and sort still cover every listed page.
 - **Measured:** on the dev server against onyx, the first load of /discover took 4.1 s and the next 0.9 s from cache, with no console errors.
 - **Limit, stated:** the hub's `Street` read is paged at 50 and `getWholeStreet` stops after 40 pages, so 2,000 listed pages. Beyond that, the street needs server-side search over an index, which belongs with the hosting work (H-2).
+
+## ADR-33: hub v4, from the realm audit of 2026-12-10
+
+- **Decided:** 2026-12-10, from the independent gno-auditor pass (A9: no red findings, five yellow findings and three open questions), audit items A6, A7 and A8, and a test showing that home realms cannot be imported.
+- **Choice:** one new version of the shared packages carries every fix, so pages move once:
+  - **The card moves to the hub.** Home realms are `private = true`, which makes them unimportable. A realm importing one fails the type check (tried on gnodev). The hub stores each page's card (`SetCard`, owner only, checked with noren/v2) and serves it as `hub.Card(page)` and at `card/<address>` on gnoweb. The editor sends `SetCard` with a claim, a move and any publish that changes the header. A quick edit is not used then, because its key reaches only the home realm.
+  - **Site address (Y2, A8):** `ProposeSite` → about two days, shown on every page with paid links → `ApplySite`, which anyone can call. `ClearSite` takes effect at once, because removing the address only hides the buttons. Set-once was rejected: if the domain lapsed or were hijacked, it would lock every button onto a bad address until a new hub shipped.
+  - **Admin role:** `ProposeAdmin` then `AcceptAdmin`, so a mistyped address never locks the hub.
+  - **Open ema wall (Y1):** each wallet that does not support the page can hang one wish per window. One wallet can no longer use up the shared budget.
+  - **Math (Y3):** noren/v2 escapes `$` after `sanitize.InlineText`, so text like "$GNOT/$ATOM" cannot render as math. The hub, page/v3 and perks/v4 all draw through it.
+  - **Unclaimed goals (Y5):** a goal that reached its target becomes refundable 590,000 blocks (about 30 days) after its deadline if the owner never withdrew it. Pledges are never stuck behind a lost key.
+  - **Closed goals on gnoweb (A7):** no countdown, and a take-back button only while pledges are held.
+  - **Continuity:** `IsSupporter`, `Support` and `SupportedPages` (and so seals and the wall's supporter exemption) also count hub v3, which v4 imports. Supporters from v2 count only through v3, which never counted them (ADR-28).
+  - **Home edits refuse coins** (page/v3), so coins attached by mistake cannot be stranded in a page's realm.
+  - **Card links:** noren/v2's `Card` takes a handle (a name or address) and builds the `/u/` link itself, so an importer cannot pass a path that leaves `/u/`.
+- **Owner key rotation (Y4):** documented, not built. A home realm is private, so whoever controls its namespace re-uploads it with a new owner. The hub page stays keyed to the old address, because a page is its owner's address.
+- **Cost now:** the card adds its storage to a claim. Measured: the first `SetCard` for Noren's page stored 1,093 bytes (tx `ac2c2c56…`), and setting it again unchanged stored nothing (`82c574e9…`). Opening a page now costs about 1.6 GNOT with a new name and about 1.3 GNOT with a name the wallet owns. The landing page, nav, PRD F1 and J1 now quote these figures, which come from `app/src/lib/costs.ts`.
+- **Live on onyx:** noren/v2 `558ec566…`, page/v3 `2df49e65…`, hub/v4 `ed3346d4…`, perks/v4 `7df2f085…`, and Noren's home on the new template `2ba26abd…`. Noren moved with its owner key; Fan Test moved through the editor and Adena in one signature (journey jv4). Hostile inputs: 42 of 42 refused on v4.

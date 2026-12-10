@@ -29,6 +29,6 @@ export async function pageTakesTips(page: string): Promise<string | null> {
 export async function refundAvailable(page: string, goalId: number, fan: string): Promise<string | null> {
   const [g, held] = await Promise.all([getGoal(page, goalId), pledgeOf(page, goalId, fan)]);
   if (held <= 0) return "There is nothing left to take back from this goal.";
-  if (!g || (g.status !== "failed" && g.status !== "cancelled")) return "This goal is no longer closed, so pledges stay with it for now.";
+  if (!g || (g.status !== "failed" && g.status !== "cancelled" && g.status !== "unclaimed")) return "This goal is no longer closed, so pledges stay with it for now.";
   return null;
 }

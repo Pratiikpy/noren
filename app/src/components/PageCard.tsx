@@ -105,8 +105,9 @@ function goalState(goal: NonNullable<HubPage["goal"]>, height: number, blockSeco
     case "withdrawn":
       return "Funded and paid out";
     case "failed":
-    case "cancelled": {
-      const what = goal.status === "failed" ? "Missed" : "Cancelled";
+    case "cancelled":
+    case "unclaimed": {
+      const what = goal.status === "failed" ? "Missed" : goal.status === "unclaimed" ? "Never withdrawn" : "Cancelled";
       // Say "take back" only while pledges are still held.
       if (goal.raisedUgnot > goal.refundedUgnot) return `${what}: backers can take pledges back`;
       return goal.raisedUgnot > 0 ? `${what}: every pledge was taken back` : `${what} before any pledges`;
@@ -219,7 +220,7 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
                 <Icon name="target" /> Back this goal
               </button>
             )}
-            {(goal.status === "failed" || goal.status === "cancelled") && goal.raisedUgnot > goal.refundedUgnot && actions.onRefund && (
+            {(goal.status === "failed" || goal.status === "cancelled" || goal.status === "unclaimed") && goal.raisedUgnot > goal.refundedUgnot && actions.onRefund && (
               <button className="go alt" type="button" style={{ marginTop: 10, padding: 9, fontSize: 14 }} onClick={() => actions.onRefund?.(goal.id)}>
                 This goal closed. Backers: take your pledge back
               </button>

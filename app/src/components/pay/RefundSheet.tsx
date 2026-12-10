@@ -32,7 +32,7 @@ export function RefundSheet({ hub, goal, wallet, onClose, onPaid }: { hub: HubPa
     };
   }, [account, hub.owner, goal.id]);
 
-  const why = goal.status === "cancelled" ? "The owner cancelled this goal" : "This goal missed its target";
+  const why = goal.status === "cancelled" ? "The owner cancelled this goal" : goal.status === "unclaimed" ? "The owner never withdrew this goal" : "This goal missed its target";
 
   return (
     <SheetShell label="Take your pledge back" busy={phase.kind === "sending"} onClose={onClose}>
