@@ -53,6 +53,8 @@ export default async function HandlePage({ params }: Props) {
           avatar: page.fields?.avatar ?? "",
           theme: page.fields?.theme || "sakura",
           links: page.fields?.links ?? "",
+          social: page.fields?.social ?? "",
+          layout: page.fields?.layout ?? "",
           address: page.address,
           handle: ns,
           hub: page.hub,

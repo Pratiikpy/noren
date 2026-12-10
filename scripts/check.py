@@ -43,6 +43,10 @@ ACCEPTED: dict = {
         "page_test.gno passes cur.Previous() to Set on purpose, to prove page/v1 refuses a realm "
         "that is not the live cur (ADR-26); the package itself has no hit.",
     ),
+    "current_guard gno/p/page/v2": (
+        1,
+        "the same deliberate test as page/v1, kept in page/v2 (ADR-26, ADR-31); the package itself has no hit.",
+    ),
 }
 
 

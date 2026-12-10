@@ -5,7 +5,8 @@ import { useEffect, useMemo, useState } from "react";
 import { carryFrom, carryStorageBytes, type Carry } from "@/lib/carry";
 import { getHomeSource, getPreviousHubPage, isNameTaken, nameOf, resolvePage } from "@/lib/chain";
 import { config, webPath } from "@/lib/config";
-import { decodeLinks, gnot, parseGnot, shortAddress, THEMES, UNITS, type Link } from "@/lib/gno";
+import { checkLine, checkUrl, decodeLinks, encodeLinks, gnot, LIMITS, parseGnot, shortAddress, THEMES, UNITS, type Link } from "@/lib/gno";
+import { checkSocial, decodeSocials, encodeSocials, guessKind, layoutOf, LAYOUTS, SOCIAL_KINDS, socialKind } from "@/lib/social";
 import { depositUgnot, feeUgnot, storage } from "@/lib/costs";
 import { homePath, isCurrentTemplate } from "@/lib/home-source";
 import { claimMessages } from "@/lib/tx";
@@ -40,7 +41,7 @@ function claimCostUgnot(registersName: boolean): number {
     owner: "g15xvy5ahp06k54q3acne7z4vlsee9h6ec2yf8ey",
     namespace: "nym-sample001",
     register: registersName,
-    content: { name: "", bio: "", avatar: "", theme: "sakura", links: "" },
+    content: { name: "", bio: "", avatar: "", theme: "sakura", links: "", social: "", layout: "" },
     settings: { unit: "matcha", priceUgnot: 1_000_000, thanks: "", listed: true },
   });
   return feeUgnot(sample) + depositUgnot(storage.claim(registersName));
@@ -57,11 +58,14 @@ export type EditorStart = { nymStem?: string; theme?: string };
 /**
  * The editor for whichever Adena account is connected. Switching accounts in
  * Adena remounts it, so nothing from the previous account's page (its draft,
- * name or quick-edit state) carries over to the next one.
+ * name or quick-edit state) carries over to the next one. Only the account
+ * counts: while no account is connected (Adena still being looked for, not
+ * installed, or locked) the editor stays mounted, so a visitor's typing
+ * survives the wallet check finishing.
  */
 export function Editor({ start = {} }: { start?: EditorStart }) {
   const { state } = useWallet();
-  const who = state.status === "connected" ? state.account.address : state.status;
+  const who = state.status === "connected" ? state.account.address : "";
   return <PageEditor key={who} start={start} />;
 }
 
@@ -83,6 +87,12 @@ function PageEditor({ start }: { start: EditorStart }) {
   const [label, setLabel] = useState("");
   const [url, setUrl] = useState("");
   const [bulk, setBulk] = useState("");
+  const [group, setGroup] = useState("");
+  /** The link being edited in place, and its fields while editing. */
+  const [editing, setEditing] = useState<number | null>(null);
+  const [ed, setEd] = useState<Link>({ label: "", url: "" });
+  const [socialUrl, setSocialUrl] = useState("");
+  const [socialKindKey, setSocialKindKey] = useState("");
   const [plan, setPlan] = useState<PublishPlan | null>(null);
   const [quickOn, setQuickOn] = useState(false);
   /** The page's settings on an earlier hub, carried over at the next publish (ADR-28). */
@@ -145,6 +155,8 @@ function PageEditor({ start }: { start: EditorStart }) {
             avatar: page.fields!.avatar,
             theme: (THEMES.find((t) => t.key === page.fields!.theme)?.key ?? "sakura"),
             links: decodeLinks(page.fields!.links),
+            social: decodeSocials(page.fields!.social),
+            layout: layoutOf(page.fields!.layout),
           }));
         }
       } catch {
@@ -234,7 +246,9 @@ function PageEditor({ start }: { start: EditorStart }) {
       bio: draft.bio || EXAMPLE_DRAFT.bio,
       avatar: errors.avatar ? "" : draft.avatar,
       theme: draft.theme,
-      links: (draft.links.length ? draft.links : EXAMPLE_DRAFT.links).map((l) => `${l.label}\t${l.url}`).join("\n"),
+      links: encodeLinks(draft.links.length ? draft.links : EXAMPLE_DRAFT.links),
+      social: encodeSocials(draft.social),
+      layout: draft.layout,
       address, handle, hub, ema: [], height: 0, blockSeconds: config.blockSeconds,
     };
   }, [draft, address, handle, existing, errors.avatar]);
@@ -243,7 +257,7 @@ function PageEditor({ start }: { start: EditorStart }) {
   const nameReady = nameLocked || draft.useAddress || nameState === "free";
 
   function addLink() {
-    const l = { label: label.trim(), url: url.trim() };
+    const l: Link = { label: label.trim(), url: url.trim(), ...(group.trim() ? { group: group.trim() } : {}) };
     const probe = validate({ ...draft, links: [l] }, true).links;
     if (probe) {
       toast(probe, "worried");
@@ -253,6 +267,49 @@ function PageEditor({ start }: { start: EditorStart }) {
     setLabel("");
     setUrl("");
     toast("Link added");
+  }
+
+  function startEdit(i: number) {
+    setEditing(i);
+    setEd({ ...draft.links[i] });
+  }
+
+  function saveEdit() {
+    if (editing === null) return;
+    const l: Link = { label: ed.label.trim(), url: ed.url.trim(), ...(ed.group?.trim() ? { group: ed.group.trim() } : {}), ...(ed.archived ? { archived: true } : {}) };
+    const bad = checkLine(l.label, LIMITS.label) ?? checkUrl(l.url) ?? (l.group ? checkLine(l.group, LIMITS.group) : null);
+    if (bad) {
+      toast(bad, "worried");
+      return;
+    }
+    setLinks(draft.links.map((x, j) => (j === editing ? l : x)));
+    setEditing(null);
+  }
+
+  function toggleArchive(i: number) {
+    const l = draft.links[i];
+    const next: Link = { ...l };
+    if (l.archived) delete next.archived;
+    else next.archived = true;
+    setLinks(draft.links.map((x, j) => (j === i ? next : x)));
+    toast(l.archived ? "Back on your page" : "Archived: kept, but hidden from your page");
+  }
+
+  function addSocial() {
+    const u = socialUrl.trim();
+    const s = { kind: socialKindKey || guessKind(u), url: u };
+    const bad = checkSocial(s);
+    if (bad) {
+      toast(bad, "worried");
+      return;
+    }
+    if (draft.social.length >= LIMITS.socials) {
+      toast(`A page shows at most ${LIMITS.socials} social links.`, "worried");
+      return;
+    }
+    set("about", "social", [...draft.social, s]);
+    setSocialUrl("");
+    setSocialKindKey("");
   }
 
   function move(i: number, by: number) {
@@ -313,7 +370,7 @@ function PageEditor({ start }: { start: EditorStart }) {
             <div className="carry" role="status">
               <b>You have changes you did not publish</b>, kept in this browser {ago(kept.savedAt)}.
               <div className="row2" style={{ marginTop: 8, flexWrap: "wrap" }}>
-                <button className="btn b-shu sm" type="button" onClick={() => { setDraft(kept.draft); setTouched(new Set(["name", "look", "about", "tips", "links"])); setKept(null); }}>Restore them</button>
+                <button className="btn b-shu sm" type="button" onClick={() => { setDraft({ ...kept.draft, social: kept.draft.social ?? [], layout: kept.draft.layout ?? "stack" }); setTouched(new Set(["name", "look", "about", "tips", "links"])); setKept(null); }}>Restore them</button>
                 <button className="btn sm" type="button" onClick={() => { clearDraft(loadedFor ?? ""); setKept(null); }}>Discard</button>
               </div>
             </div>
@@ -379,11 +436,19 @@ function PageEditor({ start }: { start: EditorStart }) {
           </div>
 
           <div className="fs" id="mk-look">
-            <h2><em className={touched.has("look") || existing ? "ok" : ""}>{touched.has("look") || existing ? "✓" : "2"}</em>Curtain &amp; photo<small>暖簾</small></h2>
+            <h2><em className={touched.has("look") || existing ? "ok" : ""}>{touched.has("look") || existing ? "✓" : "2"}</em>Curtain, layout &amp; photo<small>暖簾</small></h2>
             <div className="themes" role="group" aria-label="Curtain">
               {THEMES.map((t) => (
                 <button key={t.key} type="button" aria-pressed={draft.theme === t.key} onClick={() => set("look", "theme", t.key)}>
                   <span className="sw" style={{ background: t.accent }} />{t.name}
+                </button>
+              ))}
+            </div>
+            <div className="layouts" role="group" aria-label="Layout">
+              {LAYOUTS.map((l) => (
+                <button key={l.key} type="button" aria-pressed={draft.layout === l.key} onClick={() => set("look", "layout", l.key)} title={l.note}>
+                  <LayoutGlyph layout={l.key} />
+                  <span><b>{l.name}</b><small>{l.note}</small></span>
                 </button>
               ))}
             </div>
@@ -412,6 +477,31 @@ function PageEditor({ start }: { start: EditorStart }) {
             <label className="f">Display name<input className="inp" value={draft.name} maxLength={40} placeholder={EXAMPLE_DRAFT.name} onChange={(e) => set("about", "name", e.target.value)} /></label>
             {touched.has("about") && errors.name && <p className="hint" role="alert">{errors.name}</p>}
             <label className="f">Bio<textarea className="inp" rows={2} maxLength={160} value={draft.bio} placeholder={EXAMPLE_DRAFT.bio} onChange={(e) => set("about", "bio", e.target.value.replace(/\n/g, " "))} /></label>
+            <div className="f" role="group" aria-label="Social links">
+              Social links <small style={{ color: "var(--ink3)", fontWeight: 600 }}>shown as logos under your name, up to {LIMITS.socials}</small>
+              {draft.social.length > 0 && (
+                <div className="socl">
+                  {draft.social.map((s, i) => {
+                    const k = socialKind(s.kind);
+                    return (
+                      <span className="soci" key={`${s.kind}-${i}`}>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill={k?.color} d={k?.path} /></svg>
+                        <span className="t">{k?.name}<small>{s.url.replace(/^https?:\/\/(www\.)?/, "").slice(0, 30)}</small></span>
+                        <button type="button" aria-label={`Remove ${k?.name ?? "social link"}`} onClick={() => set("about", "social", draft.social.filter((_, j) => j !== i))}><Icon name="trash" /></button>
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
+              <div className="r3">
+                <label className="f">Profile address<input className="inp" value={socialUrl} placeholder="https://github.com/you" onChange={(e) => { setSocialUrl(e.target.value); setSocialKindKey(""); }} onKeyDown={(e) => e.key === "Enter" && addSocial()} /></label>
+                <label className="f">Site<select className="inp" value={socialKindKey || (socialUrl ? guessKind(socialUrl.trim()) : "website")} onChange={(e) => setSocialKindKey(e.target.value)}>
+                  {SOCIAL_KINDS.map((k) => <option key={k.key} value={k.key}>{k.name}</option>)}
+                </select></label>
+                <button className="btn sm" type="button" onClick={addSocial} disabled={!socialUrl.trim()}>Add</button>
+              </div>
+              {errors.social && <p className="hint" role="alert">{errors.social}</p>}
+            </div>
           </div>
 
           <div className="fs" id="mk-tips">
@@ -435,21 +525,37 @@ function PageEditor({ start }: { start: EditorStart }) {
             <h2><em className={touched.has("links") || existing ? "ok" : ""}>{touched.has("links") || existing ? "✓" : "5"}</em>Links<small>部品</small></h2>
             <div className="ll">
               {draft.links.length === 0 && <small style={{ color: "var(--ink3)" }}>No links yet. Add your shop, videos or socials.</small>}
-              {draft.links.map((l, i) => (
-                <div className="li" key={`${l.url}-${i}`}>
+              {draft.links.map((l, i) => editing === i ? (
+                <div className="li editing" key={`edit-${i}`}>
+                  <div className="r3">
+                    <label className="f">Label<input className="inp" value={ed.label} maxLength={LIMITS.label} autoFocus onChange={(e) => setEd({ ...ed, label: e.target.value })} /></label>
+                    <label className="f">Link<input className="inp" value={ed.url} onChange={(e) => setEd({ ...ed, url: e.target.value })} onKeyDown={(e) => e.key === "Enter" && saveEdit()} /></label>
+                    <label className="f">Group<input className="inp" value={ed.group ?? ""} maxLength={LIMITS.group} list="mk-groups" placeholder="none" onChange={(e) => setEd({ ...ed, group: e.target.value })} /></label>
+                  </div>
+                  <div className="row2">
+                    <button className="btn b-shu sm" type="button" onClick={saveEdit}>Save link</button>
+                    <button className="btn sm" type="button" onClick={() => setEditing(null)}>Cancel</button>
+                  </div>
+                </div>
+              ) : (
+                <div className={`li${l.archived ? " arch" : ""}`} key={`${l.url}-${i}`}>
                   <span><Icon name="link" /></span>
-                  <span className="t">{l.label}<small>{l.url.replace(/^https?:\/\//, "").slice(0, 28)}</small></span>
+                  <span className="t">{l.label}{l.group && <em className="grp">{l.group}</em>}{l.archived && <em className="grp">archived</em>}<small>{l.url.replace(/^https?:\/\//, "").slice(0, 28)}</small></span>
                   <span className="ops">
+                    <button type="button" aria-label={`Edit ${l.label}`} onClick={() => startEdit(i)}><Icon name="brush" /></button>
+                    <button type="button" aria-label={l.archived ? `Show ${l.label} again` : `Archive ${l.label}`} aria-pressed={!!l.archived} onClick={() => toggleArchive(i)}><Icon name="book" /></button>
                     <button type="button" aria-label={`Move ${l.label} up`} disabled={i === 0} onClick={() => move(i, -1)}><Icon name="up" /></button>
                     <button type="button" aria-label={`Move ${l.label} down`} disabled={i === draft.links.length - 1} onClick={() => move(i, 1)}><Icon name="down" /></button>
                     <button type="button" aria-label={`Remove ${l.label}`} onClick={() => setLinks(draft.links.filter((_, j) => j !== i))}><Icon name="trash" /></button>
                   </span>
                 </div>
               ))}
+              <datalist id="mk-groups">{[...new Set(draft.links.map((l) => l.group).filter(Boolean))].map((g) => <option key={g} value={g} />)}</datalist>
             </div>
-            <div className="r3">
+            <div className="r4">
               <label className="f">Label<input className="inp" value={label} maxLength={48} placeholder="My zine" onChange={(e) => setLabel(e.target.value)} /></label>
               <label className="f">Link<input className="inp" value={url} placeholder="https://" onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addLink()} /></label>
+              <label className="f">Group<input className="inp" value={group} maxLength={LIMITS.group} list="mk-groups" placeholder="Optional: Shop, Videos…" onChange={(e) => setGroup(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addLink()} /></label>
               <button className="btn sm" type="button" onClick={addLink}>Add</button>
             </div>
             <details className="drawer">
@@ -574,4 +680,22 @@ function ago(at: number): string {
   if (h < 48) return `${h} hour${h === 1 ? "" : "s"} ago`;
   const d = Math.round(h / 24);
   return `${d} days ago`;
+}
+
+/** A small sketch of each layout for the picker. */
+function LayoutGlyph({ layout }: { layout: string }) {
+  const bar = (x: number, y: number, w: number, k: string) => <rect key={k} x={x} y={y} width={w} height="5" rx="2.5" />;
+  const rows: React.ReactNode[] = [];
+  if (layout === "cards") for (let i = 0; i < 4; i++) rows.push(<rect key={i} x={i % 2 ? 23 : 5} y={i < 2 ? 18 : 31} width="16" height="10" rx="3" />);
+  else if (layout === "grid") for (let i = 0; i < 6; i++) rows.push(bar(4 + (i % 3) * 12, i < 3 ? 20 : 28, 10, String(i)));
+  else if (layout === "split") rows.push(<circle key="c" cx="12" cy="24" r="5" />, bar(24, 17, 16, "a"), bar(24, 25, 16, "b"), bar(24, 33, 16, "d"));
+  else if (layout === "minimal") rows.push(bar(10, 20, 24, "a"), bar(10, 27, 20, "b"), bar(10, 34, 22, "d"));
+  else rows.push(bar(9, 20, 26, "a"), bar(9, 27, 26, "b"), bar(9, 34, 26, "d"));
+  return (
+    <svg className="lg" viewBox="0 0 44 42" aria-hidden="true">
+      {layout !== "minimal" && <rect x="0" y="0" width="44" height="9" rx="3" className="cur" />}
+      {layout !== "split" && <circle cx="22" cy={layout === "minimal" ? 9 : 11} r="4" />}
+      {rows}
+    </svg>
+  );
 }

@@ -1,5 +1,5 @@
 // The editor's draft of a page, its validation, and the chain values it maps
-// to. Validation mirrors the realms (gno/p/noren/v0, gno/r/hub/v3), so the
+// to. Validation mirrors the realms (gno/p/noren/v1, gno/r/hub/v3), so the
 // editor stops what the chain would refuse before anyone signs.
 
 import {
@@ -7,6 +7,7 @@ import {
   type Link, type ThemeKey, type UnitKey,
 } from "@/lib/gno";
 import type { HomeContent } from "@/lib/home-source";
+import { checkSocials, encodeSocials, type LayoutKey, type Social } from "@/lib/social";
 import type { PageSettings } from "@/lib/tx";
 
 export type Draft = {
@@ -15,6 +16,8 @@ export type Draft = {
   avatar: string;
   theme: ThemeKey;
   links: Link[];
+  social: Social[];
+  layout: LayoutKey;
   unit: UnitKey;
   price: string; // GNOT, as typed
   thanks: string;
@@ -33,6 +36,8 @@ export const EXAMPLE_DRAFT: Draft = {
     { label: "Sticker shop · gnome pack vol.2", url: "https://example.com/shop" },
     { label: "Speedpaints on YouTube", url: "https://youtube.com" },
   ],
+  social: [],
+  layout: "stack",
   unit: "matcha",
   price: "1",
   thanks: "ありがとう! Your matcha keeps my pencils moving.",
@@ -42,7 +47,7 @@ export const EXAMPLE_DRAFT: Draft = {
   useAddress: false,
 };
 
-export type DraftErrors = Partial<Record<"name" | "bio" | "avatar" | "price" | "thanks" | "nym" | "links", string>>;
+export type DraftErrors = Partial<Record<"name" | "bio" | "avatar" | "price" | "thanks" | "nym" | "links" | "social", string>>;
 
 export function validate(d: Draft, nameLocked: boolean): DraftErrors {
   const e: DraftErrors = {};
@@ -60,12 +65,14 @@ export function validate(d: Draft, nameLocked: boolean): DraftErrors {
   }
   if (d.links.length > LIMITS.links) e.links = `A page holds at most ${LIMITS.links} links.`;
   for (const l of d.links) {
-    const bad = checkLine(l.label, LIMITS.label) ?? checkUrl(l.url);
+    const bad = checkLine(l.label, LIMITS.label) ?? checkUrl(l.url) ?? (l.group ? checkLine(l.group, LIMITS.group) : null);
     if (bad) {
       e.links = `"${l.label || l.url}": ${bad}`;
       break;
     }
   }
+  const social = checkSocials(d.social ?? []);
+  if (social) e.social = social;
   return e;
 }
 
@@ -74,7 +81,12 @@ export function nymName(d: Draft): string {
 }
 
 export function toContent(d: Draft): HomeContent {
-  return { name: d.name.trim(), bio: d.bio.trim(), avatar: d.avatar.trim(), theme: d.theme, links: encodeLinks(d.links) };
+  return {
+    name: d.name.trim(), bio: d.bio.trim(), avatar: d.avatar.trim(), theme: d.theme, links: encodeLinks(d.links),
+    social: encodeSocials(d.social ?? []),
+    // The default layout is stored as "", as the realm reads it.
+    layout: !d.layout || d.layout === "stack" ? "" : d.layout,
+  };
 }
 
 export function toSettings(d: Draft): PageSettings {
@@ -112,7 +124,7 @@ export function checklist(d: Draft, ctx: { nameReady: boolean; onHub: boolean; h
     { key: "name", label: "A name for your page", done: ctx.nameReady, anchor: "mk-name" },
     { key: "photo", label: "A photo", done: d.avatar.trim() !== "", anchor: "mk-look" },
     { key: "bio", label: "A line about you", done: d.bio.trim() !== "", anchor: "mk-about" },
-    { key: "links", label: "At least one link", done: d.links.length > 0, anchor: "mk-links" },
+    { key: "links", label: "At least one link", done: d.links.some((l) => !l.archived), anchor: "mk-links" },
     { key: "tips", label: "Open for tips", done: ctx.onHub, anchor: "mk-tips" },
     { key: "fund", label: "A goal or a wishlist", done: ctx.hasGoalOrWishes, anchor: "mk-goal" },
   ];

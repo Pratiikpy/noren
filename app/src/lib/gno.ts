@@ -4,7 +4,7 @@
 
 export const UGNOT_PER_GNOT = 1_000_000;
 
-/** Limits from gno.land/p/nym-noren001/noren/v0 (noren.gno). */
+/** Limits from gno.land/p/nym-noren001/noren/v1 (noren.gno). */
 export const LIMITS = {
   name: 40,
   bio: 160,
@@ -18,6 +18,8 @@ export const LIMITS = {
   wishes: 10,
   paidLinks: 10,
   avatar: 4096,
+  group: 32,
+  socials: 8,
 } as const;
 
 /** Hub limits from gno.land/r/nym-noren001/hub/v3 (hub.gno). */
@@ -131,18 +133,45 @@ export function avatarSrc(a: string): string {
   return a.startsWith("ipfs://") ? IPFS_GATEWAY + a.slice("ipfs://".length) : a;
 }
 
-export type Link = { label: string; url: string };
+/** A page link (noren/v1 profile.gno): an optional group heading, and archived links stay stored but hidden. */
+export type Link = { label: string; url: string; group?: string; archived?: boolean };
 
+/** One link per line: "label\turl", or "label\turl\tgroup\tflags" with a group or archived. */
 export function encodeLinks(links: Link[]): string {
-  return links.map((l) => `${l.label}\t${l.url}`).join("\n");
+  return links
+    .map((l) => {
+      const line = `${l.label}\t${l.url}`;
+      return l.group || l.archived ? `${line}\t${l.group ?? ""}\t${l.archived ? "archived" : ""}` : line;
+    })
+    .join("\n");
 }
 
 export function decodeLinks(s: string): Link[] {
   if (!s) return [];
   return s.split("\n").map((line) => {
-    const i = line.indexOf("\t");
-    return i < 0 ? { label: line, url: "" } : { label: line.slice(0, i), url: line.slice(i + 1) };
+    const f = line.split("\t");
+    const link: Link = { label: f[0] ?? "", url: f[1] ?? "" };
+    if (f.length >= 4) {
+      if (f[2]) link.group = f[2];
+      if (f[3] === "archived") link.archived = true;
+    }
+    return link;
   });
+}
+
+/** The links a page shows, grouped: ungrouped first, then each group in order of its first link. */
+export function groupLinks(links: Link[]): { name: string; links: Link[] }[] {
+  const groups: { name: string; links: Link[] }[] = [];
+  for (const l of links) {
+    if (l.archived) continue;
+    const name = l.group ?? "";
+    let g = groups.find((x) => x.name === name);
+    if (!g) groups.push((g = { name, links: [] }));
+    g.links.push(l);
+  }
+  const top = groups.findIndex((g) => g.name === "");
+  if (top > 0) groups.unshift(...groups.splice(top, 1));
+  return groups;
 }
 
 /**

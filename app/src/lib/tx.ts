@@ -47,8 +47,13 @@ export function claimMessages(args: {
   register: boolean;
   content: HomeContent;
   settings: PageSettings;
+  /**
+   * Whether to send the hub settings too. A claim always does; moving an
+   * existing page onto a new template only does when they changed.
+   */
+  withSettings?: boolean;
 }): AdenaMessage[] {
-  const { owner, namespace, register, content, settings } = args;
+  const { owner, namespace, register, content, settings, withSettings = true } = args;
   if (register && !/^nym-[a-z]{5,13}\d{3}$/.test(namespace)) throw new Error("only nym- names can be registered here");
   const { path, files } = homeFiles(namespace, owner, content);
   const msgs: AdenaMessage[] = [];
@@ -57,7 +62,7 @@ export function claimMessages(args: {
     type: "/vm.m_addpkg",
     value: { creator: owner, package: { name: "home", path, files }, send: "", max_deposit: "" },
   });
-  msgs.push(openPage(owner, settings));
+  if (withSettings) msgs.push(openPage(owner, settings));
   return msgs;
 }
 
@@ -66,7 +71,7 @@ export function openPage(owner: string, s: PageSettings): AdenaMessage {
 }
 
 export function publish(owner: string, home: string, c: HomeContent): AdenaMessage {
-  return call(owner, home, "Publish", [c.name, c.bio, c.avatar, c.theme, c.links]);
+  return call(owner, home, "Publish", [c.name, c.bio, c.avatar, c.theme, c.links, c.social, c.layout]);
 }
 
 export function tip(fan: string, page: string, ugnot: number, message: string): AdenaMessage {

@@ -635,3 +635,60 @@ main > .sec, main > .band, main > .cta{content-visibility:auto;contain-intrinsic
    It waves on the hero, sheets and empty states; the small brand marks, the
    toast and page avatars keep still. */
 .brand .koban .pawl, [data-koban] .koban .pawl, .pg .av .koban .pawl{animation:none}
+
+/* noren/v1: layouts, social links, link groups (ADR-31) */
+.r4{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,.9fr) auto;gap:8px;align-items:end}
+.r4 .btn{margin-bottom:10px}
+@media (max-width:560px){.r4{grid-template-columns:minmax(0,1fr)}}
+.f small{font-weight:600;color:var(--ink3)}
+.layouts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:12px}
+.layouts button{border:2px solid var(--ink);border-radius:16px;background:#fff;padding:8px 6px;font-family:var(--round);font-size:12px;display:grid;gap:4px;justify-items:center;text-align:center;box-shadow:0 3px 0 var(--ink);transition:transform .15s}
+.layouts button small{display:none}
+.layouts button[aria-pressed="true"]{background:var(--sakura);transform:translateY(-3px);box-shadow:0 6px 0 var(--ink)}
+.layouts .lg{width:44px;height:42px;fill:var(--ink3)}
+.layouts .lg .cur{fill:var(--shu)}
+@media (max-width:560px){.layouts{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.socl{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 4px}
+.soci{display:inline-grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;background:var(--paper);border:1.5px solid var(--hair);border-radius:12px;padding:5px 6px 5px 8px;font-size:13px;max-width:100%}
+.soci svg{width:18px;height:18px}
+.soci .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:800}
+.soci .t small{color:var(--ink3);font-weight:600;margin-left:6px}
+.soci button{width:26px;height:26px;border-radius:8px;border:1.5px solid var(--hair2);background:#fff;display:grid;place-items:center}
+.li.arch{opacity:.6}
+.li .grp{font-style:normal;font-size:11px;font-weight:800;font-family:var(--round);background:var(--sakura);border-radius:999px;padding:1px 8px;margin-left:6px;color:var(--ink2)}
+.li.editing{display:block;background:#fff;border-color:var(--ink)}
+.li.editing .r3{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,.9fr)}
+@media (max-width:560px){.li.editing .r3{grid-template-columns:minmax(0,1fr)}}
+.li.editing .row2{display:flex;gap:8px}
+.li .ops{flex-wrap:wrap;justify-content:flex-end}
+
+.pg .socials{display:flex;justify-content:center;flex-wrap:wrap;gap:8px;margin:12px 16px 0}
+.pg .soc{width:38px;height:38px;border-radius:12px;background:#fff;border:2px solid var(--ink);display:grid;place-items:center;box-shadow:0 2px 0 var(--ink);transition:transform .12s}
+.pg .soc:hover{transform:translateY(-2px)}
+.pg .soc svg{width:20px;height:20px}
+.lk{display:grid;gap:10px}
+.lk .lkrows{display:grid;gap:10px}
+.lk .lgrp{font-family:var(--round);font-weight:800;font-size:13px;color:var(--ink2);text-align:left;margin:6px 4px -2px;letter-spacing:.02em}
+.lk-cards .lkrows{grid-template-columns:repeat(2,minmax(0,1fr))}
+.lk-cards .lkrows > :last-child:nth-child(odd){grid-column:1/-1}
+.row.lcard{display:grid;gap:6px;border-radius:18px;padding:14px 12px;justify-items:start;align-content:space-between;min-height:84px}
+.row.lcard .t{white-space:normal;overflow-wrap:anywhere;line-height:1.25}
+.row.lcard .open{font-size:12px;color:var(--c3);display:inline-flex;gap:4px;align-items:center}
+.lk-grid .lkrows{grid-template-columns:repeat(auto-fit,minmax(92px,1fr))}
+.lk-grid .row{padding:8px 10px;justify-content:center}
+.lk-grid .row .tl{display:none}
+.lk-grid .row .t{text-align:center;white-space:normal;overflow-wrap:anywhere;line-height:1.2}
+
+.lk-minimal .lkrows{gap:4px;text-align:left;padding:0 6px}
+.lmin{font-weight:700;color:var(--ink);text-decoration:underline;text-decoration-color:var(--c3);text-underline-offset:3px;padding:4px 0;overflow-wrap:anywhere}
+.lmin::before{content:"・";color:var(--c3)}
+.pg[data-layout="minimal"] .cv{display:none}
+.pg[data-layout="minimal"] .av{margin-top:22px}
+.pubcard:has(.pg[data-layout="split"]){max-width:880px}
+@container noren-page (min-width:640px){
+  .pg[data-layout="split"]{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);column-gap:8px;align-items:start}
+  .pg[data-layout="split"] > *{grid-column:1}
+  .pg[data-layout="split"] > .cv{grid-column:1/-1}
+  .pg[data-layout="split"] > .pgb{grid-column:2;grid-row:2/span 12;padding-top:26px}
+}
+.pubcard{container:noren-page/inline-size}

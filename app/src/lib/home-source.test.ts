@@ -15,6 +15,8 @@ describe("homeFiles", () => {
     avatar: "",
     theme: "matcha",
     links: "Shop\thttps://example.com/shop\nVideos\thttps://youtube.com/@hana",
+    social: "github\thttps://github.com/hana",
+    layout: "cards",
   };
 
   it("fills the path, owner and content", () => {
@@ -24,7 +26,7 @@ describe("homeFiles", () => {
     expect(files[0].body).toBe('module = "gno.land/r/nym-hanamori001/home"\ngno = "0.9"\nprivate = true\n');
     expect(src).toContain('const homePath = "gno.land/r/nym-hanamori001/home"');
     expect(src).toContain(`var owner = address("${OWNER}") // noren:owner`);
-    const args = [content.name, content.bio, content.avatar, content.theme, content.links].map(goString).join(", ");
+    const args = [content.name, content.bio, content.avatar, content.theme, content.links, content.social, content.layout].map(goString).join(", ");
     expect(src).toContain(`pg = page.New(owner, homePath, ${args})`);
     expect(src).not.toContain("nym-noren001/home");
     expect(src).not.toContain("g176nfw8ucuyrv7kpdzjqugx4zvuj8g2f8dwud5d");

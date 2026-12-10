@@ -83,7 +83,7 @@ export function PublishDialog({ plan, onClose, onDone }: { plan: PublishPlan; on
       let hash: string;
       if (useQuick) {
         try {
-          hash = await sendWithSession(plan.owner, plan.homePath, [{ func: "Publish", args: [content.name, content.bio, content.avatar, content.theme, content.links] }], {
+          hash = await sendWithSession(plan.owner, plan.homePath, [{ func: "Publish", args: [content.name, content.bio, content.avatar, content.theme, content.links, content.social, content.layout] }], {
             storageBytes: contentBytes,
             memo: "noren quick edit",
             landed: async () => JSON.stringify(await getHomeFields(plan.homePath)) === JSON.stringify(content),
@@ -100,7 +100,7 @@ export function PublishDialog({ plan, onClose, onDone }: { plan: PublishPlan; on
         const carried = plan.carry ? carryMessages(plan.owner, plan.carry) : [];
         const messages = [
           ...(plan.mode !== "edit"
-            ? claimMessages({ owner: plan.owner, namespace: plan.namespace, register: !!plan.register, content, settings })
+            ? claimMessages({ owner: plan.owner, namespace: plan.namespace, register: !!plan.register, content, settings, withSettings: plan.mode === "claim" || plan.settingsChanged })
             : [publish(plan.owner, plan.homePath, content), ...(plan.settingsChanged ? [openPage(plan.owner, settings)] : [])]),
           ...carried,
         ];

@@ -47,6 +47,8 @@ function card(s: Sample): PageCardData {
   return {
     name: s.name, bio: s.bio, avatar: "", theme: s.theme,
     links: s.links.map(([l, u]) => `${l}\t${u}`).join("\n"),
+    social: "",
+    layout: "",
     address: "", handle: s.handle, hub: hubOf(s), ema: [], height: NOW, blockSeconds: BLOCK_SECONDS,
   };
 }

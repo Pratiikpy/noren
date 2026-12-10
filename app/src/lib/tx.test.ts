@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { claimMessages, tip } from "./tx";
 
 const OWNER = "g15xvy5ahp06k54q3acne7z4vlsee9h6ec2yf8ey";
-const content = { name: "Hana", bio: "", avatar: "", theme: "sakura", links: "" };
+const content = { name: "Hana", bio: "", avatar: "", theme: "sakura", links: "", social: "", layout: "" };
 const settings = { unit: "matcha", priceUgnot: 1_000_000, thanks: "", listed: true };
 
 describe("claimMessages", () => {
@@ -23,6 +23,7 @@ describe("claimMessages", () => {
 
   it("deploys under the address when no name is used", () => {
     const m = claimMessages({ owner: OWNER, namespace: OWNER, register: false, content, settings });
+    expect(claimMessages({ owner: OWNER, namespace: OWNER, register: false, content, settings, withSettings: false }).map((x) => x.type)).toEqual(["/vm.m_addpkg"]);
     expect(m[0].type === "/vm.m_addpkg" && m[0].value.package.path).toBe(`gno.land/r/${OWNER}/home`);
   });
 

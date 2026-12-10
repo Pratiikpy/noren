@@ -124,7 +124,8 @@ export async function isNameTaken(name: string): Promise<boolean> {
   return taken === true;
 }
 
-export type HomeFields = { name: string; bio: string; avatar: string; theme: string; links: string };
+/** A home realm's content. Pages on page/v0 and page/v1 have no social or layout (read as ""). */
+export type HomeFields = { name: string; bio: string; avatar: string; theme: string; links: string; social: string; layout: string };
 
 export type HomeStatus =
   | { kind: "none" }
@@ -141,8 +142,8 @@ export async function getHomeStatus(path: string): Promise<HomeStatus> {
       if (isMissingPackage(e)) throw e;
       return evalJSON(path, "Fields()");
     });
-    const [name, bio, avatar, theme, links] = r.map((v) => (typeof v === "string" ? v : ""));
-    return { kind: "noren", fields: { name, bio, avatar, theme, links } };
+    const [name, bio, avatar, theme, links, social, layout] = r.map((v) => (typeof v === "string" ? v : ""));
+    return { kind: "noren", fields: { name, bio, avatar, theme, links, social: social ?? "", layout: layout ?? "" } };
   } catch (e) {
     if (isMissingPackage(e)) return { kind: "none" };
     if (/not declared|undefined/i.test(e instanceof Error ? e.message : String(e))) return { kind: "other" };

@@ -321,3 +321,18 @@ Why each technical choice was made. Each record says what was decided, why, what
 - **Problem:** `perks/v2` gave each page its own tree, created by the page's first note. Measured on onyx: that first note locked 11,478 bytes, 1.15 GNOT, from the supporter who posted it (tx `254c5cfa5e2c7195…`). A supporter holding 0.55 GNOT could not post at all; Adena showed only "Insufficient Fees" and a storage deposit of 0.
 - **Choice:** `perks/v3`: one tree for all notes, keyed `<page>/<fan>`, and a count per page. A corner is read with a cursor (`<page>/after/<fan>`) over its key range, so a view reads only the notes it shows. Measured on onyx: the realm's very first note created the shared tree's first node once (10,732 bytes, paid by Noren's own test key, `2f047a3a63da0648…`); a supporter's note after that locked 1,336 bytes, 0.13 GNOT (`3215f6fe51e1e479…`).
 - **Why:** an example other projects copy should not teach a pattern where the first user of each page pays for a data structure. `perks/v0` to `v2` stay deployed; the guide and the dev chain point to `v3`.
+
+## ADR-31: link groups, archive, social links and real layouts in noren/v1 and page/v2
+
+- **Decided:** 2026-12-10, from the final audit (A1, A2, A4, A6).
+- **Problem:** the audit against PRD F2, F3, F6 and F15 found four gaps. Links could not be edited in place, grouped or archived. The header had no social icons. The five "templates" were five colour palettes over one arrangement, not layouts built from gnoweb blocks. And no realm could read a page's card: `Card()` lived on `page.Page`, which the home realm never exported.
+- **Choice:**
+  - `p/nym-noren001/noren/v1` adds a group and an archived flag to each link, a social slot and a layout slot.
+    - A link is stored as `label\turl`, the v0 form, or `label\turl\tgroup\tflags`. Old pages decode unchanged.
+    - A social link is a kind and a URL, and the URL must be on that kind's site (or a subdomain), so a GitHub logo always leads to GitHub. Mastodon and Website take any host. There are at most 8.
+    - The five layouts (stack, cards, grid, split, minimal) are drawn from `<gno-columns>`, `<gno-frame>` and `<gno-button>`, so gnoweb shows them, not only the app.
+  - `p/nym-noren001/page/v2` stores the two new fields. `Publish` and `Fields` take and return 7 values.
+  - The home template imports page/v2 and exports `Card()`.
+  - Existing pages move over with the template upgrade they already use: the editor redeploys the home with its current content (ADR-19).
+- **Logos:** gnoweb's icon set has no brand logos, so the logos are SVG paths from Simple Icons (CC0-1.0). Each sits on a white rounded square, so dark logos stay visible in gnoweb's dark theme. `scripts/gen-social-icons.mjs` writes the same table into the realm and the app, so the two cannot drift. Brand marks belong to their owners and are used only to link to the owner's own profile.
+- **Why not a hub-side card or more slots in page/v1:** a page's content belongs in its own realm (ADR-5), and page/v1 is immutable. A new version keeps every existing page working until its owner next publishes.

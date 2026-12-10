@@ -5,7 +5,10 @@
 // the actions (tip, unlock, react, hang a wish) so the same card serves the
 // live page, the editor preview and the landing gallery.
 
-import { avatarSrc, decodeLinks, gnot, REACTIONS, unit as unitOf } from "@/lib/gno";
+import { Fragment } from "react";
+
+import { avatarSrc, decodeLinks, gnot, groupLinks, REACTIONS, unit as unitOf, type Link } from "@/lib/gno";
+import { checkSocial, decodeSocials, layoutOf, socialKind, type LayoutKey } from "@/lib/social";
 import { md } from "@/lib/text";
 import type { Seal } from "@/lib/chain";
 import type { Ema, HubPage } from "@/lib/views";
@@ -19,6 +22,10 @@ export type PageCardData = {
   avatar: string;
   theme: string;
   links: string;
+  /** Social links (noren/v1 encoding); older pages have none. */
+  social?: string;
+  /** A layout key (noren/v1); "" or missing is the default, stack. */
+  layout?: string;
   address: string;
   handle: string; // what follows /u/ on gno.land
   hub: HubPage | null;
@@ -98,9 +105,12 @@ function goalState(goal: NonNullable<HubPage["goal"]>, height: number, blockSeco
     case "withdrawn":
       return "Funded and paid out";
     case "failed":
-      return "Missed: backers can take pledges back";
-    case "cancelled":
-      return "Cancelled: backers can take pledges back";
+    case "cancelled": {
+      const what = goal.status === "failed" ? "Missed" : "Cancelled";
+      // Say "take back" only while pledges are still held.
+      if (goal.raisedUgnot > goal.refundedUgnot) return `${what}: backers can take pledges back`;
+      return goal.raisedUgnot > 0 ? `${what}: every pledge was taken back` : `${what} before any pledges`;
+    }
     default:
       return timeLeft(goal.deadline, height, blockSeconds);
   }
@@ -116,7 +126,9 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
   const firstWord = data.name.split(" ")[0] || data.name;
   // An address or a long single word does not fit in a sentence or a button.
   const first = firstWord.length > 16 ? "them" : firstWord;
-  const links = decodeLinks(data.links);
+  const layout = layoutOf(data.layout ?? "");
+  const groups = groupLinks(decodeLinks(data.links).filter((l) => /^https?:\/\//i.test(l.url)));
+  const socials = decodeSocials(data.social ?? "").filter((s) => checkSocial(s) === null);
   const goal = hub?.goal ?? null;
   const pct = goal ? Math.min(100, Math.round((goal.raisedUgnot / goal.targetUgnot) * 100)) : 0;
   // Visitors never see hidden wishes; the owner sees them dimmed, to unhide.
@@ -124,7 +136,7 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
   const wall = data.ema.filter((e) => moderating || !e.hidden);
 
   return (
-    <div className="pg" data-p={data.theme || "sakura"}>
+    <div className="pg" data-p={data.theme || "sakura"} data-layout={layout}>
       <div className="cv">
         <span className="rod" />
         <div className="mn"><b /><b /><b className="cr" /><b /><b /></div>
@@ -140,6 +152,18 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
       <NameTag className="pname">{data.name}</NameTag>
       <div className="hd">gno.land/u/{data.handle}</div>
       {data.bio && <p className="bio">{data.bio}</p>}
+      {socials.length > 0 && (
+        <div className="socials">
+          {socials.map((s, i) => {
+            const k = socialKind(s.kind)!;
+            return (
+              <a key={`${s.kind}-${i}`} className="soc" href={s.url} target="_blank" rel="noopener noreferrer nofollow ugc" aria-label={k.name} title={k.name}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path fill={k.color} d={k.path} /></svg>
+              </a>
+            );
+          })}
+        </div>
+      )}
       <div className="chips2">
         {hub && hub.openedAt > 0 && <span className="chip"><Icon name="lantern" /> open since block {hub.openedAt.toLocaleString("en")}</span>}
         {hub && hub.supporters > 0 && <span className="chip"><Icon name="people" /> {count(hub.supporters, "supporter")}</span>}
@@ -156,12 +180,16 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
           <div className="tipnote">Tips open once this page is opened on the Noren hub.</div>
         )}
 
-        {links.filter((l) => /^https?:\/\//i.test(l.url)).map((l, i) => (
-          <a key={`${l.label}-${i}`} className="row" style={{ animationDelay: `${i * 60}ms` }} href={l.url} target="_blank" rel="noopener noreferrer nofollow ugc">
-            <span className="tl"><Icon name="link" /></span>
-            <span className="t">{l.label}</span>
-          </a>
-        ))}
+        {groups.length > 0 && (
+          <div className={`lk lk-${layout}`}>
+            {groups.map((g) => (
+              <Fragment key={g.name || "_top"}>
+                {g.name && <h4 className="lgrp">{g.name}</h4>}
+                <div className="lkrows">{g.links.map((l, i) => <LinkRow key={`${l.label}-${i}`} link={l} layout={layout} delay={i * 60} />)}</div>
+              </Fragment>
+            ))}
+          </div>
+        )}
 
         {hub?.paidLinks.map((l) => {
           const open = actions.unlocked?.has(l.id);
@@ -314,5 +342,26 @@ function HangForm({ first, busy, onHang }: { first: string; busy: boolean; onHan
       <input name="wish" maxLength={120} placeholder={`Hang a wish for ${first}…`} aria-label="Wish for the ema wall" disabled={busy} />
       <button type="submit" disabled={busy}>{busy ? "…" : "Hang"}</button>
     </form>
+  );
+}
+
+/** One link, drawn the way its layout asks (noren/v1 layout.gno). */
+function LinkRow({ link, layout, delay }: { link: Link; layout: LayoutKey; delay: number }) {
+  if (layout === "minimal") {
+    return <a className="lmin" href={link.url} target="_blank" rel="noopener noreferrer nofollow ugc">{link.label}</a>;
+  }
+  if (layout === "cards") {
+    return (
+      <a className="row lcard" style={{ animationDelay: `${delay}ms` }} href={link.url} target="_blank" rel="noopener noreferrer nofollow ugc">
+        <span className="t">{link.label}</span>
+        <span className="open">Open <Icon name="link" /></span>
+      </a>
+    );
+  }
+  return (
+    <a className="row" style={{ animationDelay: `${delay}ms` }} href={link.url} target="_blank" rel="noopener noreferrer nofollow ugc">
+      <span className="tl"><Icon name="link" /></span>
+      <span className="t">{link.label}</span>
+    </a>
   );
 }
