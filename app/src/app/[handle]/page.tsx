@@ -55,6 +55,7 @@ export default async function HandlePage({ params }: Props) {
           links: page.fields?.links ?? "",
           social: page.fields?.social ?? "",
           layout: page.fields?.layout ?? "",
+          hidden: page.fields?.hidden ?? "",
           address: page.address,
           handle: ns,
           hub: page.hub,

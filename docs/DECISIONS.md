@@ -366,3 +366,15 @@ Why each technical choice was made. Each record says what was decided, why, what
 - **Owner key rotation (Y4):** documented, not built. A home realm is private, so whoever controls its namespace re-uploads it with a new owner. The hub page stays keyed to the old address, because a page is its owner's address.
 - **Cost now:** the card adds its storage to a claim. Measured: the first `SetCard` for Noren's page stored 1,093 bytes (tx `ac2c2c56…`), and setting it again unchanged stored nothing (`82c574e9…`). Opening a page now costs about 1.6 GNOT with a new name and about 1.3 GNOT with a name the wallet owns. The landing page, nav, PRD F1 and J1 now quote these figures, which come from `app/src/lib/costs.ts`.
 - **Live on onyx:** noren/v2 `558ec566…`, page/v3 `2df49e65…`, hub/v4 `ed3346d4…`, perks/v4 `7df2f085…`, and Noren's home on the new template `2ba26abd…`. Noren moved with its owner key; Fan Test moved through the editor and Adena in one signature (journey jv4). Hostile inputs: 42 of 42 refused on v4.
+
+## ADR-34: a page chooses which hub blocks it shows
+
+- **Decided:** 2026-12-10, from the prototype parity check (A16).
+- **Problem:** the prototype's editor opens with "What will your page do?" (raise for a goal, wishlist, guestbook, just links + tips) and a "Fine-tune blocks" drawer that switches each hub block on or off: goal bar, wishlist, recent supporters, seals, reactions, ema wall. "Hidden blocks keep their data." The app had no such step.
+- **Choice:**
+  - Each home realm keeps the owner's choice, `hide`, and filters the hub's markdown with `p/nym-noren001/blocks/v0`, so gnoweb shows the same page as the app. The choice is set by the owner with `SetBlocks` (refuses coins and checks `cur.IsCurrent()`) and is baked into the template on a claim or a move.
+  - Paid links and tips are always shown.
+  - Filtering works on hub v4's markdown, whose shape is fixed for the deployed version. Each block starts with its own heading, and user text is escaped, so it cannot start a heading.
+  - The editor's first step has the prototype's four choices and six switches, and the preview follows them.
+- **Why not in the hub:** what a page shows is the owner's presentation, which belongs in the owner's own realm (ADR-5). A hub change would also have moved every page to a new hub again.
+- **Live on onyx:** blocks/v0 `1e3c9b58…`; Noren's home on the template `89d9aa88…`. Journey jv5: Account 1 hid reactions and the ema wall through Adena (a move onto the template), then showed reactions again (`SetBlocks` only). The realm, gnoweb and the app agreed each time.

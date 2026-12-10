@@ -17,6 +17,7 @@ describe("homeFiles", () => {
     links: "Shop\thttps://example.com/shop\nVideos\thttps://youtube.com/@hana",
     social: "github\thttps://github.com/hana",
     layout: "cards",
+    hidden: "ema,reacts",
   };
 
   it("fills the path, owner and content", () => {
@@ -28,6 +29,9 @@ describe("homeFiles", () => {
     expect(src).toContain(`var owner = address("${OWNER}") // noren:owner`);
     const args = [content.name, content.bio, content.avatar, content.theme, content.links, content.social, content.layout].map(goString).join(", ");
     expect(src).toContain(`pg = page.New(owner, homePath, ${args})`);
+    expect(src).toContain('hide = "ema,reacts"');
+    // A hidden list that could break out of the Go string is refused.
+    expect(() => homeFiles("nym-hanamori001", OWNER, { ...content, hidden: 'ema")\nfunc x() {' })).toThrow();
     expect(src).not.toContain("nym-noren001/home");
     expect(src).not.toContain("g176nfw8ucuyrv7kpdzjqugx4zvuj8g2f8dwud5d");
     // the hub import is not the template path and must stay

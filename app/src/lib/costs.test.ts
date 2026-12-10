@@ -4,7 +4,7 @@ import { depositUgnot, feeUgnot, gasFor, storage, STORAGE } from "./costs";
 import { claimMessages, pledge, tip } from "./tx";
 
 const OWNER = "g15xvy5ahp06k54q3acne7z4vlsee9h6ec2yf8ey";
-const content = { name: "Hana", bio: "", avatar: "", theme: "sakura", links: "", social: "", layout: "" };
+const content = { name: "Hana", bio: "", avatar: "", theme: "sakura", links: "", social: "", layout: "", hidden: "" };
 const settings = { unit: "matcha", priceUgnot: 1_000_000, thanks: "", listed: true };
 
 // Every budget must cover the highest value measured on onyx (ADR-15, ADR-16).

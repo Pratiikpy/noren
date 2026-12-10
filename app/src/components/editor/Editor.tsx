@@ -6,6 +6,7 @@ import { carryFrom, carryStorageBytes, type Carry } from "@/lib/carry";
 import { getHomeSource, getPreviousHubPage, isNameTaken, nameOf, resolvePage } from "@/lib/chain";
 import { config, webPath } from "@/lib/config";
 import { checkLine, checkUrl, decodeLinks, encodeLinks, gnot, LIMITS, parseGnot, shortAddress, THEMES, UNITS, type Link } from "@/lib/gno";
+import { BLOCKS, decodeHidden, INTENTS, LINKS_ONLY, type BlockKey } from "@/lib/blocks";
 import { checkSocial, decodeSocials, encodeSocials, guessKind, layoutOf, LAYOUTS, SOCIAL_KINDS, socialKind } from "@/lib/social";
 import { depositUgnot, feeUgnot, storage } from "@/lib/costs";
 import { homePath, isCurrentTemplate } from "@/lib/home-source";
@@ -43,7 +44,7 @@ function claimCostUgnot(registersName: boolean): number {
     owner: "g15xvy5ahp06k54q3acne7z4vlsee9h6ec2yf8ey",
     namespace: "nym-sample001",
     register: registersName,
-    content: { name: "", bio: "", avatar: "", theme: "sakura", links: "", social: "", layout: "" },
+    content: { name: "", bio: "", avatar: "", theme: "sakura", links: "", social: "", layout: "", hidden: "" },
     settings: { unit: "matcha", priceUgnot: 1_000_000, thanks: "", listed: true },
   });
   return feeUgnot(sample) + depositUgnot(storage.claim(registersName));
@@ -159,6 +160,7 @@ function PageEditor({ start }: { start: EditorStart }) {
             links: decodeLinks(page.fields!.links),
             social: decodeSocials(page.fields!.social),
             layout: layoutOf(page.fields!.layout),
+            hidden: decodeHidden(page.fields!.hidden),
           }));
         }
       } catch {
@@ -251,6 +253,7 @@ function PageEditor({ start }: { start: EditorStart }) {
       links: encodeLinks(draft.links.length ? draft.links : EXAMPLE_DRAFT.links),
       social: encodeSocials(draft.social),
       layout: draft.layout,
+      hidden: draft.hidden.join(","),
       address, handle, hub, ema: [], height: 0, blockSeconds: config.blockSeconds,
     };
   }, [draft, address, handle, existing, errors.avatar]);
@@ -350,9 +353,11 @@ function PageEditor({ start }: { start: EditorStart }) {
     const settingsChanged = !hub || hub.unit !== s.unit || hub.priceUgnot !== s.priceUgnot || md(hub.thanks).trim() !== s.thanks || hub.listed !== s.listed;
     // The card shows the header; a page on an earlier hub has none here yet.
     const cardChanged = !hub || cardDiffers(toContent(draft), existing?.fields ?? null);
+    const blocksChanged = (existing?.fields?.hidden ?? "") !== toContent(draft).hidden;
     setPlan({
       settingsChanged,
       cardChanged,
+      blocksChanged,
       quick: quickOn && existing?.home === "current" && acc.address === address,
       mode: !existing || existing.home === "none" ? "claim" : existing.home === "outdated" ? "upgrade" : "edit",
       owner: acc.address,
@@ -375,7 +380,7 @@ function PageEditor({ start }: { start: EditorStart }) {
             <div className="carry" role="status">
               <b>You have changes you did not publish</b>, kept in this browser {ago(kept.savedAt)}.
               <div className="row2" style={{ marginTop: 8, flexWrap: "wrap" }}>
-                <button className="btn b-shu sm" type="button" onClick={() => { setDraft({ ...kept.draft, social: kept.draft.social ?? [], layout: kept.draft.layout ?? "stack" }); setTouched(new Set(["name", "look", "about", "tips", "links"])); setKept(null); }}>Restore them</button>
+                <button className="btn b-shu sm" type="button" onClick={() => { setDraft({ ...kept.draft, social: kept.draft.social ?? [], layout: kept.draft.layout ?? "stack", hidden: kept.draft.hidden ?? [] }); setTouched(new Set(["name", "look", "about", "tips", "links"])); setKept(null); }}>Restore them</button>
                 <button className="btn sm" type="button" onClick={() => { clearDraft(loadedFor ?? ""); setKept(null); }}>Discard</button>
               </div>
             </div>
@@ -398,6 +403,45 @@ function PageEditor({ start }: { start: EditorStart }) {
                 <small>The preview shows your page as fans will see it</small>
               )}
             </div>
+          </div>
+
+          {!existing && (
+            <div className="example" role="note">
+              <span data-koban="wink"><Koban face="wink" style={{ width: 40 }} /></span>
+              <span>We filled in Hana&apos;s example so you can see everything. Change anything to make it yours.</span>
+            </div>
+          )}
+
+          <div className="fs" id="mk-type">
+            <h2><em className="ok">✓</em>What will your page do?<small>店</small></h2>
+            <div className="pills intent" role="group" aria-label="What the page does">
+              {INTENTS.map((it) => {
+                const on = it.shows.every((k) => !draft.hidden.includes(k));
+                return (
+                  <button key={it.key} type="button" aria-pressed={on} onClick={() => set("look", "hidden", toggleBlocks(draft.hidden, it.shows, on))}>
+                    <Icon name={it.icon} />{it.label}
+                  </button>
+                );
+              })}
+              <button type="button" aria-pressed={LINKS_ONLY.every((k) => draft.hidden.includes(k))} onClick={() => set("look", "hidden", LINKS_ONLY.every((k) => draft.hidden.includes(k)) ? draft.hidden.filter((k) => !LINKS_ONLY.includes(k)) : [...new Set([...draft.hidden, ...LINKS_ONLY])])}>
+                <Icon name="link" />Just links + tips
+              </button>
+            </div>
+            <details className="drawer">
+              <summary>Fine-tune blocks</summary>
+              <div className="tglist">
+                {BLOCKS.map((b) => {
+                  const shown = !draft.hidden.includes(b.key);
+                  return (
+                    <label key={b.key}>
+                      <span>{b.label}</span>
+                      <button type="button" className="sw2" role="switch" aria-checked={shown} aria-label={b.label} onClick={() => set("look", "hidden", toggleBlocks(draft.hidden, [b.key], shown))} />
+                    </label>
+                  );
+                })}
+              </div>
+              <small style={{ color: "var(--ink3)" }}>Hidden blocks keep their data.</small>
+            </details>
           </div>
 
           <div className="fs" id="mk-name">
@@ -624,7 +668,7 @@ function PageEditor({ start }: { start: EditorStart }) {
         </div>
         <div className="prev">
           <div className="lbl"><span className="chip"><Icon name="sparkle" />Live preview</span></div>
-          <div className="phone"><div className="screen"><div className="notch" /><div className="scroll"><PageCard data={preview} /></div></div></div>
+          <div className="phone"><div className="screen"><div className="notch" /><div className="scroll"><PageCard data={preview} actions={PREVIEW_ACTIONS} /></div></div></div>
         </div>
       </div>
       {plan && <PublishDialog plan={plan} onClose={() => setPlan(null)} onDone={(p) => { clearDraft(address); clearDraft(""); return setExisting({ name: p.register ?? existing?.name ?? ownedName, homePath: p.homePath, hub: existing?.hub ?? null, home: "current", fields: toContent(p.draft) }); }} />}
@@ -704,3 +748,13 @@ function LayoutGlyph({ layout }: { layout: string }) {
     </svg>
   );
 }
+
+/** Shows keys when they are hidden, or hides them when shown. */
+function toggleBlocks(hidden: BlockKey[], keys: readonly BlockKey[], hide: boolean): BlockKey[] {
+  return hide ? [...new Set([...hidden, ...keys])] : hidden.filter((k) => !keys.includes(k));
+}
+
+/** The preview looks live; its buttons say where the real ones work. */
+const PREVIEW_ACTIONS = {
+  onTip: () => toast("This is the preview. Fans tip from your live page."),
+};

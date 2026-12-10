@@ -67,3 +67,14 @@ func TestEditForm(cur realm, t *testing.T) {
 	uassert.True(t, strings.Contains(out, `<gno-form exec="Set">`))
 	uassert.True(t, strings.Contains(out, `<gno-select name="key" value="links" />`))
 }
+
+func TestHiddenBlocks(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewUserRealm(testutils.TestAddress("stranger")))
+	uassert.AbortsWithMessage(t, cur, "only the page owner can edit this page", func() { SetBlocks(cross(cur), "ema") })
+	testing.SetRealm(testing.NewUserRealm(owner))
+	uassert.AbortsWithMessage(t, cur, "blocks: blocks: unknown block", func() { SetBlocks(cross(cur), "tips") })
+	SetBlocks(cross(cur), "ema,reacts")
+	uassert.Equal(t, "ema,reacts", hide)
+	SetBlocks(cross(cur), "")
+	uassert.Equal(t, "", hide)
+}

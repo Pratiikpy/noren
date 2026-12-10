@@ -125,7 +125,7 @@ export async function isNameTaken(name: string): Promise<boolean> {
 }
 
 /** A home realm's content. Pages on page/v0 and page/v1 have no social or layout (read as ""). */
-export type HomeFields = { name: string; bio: string; avatar: string; theme: string; links: string; social: string; layout: string };
+export type HomeFields = { name: string; bio: string; avatar: string; theme: string; links: string; social: string; layout: string; hidden: string };
 
 export type HomeStatus =
   | { kind: "none" }
@@ -143,7 +143,9 @@ export async function getHomeStatus(path: string): Promise<HomeStatus> {
       return evalJSON(path, "Fields()");
     });
     const [name, bio, avatar, theme, links, social, layout] = r.map((v) => (typeof v === "string" ? v : ""));
-    return { kind: "noren", fields: { name, bio, avatar, theme, links, social: social ?? "", layout: layout ?? "" } };
+    // Hidden blocks live in the home realm itself (ADR-34); older templates have none.
+    const hidden = await evalJSON(path, "hide").then(([h]) => (typeof h === "string" ? h : "")).catch(() => "");
+    return { kind: "noren", fields: { name, bio, avatar, theme, links, social: social ?? "", layout: layout ?? "", hidden } };
   } catch (e) {
     if (isMissingPackage(e)) return { kind: "none" };
     if (/not declared|undefined/i.test(e instanceof Error ? e.message : String(e))) return { kind: "other" };

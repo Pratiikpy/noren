@@ -9,7 +9,13 @@ export async function register() {
   if (process.env.NODE_ENV === "production") {
     const { productionProblems } = await import("./server/env-check");
     const problems = productionProblems(process.env);
-    if (problems.length) throw new Error(["Noren cannot start:", ...problems].join("\n  - "));
+    if (problems.length) {
+      // Next catches an error thrown here and keeps serving with the hook
+      // half-run, so a misconfigured server would answer some requests.
+      // Exiting is what "refuses to start" means.
+      console.error(["Noren cannot start:", ...problems].join("\n  - "));
+      process.exit(1);
+    }
   }
   if (process.env.NOREN_ALERTS === "off" || !process.env.NOREN_UNLOCK_KEY) return;
   const { startAlerts } = await import("./server/alerts-worker");

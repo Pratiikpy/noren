@@ -10,7 +10,7 @@ import { config } from "@/lib/config";
 import { gnot } from "@/lib/gno";
 import { depositUgnot, STORAGE, storage } from "@/lib/costs";
 import { carryMessages, carryStorageBytes, type Carry } from "@/lib/carry";
-import { claimMessages, openPage, setCard, publish } from "@/lib/tx";
+import { claimMessages, openPage, setBlocks, setCard, publish } from "@/lib/tx";
 import { sendWithSession, SessionError } from "@/lib/session";
 
 import { Koban, type Face } from "../Koban";
@@ -32,6 +32,8 @@ export type PublishPlan = {
   settingsChanged: boolean;
   /** The card other realms show changes (hub v4 SetCard), or was never set. */
   cardChanged: boolean;
+  /** The hidden blocks changed (home SetBlocks, ADR-34). */
+  blocksChanged: boolean;
   /** Edit mode only: quick edits are on, so content can be signed without Adena (F5). */
   quick: boolean;
   /** A page moving from an earlier hub: its wishlist and paid links, set in the same signature (ADR-28). */
@@ -85,7 +87,7 @@ export function PublishDialog({ plan, onClose, onDone }: { plan: PublishPlan; on
       let hash: string;
       if (useQuick) {
         try {
-          hash = await sendWithSession(plan.owner, plan.homePath, [{ func: "Publish", args: [content.name, content.bio, content.avatar, content.theme, content.links, content.social, content.layout] }], {
+          hash = await sendWithSession(plan.owner, plan.homePath, [{ func: "Publish", args: [content.name, content.bio, content.avatar, content.theme, content.links, content.social, content.layout] }, ...(plan.blocksChanged ? [{ func: "SetBlocks", args: [content.hidden] }] : [])], {
             storageBytes: contentBytes,
             memo: "noren quick edit",
             landed: async () => JSON.stringify(await getHomeFields(plan.homePath)) === JSON.stringify(content),
@@ -103,7 +105,7 @@ export function PublishDialog({ plan, onClose, onDone }: { plan: PublishPlan; on
         const messages = [
           ...(plan.mode !== "edit"
             ? claimMessages({ owner: plan.owner, namespace: plan.namespace, register: !!plan.register, content, settings, withSettings: plan.mode === "claim" || plan.settingsChanged })
-            : [publish(plan.owner, plan.homePath, content), ...(plan.settingsChanged ? [openPage(plan.owner, settings)] : []), ...(plan.cardChanged ? [setCard(plan.owner, content)] : [])]),
+            : [publish(plan.owner, plan.homePath, content), ...(plan.blocksChanged ? [setBlocks(plan.owner, plan.homePath, content.hidden)] : []), ...(plan.settingsChanged ? [openPage(plan.owner, settings)] : []), ...(plan.cardChanged ? [setCard(plan.owner, content)] : [])]),
           ...carried,
         ];
         const carriedBytes = plan.carry ? carryStorageBytes(plan.carry) : 0;

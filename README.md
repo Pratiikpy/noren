@@ -71,6 +71,7 @@ cd app && npm install && npm run dev
 | Hosted app on a public URL | Waiting for a domain; gnoweb pages work now |
 | Link groups and archive, editing a link in place, social logos, five layouts | Working |
 | A card of any page that other realms can show (`hub.Card`) | Working (hub v4) |
+| Choosing which blocks a page shows (goal, wishlist, supporters, seals, reactions, ema wall) | Working |
 
 ## Licence
 

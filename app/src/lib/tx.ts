@@ -81,6 +81,11 @@ export function cardDiffers(a: HomeContent, b: Pick<HomeContent, "name" | "bio" 
   return !b || a.name !== b.name || a.bio !== b.bio || a.avatar !== b.avatar || a.theme !== b.theme || a.social !== b.social;
 }
 
+/** Which hub blocks the page hides (home SetBlocks, ADR-34). */
+export function setBlocks(owner: string, home: string, hidden: string): AdenaMessage {
+  return call(owner, home, "SetBlocks", [hidden]);
+}
+
 export function publish(owner: string, home: string, c: HomeContent): AdenaMessage {
   return call(owner, home, "Publish", [c.name, c.bio, c.avatar, c.theme, c.links, c.social, c.layout]);
 }

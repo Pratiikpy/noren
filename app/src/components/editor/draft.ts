@@ -7,6 +7,7 @@ import {
   type Link, type ThemeKey, type UnitKey,
 } from "@/lib/gno";
 import type { HomeContent } from "@/lib/home-source";
+import { encodeHidden, type BlockKey } from "@/lib/blocks";
 import { checkSocials, encodeSocials, type LayoutKey, type Social } from "@/lib/social";
 import type { PageSettings } from "@/lib/tx";
 
@@ -18,6 +19,8 @@ export type Draft = {
   links: Link[];
   social: Social[];
   layout: LayoutKey;
+  /** Hub blocks the page hides (ADR-34). */
+  hidden: BlockKey[];
   unit: UnitKey;
   price: string; // GNOT, as typed
   thanks: string;
@@ -38,6 +41,7 @@ export const EXAMPLE_DRAFT: Draft = {
   ],
   social: [],
   layout: "stack",
+  hidden: [],
   unit: "matcha",
   price: "1",
   thanks: "ありがとう! Your matcha keeps my pencils moving.",
@@ -86,6 +90,7 @@ export function toContent(d: Draft): HomeContent {
     social: encodeSocials(d.social ?? []),
     // The default layout is stored as "", as the realm reads it.
     layout: !d.layout || d.layout === "stack" ? "" : d.layout,
+    hidden: encodeHidden(d.hidden ?? []),
   };
 }
 

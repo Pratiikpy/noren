@@ -8,6 +8,7 @@
 import { Fragment } from "react";
 
 import { avatarSrc, decodeLinks, gnot, groupLinks, REACTIONS, unit as unitOf, type Link } from "@/lib/gno";
+import { decodeHidden } from "@/lib/blocks";
 import { checkSocial, decodeSocials, layoutOf, socialKind, type LayoutKey } from "@/lib/social";
 import { md } from "@/lib/text";
 import type { Seal } from "@/lib/chain";
@@ -26,6 +27,8 @@ export type PageCardData = {
   social?: string;
   /** A layout key (noren/v1); "" or missing is the default, stack. */
   layout?: string;
+  /** Hub blocks the page hides (ADR-34), comma-separated. */
+  hidden?: string;
   address: string;
   handle: string; // what follows /u/ on gno.land
   hub: HubPage | null;
@@ -128,6 +131,7 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
   // An address or a long single word does not fit in a sentence or a button.
   const first = firstWord.length > 16 ? "them" : firstWord;
   const layout = layoutOf(data.layout ?? "");
+  const hidden = new Set<string>(decodeHidden(data.hidden ?? ""));
   const groups = groupLinks(decodeLinks(data.links).filter((l) => /^https?:\/\//i.test(l.url)));
   const socials = decodeSocials(data.social ?? "").filter((s) => checkSocial(s) === null);
   const goal = hub?.goal ?? null;
@@ -203,7 +207,7 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
           );
         })}
 
-        {goal && (
+        {goal && !hidden.has("goal") && (
           <div className="box">
             <BoxTag className="bh">{md(goal.title)} <span>all-or-nothing</span></BoxTag>
             <span className="bar"><i style={{ width: `${pct}%` }} /></span>
@@ -228,7 +232,7 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
           </div>
         )}
 
-        {hub && hub.wishes.length > 0 && (
+        {hub && hub.wishes.length > 0 && !hidden.has("wish") && (
           <div className="box">
             <BoxTag className="bh">Wishlist <span>what your {u.name} buys</span></BoxTag>
             {hub.wishes.map((w, i) => (
@@ -241,7 +245,7 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
           </div>
         )}
 
-        {hub && (
+        {hub && !hidden.has("supporters") && (
           <div className="box">
             <BoxTag className="bh">Recent supporters <span>{hub.supporters === 1 ? "1 person" : `${hub.supporters} people`}</span></BoxTag>
             <div className="sups">
@@ -259,7 +263,7 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
           </div>
         )}
 
-        {hub && (
+        {hub && !hidden.has("reacts") && (
           <div className="reacts">
             {REACTIONS.map((r, i) => (
               <button
@@ -278,7 +282,7 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
           </div>
         )}
 
-        {hub && (
+        {hub && !hidden.has("ema") && (
           <div className="box">
             <BoxTag className="bh">Ema wall <span>絵馬 · wishes</span></BoxTag>
             {actions.onEmaWall ? (
@@ -309,7 +313,7 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
             </div>
           </div>
         )}
-        {data.seals && data.seals.length > 0 && (
+        {data.seals && data.seals.length > 0 && !hidden.has("seals") && (
           <div className="box">
             <BoxTag className="bh">応援 seals <span>pages {data.name.split(" ")[0]} supports</span></BoxTag>
             <div className="stamps">

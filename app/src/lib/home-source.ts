@@ -15,6 +15,7 @@ export type HomeContent = {
   links: string; // tab and newline encoded, see encodeLinks
   social: string; // tab and newline encoded, see encodeSocials
   layout: string; // a LAYOUTS key, or "" for the default
+  hidden: string; // hub blocks the page hides, comma-separated (blocks/v0, ADR-34)
 };
 
 /** A Go interpreted string literal for s. JSON escaping is valid Go escaping. */
@@ -36,7 +37,8 @@ export function homeFiles(namespace: string, owner: string, content: HomeContent
   if (!HOME_TEMPLATE.includes(TEMPLATE_OWNER)) throw new Error("home template has no owner marker");
   if (!CONTENT_RE.test(HOME_TEMPLATE)) throw new Error("home template has no content block");
   const args = [content.name, content.bio, content.avatar, content.theme, content.links, content.social, content.layout].map(goString).join(", ");
-  const block = "\t// noren:content-begin\n" + `\tpg = page.New(owner, homePath, ${args})\n` + "\t// noren:content-end\n";
+  if (!/^[a-z,]*$/.test(content.hidden)) throw new Error("invalid hidden blocks");
+  const block = "\t// noren:content-begin\n" + `\tpg = page.New(owner, homePath, ${args})\n` + `\thide = ${goString(content.hidden)}\n` + "\t// noren:content-end\n";
   const source = HOME_TEMPLATE
     .split(TEMPLATE_PATH).join(path)
     .replace(TEMPLATE_OWNER, `var owner = address("${owner}") // noren:owner`)
@@ -57,7 +59,7 @@ export function homeFiles(namespace: string, owner: string, content: HomeContent
  * redeployed with the owner's current content when they next publish.
  */
 export function isCurrentTemplate(deployed: string, namespace: string, owner: string): boolean {
-  const blank = { name: "", bio: "", avatar: "", theme: "", links: "", social: "", layout: "" };
+  const blank = { name: "", bio: "", avatar: "", theme: "", links: "", social: "", layout: "", hidden: "" };
   const wanted = homeFiles(namespace, owner, blank).files[1].body.replace(CONTENT_RE, "");
   return deployed.replace(/\r\n/g, "\n").replace(CONTENT_RE, "") === wanted;
 }
