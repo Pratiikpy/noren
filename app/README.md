@@ -1,36 +1,56 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Noren web app
 
-## Getting Started
+This is the editor, page viewer, Discover, Studio and landing page for Noren, built with Next.js 16. Every number and every page it shows is read from the chain. The server keeps only two things the chain cannot: paid-link URLs and alert destinations, each sealed at rest with `NOREN_UNLOCK_KEY`.
 
-First, run the development server:
+## Run
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+```sh
+cp .env.example .env.local   # defaults target the Onyx testnet
+npm install
+npm run dev                  # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Before every run and build, `npm run dev` and `npm run build` copy the home-realm template from `../gno/r/home` into the app (`scripts/sync-template.mjs`). The code the editor deploys is therefore always the code that was tested.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Checks:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```sh
+npm test            # vitest: server, chain readers, costs, editor logic
+npm run typecheck
+npm run lint
+```
 
-## Learn More
+## Configuration
 
-To learn more about Next.js, take a look at the following resources:
+Every variable is described in [.env.example](.env.example). The ones that matter:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+| Variable | Default | Meaning |
+|---|---|---|
+| `NEXT_PUBLIC_CHAIN_ID`, `NEXT_PUBLIC_RPC_URL`, `NEXT_PUBLIC_GNOWEB_URL` | Onyx | The chain the app reads and asks Adena to sign on |
+| `NEXT_PUBLIC_HUB_PATH` | `gno.land/r/nym-noren001/hub/v3` | The current hub |
+| `NEXT_PUBLIC_PREVIOUS_HUB_PATHS` | `hub/v2` | Earlier hubs whose pages, unlocks and history are carried forward. Set it empty on a fresh chain |
+| `NEXT_PUBLIC_SITE_URL` | | The public origin, used in share links |
+| `INDEXER_URL` | Onyx indexer | Studio history and alerts. Figures are checked against the chain before they are shown as final |
+| `NOREN_UNLOCK_KEY` | | 32 random bytes in base64. Seals paid-link URLs and Discord webhooks. Without it, paid links and alerts are off |
+| `NOREN_SITE_ORIGIN` | | The site's https origin. It is signed into every owner and buyer proof. Required in production |
+| `NOREN_TRUSTED_PROXY_HOPS` | `0` | Reverse proxies in front of the app, for per-client rate limits. Required (usually `1`) in production |
+| `NOREN_TELEGRAM_BOT_TOKEN` | | Turns on Telegram alerts |
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+In production the server refuses to start when the origin, the proxy hops or the key are missing or malformed (`src/server/env-check.ts`).
 
-## Deploy on Vercel
+## Layout
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+| Path | What it holds |
+|---|---|
+| `src/app/` | Routes: `/` landing, `/make` editor, `/<name>` page, `/discover`, `/studio`, `/s/<name>` share card. Under `api/`: challenge, unlock, paid-links, history, alerts |
+| `src/components/` | UI. `pay/` holds the tip, pledge, unlock and refund sheets; `editor/` and `studio/` hold those screens |
+| `src/lib/` | Browser-side code: chain reads (`chain.ts`), Adena (`adena.ts`), message builders (`tx.ts`), measured costs (`costs.ts`), the prechecks run before a payment |
+| `src/server/` | Server-only code: signed-message proofs, the sealed link store (SQLite), rate limits, the indexer client, history reconciliation, alerts, share-card rendering |
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## How a paid link stays private
+
+1. The owner signs a challenge that names the link and the SHA-256 of its URL. The server checks the signature and the hash, then stores the URL sealed with AES-GCM. The chain holds only the price and a hash.
+2. A fan pays through the hub; the payment is recorded on chain.
+3. The fan signs a fresh challenge naming the page, the link and this site. The server checks the signature and the origin, reads the payment from the chain, and only then returns the URL, to that fan only.
+
+[docs/SECURITY.md](../docs/SECURITY.md) lists every threat and the check that answers it.

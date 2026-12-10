@@ -119,13 +119,13 @@ Each is a task, closed with evidence; none is a cut.
 - A8 SetSite: a stolen admin key could point every gnoweb unlock button elsewhere; S-5 says the admin cannot touch users. PENDING
 - A9 independent gno-auditor pass on hub v3, page/v1 and perks/v3 (7.1a). PENDING
 - A10 shared states with evidence: wrong network, a transaction that fails on chain, indexer behind. PASS: live in the real browser with Adena. Wrong network (Adena on Local): the sheet says so and reads the Onyx balance; rejecting the switch shows "Switch Adena to the gno.land testnet (Onyx) to continue.", accepting it switches and opens the Tip on Onyx; nothing moved. Goal closed while the pledge sheet was open (owner CancelGoal mid-flow): a precheck before Adena shows "This goal closed a moment ago. Nothing was sent."; balance unchanged (886524 to 886524); prechecks also cover changed or removed paid links, tips and refunds. Indexer behind: Studio shows "The history below is still catching up with the chain…". Also: refund button hidden when nothing is left to refund. No console errors
-- A11 one cost figure everywhere (PRD F1, J1, BUILD-STATUS 3.x, landing, ADR-19). PENDING
-- A12 README, app README, QA-HANDOFF.md, "what works" table. PENDING
+- A11 one cost figure everywhere (PRD F1, J1, BUILD-STATUS 3.x, landing, ADR-19). PASS: costs measured on chain and the same figures used in the PRD, journeys, landing and ADR-19 (committed)
+- A12 README, app README, QA-HANDOFF.md, "what works" table. PENDING: README (what it does, realm paths, how Gno is used, run, what works) and app README written and checked against the code; QA-HANDOFF.md next; licence is H-13
 - A13 Telegram linking tests (getUpdates /start path). PENDING
 - A14 Discover reads every page on each refresh. PENDING
 - A15 showcase pages free of test clutter; durable evidence folder in the repo. PENDING
 - A16 prototype parity at 390×844 and 1440×900 on a production build. PENDING
-- A17 BUILD-LOG entries for Phases 5 to 7. PENDING
+- A17 BUILD-LOG entries for Phases 5 to 7. PASS: written (BUILD-LOG is internal and gitignored)
 
 ## Cuts, mocks and postponements
 
