@@ -2,6 +2,7 @@
 // path, their address as owner, and their page content as the first content.
 
 import { HOME_TEMPLATE } from "@/generated/home-template";
+import { decodeHidden } from "./blocks";
 
 export const TEMPLATE_PATH = "gno.land/r/nym-noren001/home";
 const TEMPLATE_OWNER = 'var owner = address("g176nfw8ucuyrv7kpdzjqugx4zvuj8g2f8dwud5d") // noren:owner';
@@ -37,7 +38,8 @@ export function homeFiles(namespace: string, owner: string, content: HomeContent
   if (!HOME_TEMPLATE.includes(TEMPLATE_OWNER)) throw new Error("home template has no owner marker");
   if (!CONTENT_RE.test(HOME_TEMPLATE)) throw new Error("home template has no content block");
   const args = [content.name, content.bio, content.avatar, content.theme, content.links, content.social, content.layout].map(goString).join(", ");
-  if (!/^[a-z,]*$/.test(content.hidden)) throw new Error("invalid hidden blocks");
+  // The template's init refuses a list blocks.Parse refuses (audit PAGE-4): check it the same way first.
+  if (content.hidden && decodeHidden(content.hidden).length !== content.hidden.split(",").length) throw new Error("invalid hidden blocks");
   const block = "\t// noren:content-begin\n" + `\tpg = page.New(owner, homePath, ${args})\n` + `\thide = ${goString(content.hidden)}\n` + "\t// noren:content-end\n";
   const source = HOME_TEMPLATE
     .split(TEMPLATE_PATH).join(path)

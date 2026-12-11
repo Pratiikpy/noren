@@ -51,6 +51,16 @@ ACCEPTED: dict = {
         1,
         "the same deliberate test as page/v1, kept in page/v3 (ADR-26, ADR-33); the package itself has no hit.",
     ),
+    "current_guard gno/p/page/v4": (
+        1,
+        "the same deliberate test as page/v1, kept in page/v4 (ADR-26, ADR-43); the package itself has no hit.",
+    ),
+    "origin_caller_auth gno/r/home": (
+        1,
+        "init refuses a deploy signed by anyone but the page owner. init has no cur realm and no realm can call it: "
+        "it runs once, in the owner's own MsgAddPackage (or when onyx enables that parked package, with the creator as "
+        "origin, keeper_inert.go). It grants nothing; no function after deploy reads OriginCaller (ADR-43).",
+    ),
 }
 
 
@@ -99,8 +109,9 @@ def audit(pkgs: list) -> None:
                     encoding="utf-8",
                 )
                 records.append(str(rec))
-        # The harness timeout covers the whole run; allow a minute per record.
-        timeout = f"{max(10, len(records))}m"
+        # The harness timeout covers the whole run, and it runs each package's
+        # tests once per rule; allow two minutes per record (hub tests take ~1 min).
+        timeout = f"{max(20, 2 * len(records))}m"
         cmd = ["go", "run", "./cmd/auditpattern", "-gno-bin", GNO, "-timeout", timeout] + records
         res = subprocess.run(cmd, cwd=HARNESS, capture_output=True, text=True, encoding="utf-8", errors="replace")
         report = res.stdout + res.stderr

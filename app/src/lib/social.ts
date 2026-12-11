@@ -37,10 +37,27 @@ export function checkSocial(s: Social): string | null {
   if (!k) return "Pick which site this is.";
   const bad = checkUrl(s.url);
   if (bad) return bad;
+  if (k.key === "mastodon") {
+    // Mastodon runs on many servers: its logo needs a profile address, https://<server>/@name.
+    const rest = s.url.slice(s.url.indexOf("://") + 3);
+    const at = rest.indexOf("/@");
+    return at >= 0 && at + 2 < rest.length && !/[/?#]/.test(rest.slice(at + 2)) ? null : "A Mastodon link is your profile's address, like https://mastodon.social/@you.";
+  }
   if (k.hosts.length === 0) return null;
   const host = hostOf(s.url);
-  if (k.hosts.some((h) => host === h || host.endsWith("." + h))) return null;
+  if (k.hosts.some((h) => host === h || host.endsWith("." + h))) {
+    return carriesUrl(s.url) ? `Use your ${k.name} profile's own address, not a link that sends people somewhere else.` : null;
+  }
   return `A ${k.name} link has to be on ${k.hosts.join(" or ")}.`;
+}
+
+/** Mirrors noren/v3 carriesURL: a link that hands its visitor on to another address. */
+export function carriesUrl(u: string): boolean {
+  const rest = u.slice(u.indexOf("://") + 3).toLowerCase();
+  const i = rest.search(/[/?#]/);
+  if (i < 0) return false;
+  const tail = rest.slice(i);
+  return ["http:", "https:", "http%3a", "https%3a", "%2f%2f", "//", "redirect", "/away", "/l.php", "url="].some((m) => tail.includes(m));
 }
 
 /** Why the realm would refuse this list, or null. */

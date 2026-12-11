@@ -106,12 +106,22 @@ export function decimalInput(typed: string): string {
 /** Half of an emoji or other pair, which Gno source cannot hold (a pasted fragment). */
 const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
 
-/** Mirrors noren.CheckLine: not blank, at most max characters, one line. */
+/**
+ * Characters that make text say something other than it shows (noren/v3
+ * hiddenOrFlipping): direction overrides and isolates, and the invisible
+ * zero-width space, word joiner and byte-order mark.
+ */
+const HIDDEN_OR_FLIPPING = /[\u202A-\u202E\u2066-\u2069\u200B\u2060\uFEFF]/;
+/** A first character that shows nothing on its own: a joiner, a mark or a variation selector. */
+const INVISIBLE_START = /^[\u200C\u200D\uFE00-\uFE0F\p{M}]/u;
+
+/** Mirrors noren.CheckLine (noren/v3): not blank, at most max characters, one line, nothing hidden or flipped. */
 export function checkLine(s: string, max: number): string | null {
   if (s.trim() === "") return "Please fill this in.";
   if ([...s].length > max) return `Keep it to ${max} characters.`;
   if (CONTROL.test(s)) return "Use a single line, without line breaks.";
   if (LONE_SURROGATE.test(s)) return "Part of an emoji or symbol got cut off. Delete it and type it again.";
+  if (HIDDEN_OR_FLIPPING.test(s) || INVISIBLE_START.test(s)) return "Remove the invisible or direction-changing characters (often pasted in by accident).";
   return null;
 }
 
@@ -121,7 +131,22 @@ export function withScheme(u: string): string {
   return /^[a-z][a-z0-9+.-]*:/i.test(t) || !/^[\w-]+(\.[\w-]+)+([/?#].*)?$/.test(t) ? t : `https://${t}`;
 }
 
-/** Mirrors noren.CheckURL. */
+/** Mirrors noren/v3 publicHost: an ASCII name with a dot, not an IP address or localhost, an optional port. */
+export function publicHost(hostPort: string): boolean {
+  let host = hostPort;
+  const colon = host.lastIndexOf(":");
+  if (colon >= 0) {
+    const port = host.slice(colon + 1);
+    if (!/^\d{1,5}$/.test(port) || Number(port) === 0 || Number(port) > 65535) return false;
+    host = host.slice(0, colon);
+  }
+  host = host.toLowerCase().replace(/\.$/, "");
+  if (!host.includes(".") || host === "localhost" || host.endsWith(".localhost")) return false;
+  if (!/^[a-z0-9.-]+$/.test(host)) return false;
+  return !/^[0-9.]+$/.test(host);
+}
+
+/** Mirrors noren.CheckURL (noren/v3). */
 export function checkUrl(u: string): string | null {
   const bad = "Use a full link that starts with https:// or http://.";
   if (!u || [...u].length > LIMITS.url || CONTROL.test(u) || /[ <>"'`\\]/.test(u)) return bad;
@@ -129,7 +154,27 @@ export function checkUrl(u: string): string | null {
   if (!m) return bad;
   const host = m[1];
   if (host === "" || host.startsWith(".") || host.includes("@")) return bad;
+  if (/[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/.test(u)) return "This link has invisible characters in it. Type it again.";
+  if (!publicHost(host)) {
+    return /[^\x00-\x7F]/.test(host)
+      ? "Write the site's name in plain letters (its xn-- form), so it can't pass for a look-alike."
+      : "Use a public website address, not a computer's own name or an IP address.";
+  }
   return null;
+}
+
+/** Mirrors noren/v3 plainSVG: an SVG photo that pulls in and runs nothing. */
+export function plainSvg(b64: string): boolean {
+  let raw: string;
+  try {
+    raw = atob(b64);
+  } catch {
+    return false;
+  }
+  const s = raw.toLowerCase();
+  if (!raw || !s.includes("<svg")) return false;
+  if (["<script", "javascript:", "<foreignobject", "<iframe", "<image", "<use", 'href="http', "href='http", "url(http", "@import"].some((x) => s.includes(x))) return false;
+  return !/[ \t\n]on[a-z]+=/.test(s);
 }
 
 /** Mirrors noren.CheckAvatar. */
@@ -139,7 +184,7 @@ export function checkAvatar(a: string): string | null {
   if ([...a].length > LIMITS.avatar || CONTROL.test(a) || /[ <>"'`\\()]/.test(a)) return bad;
   const ok =
     (a.startsWith("ipfs://") && a.length > 7) ||
-    (a.startsWith("data:image/svg+xml;base64,") && a.length > 26) ||
+    (a.startsWith("data:image/svg+xml;base64,") && a.length > 26 && plainSvg(a.slice(26))) ||
     (a.startsWith("https://avatars.githubusercontent.com/") && a.length > 38) ||
     (a.startsWith("https://i.imgur.com/") && a.length > 20);
   return ok ? null : bad;

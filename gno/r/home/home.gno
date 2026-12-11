@@ -1,5 +1,5 @@
 // Package home is a Noren page (暖簾), shown at gno.land/u/<name>. Its logic
-// is in gno.land/p/nym-noren001/page/v3, stored once for every page; the
+// is in gno.land/p/nym-noren001/page/v4, stored once for every page; the
 // Noren hub supplies the tips, goal, wishlist, supporters, ema wall and seals.
 package home
 
@@ -7,9 +7,9 @@ import (
 	"chain/runtime/unsafe"
 
 	"gno.land/p/nym-noren001/blocks/v1"
-	"gno.land/p/nym-noren001/page/v3"
+	"gno.land/p/nym-noren001/page/v4"
 
-	"gno.land/r/nym-noren001/hub/v4"
+	"gno.land/r/nym-noren001/hub/v6"
 )
 
 const homePath = "gno.land/r/nym-noren001/home"
@@ -25,10 +25,26 @@ var pg page.Page
 var hide string
 
 func init() {
+	// Only the owner brings their page to life, and only at its own path. A page
+	// naming someone else as its owner would show that person's supporters and
+	// seals beside the deployer's links (audit PAGE-1). init runs as the
+	// deployer, including when a parked package is enabled later (gno.land ADR
+	// pr6088, section 4; onyx's release, keeper_inert.go). The caller is empty
+	// only when no transaction deploys the package at all: the test runner.
+	if caller := unsafe.OriginCaller(); caller != "" && caller != owner {
+		panic("a Noren page is deployed by its owner")
+	}
+	if unsafe.CurrentRealm().PkgPath() != homePath {
+		panic("a Noren page lives at its owner's home path")
+	}
 	// noren:content-begin
-	pg = page.New(owner, homePath, "Noren 暖簾", "Little pages on gno.land: links, tips, goals and a wall of wishes.", "", "sakura", "Noren hub\thttps://gno.land/r/nym-noren001/hub/v4", "", "")
+	pg = page.New(owner, homePath, "Noren 暖簾", "Little pages on gno.land: links, tips, goals and a wall of wishes.", "", "sakura", "Noren hub\thttps://onyx.testnets.gno.land/r/nym-noren001/hub/v6", "", "")
 	hide = ""
 	// noren:content-end
+	// The hidden list is checked here as SetBlocks checks it later (audit PAGE-4).
+	if _, err := blocks.Parse(hide); err != nil {
+		panic("blocks: " + err.Error())
+	}
 }
 
 // Set changes one field: name, bio, avatar, theme, links, social or layout

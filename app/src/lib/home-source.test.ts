@@ -35,7 +35,7 @@ describe("homeFiles", () => {
     expect(src).not.toContain("nym-noren001/home");
     expect(src).not.toContain("g176nfw8ucuyrv7kpdzjqugx4zvuj8g2f8dwud5d");
     // the hub import is not the template path and must stay
-    expect(src).toContain('"gno.land/r/nym-noren001/hub/v4"');
+    expect(src).toContain('"gno.land/r/nym-noren001/hub/v6"');
   });
 
   it("rejects bad namespaces and owners", () => {
