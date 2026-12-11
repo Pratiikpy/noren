@@ -129,14 +129,17 @@ Each is a task, closed with evidence; none is a cut.
 
 ## Open from the full audit (2026-12-11)
 
-The audit and its fix log are in `qa-evidence/2026-12-11/AUDIT.md` (internal). Fourteen batches so far:
+The audit and its fix log are in `qa-evidence/2026-12-11/AUDIT.md` (internal). Seventeen batches so far:
 
-- Batches 1 to 12: fixed, and PASS on the journeys run with real Adena on onyx (J3, J4, J4b, J5, J6, J2b, the v5 and v6 moves). Hub/v5 (ADR-38) and hub/v6 (ADR-40, ADR-41) are live.
-- Batch 13, the low page findings (ADR-43): noren/v3, page/v4, perks/v7 built and tested; deploy to onyx PENDING, waiting on the testnet RPC. Until page/v4 is live, the app's template cannot deploy a new page.
-- Batch 14, the supporter count on pages moved through hubs before v6 (ADR-44): the app fix is tested; the Studio journey rerun is PENDING.
-- Journeys still to rerun on the current build when the RPC is back: J7/J8, J9, J10, J11, A10 and A10b. They failed on locator timeouts during the outage; J10 also had stale expectations (three hubs, old activity wording), now corrected.
+- Batches 1 to 12: fixed, and PASS on the journeys run with real Adena on onyx. Hub/v5 (ADR-38) and hub/v6 (ADR-40, ADR-41) are live.
+- Batch 13, the low page findings (ADR-43): noren/v3, page/v4 and perks/v7 are live on onyx and proven with chain reads and real calls; Noren's home, Fan Test's home and a brand-new page all run page/v4.
+- Batch 14, supporter counts on pages moved through hubs before v6 (ADR-44): Studio counts exactly and says what the page shows. The on-chain count stays a lower bound on testnet until the owner decides on a hub/v7 (H-14).
+- Batch 15, phones (ADR-45): UXC-8, UXC-14 and UXC-19 fixed; checked on an emulated iPhone and at 1440 px on the production build.
+- Batch 16, three defects the reruns found (ADR-46): a new creator could not open a page, the seal line claimed a page the fan lacked, and the second RPC node was blocked. All fixed and proven by journeys.
+- Journeys on the current build (2026-12-11, real browser and Adena on onyx, run one at a time): J2b quick edits 10/10, J7/J8 wall and reactions 14/14, J9 Discover 9/9, J10 Studio 12/12, J11/J1 claim with a brand-new wallet 14/14, A10 refused pledge and indexer behind 4/4, A10b wrong network 6/6, jv5 hidden blocks 9/9 functional checks (its console check did not report: NOT VERIFIED).
 - Not measured yet: gas for PinEma, SetEmaWall and SetBlocks on hub/v6 (budgets of 16M are estimates). NOT VERIFIED.
-- Still open from the audit: UXC-7 photo upload (BLOCKED on H-9), UXC-8 and UXC-14 (the editor on a phone), UXC-19 (English-first names), UXF-19 (the street's display check), UXF-23 (creator chrome on a fan's view), PERF-17 (icon sprite), FEAT-8 (a marker when the card drifts from the page), VIS-13 (dark theme). The owner's: DOC-1 licence, DOC-3 and DOC-18.
+- Showcase clean-up PENDING: the journeys left test items on Fan Test (four test paid links, a test wishlist, pinned test wishes, a "J4 met" goal) and on Noren (cancelled test goals). They are removed with each owner's key before judging, as A15 did.
+- Still open from the audit: UXC-7 photo upload (BLOCKED on H-9), UXF-19 (the street's display check), UXF-23 (creator chrome on a fan's view), PERF-17 (icon sprite), FEAT-8 (a marker when the card drifts from the page), VIS-13 (dark theme). The owner's: DOC-1 licence, DOC-3 and DOC-18.
 
 ## Cuts, mocks and postponements
 

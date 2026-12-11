@@ -7,6 +7,7 @@
 | State | What the user sees |
 |---|---|
 | No Adena | "<action> needs the Adena wallet.", then three steps: "Install Adena", the gno.land wallet (about 2 minutes); "Get free test GNOT" from the faucet; come back and open it again |
+| On a phone, no Adena | Adena is a browser extension for desktop browsers. "<action> needs the Adena wallet, which runs as a browser extension on a computer." with "Send to my computer" (the phone's share sheet, or a copied link). In the editor the link carries the draft; on the computer the editor offers "A draft sent from another device" with "Use this draft" or "Discard". On a phone the editor comes before the preview, and "See the preview" jumps to it |
 | Adena not connected | A "Connect Adena" button inside the sheet or editor; cancelling the connection says "Connect Adena to continue." |
 | Wrong network | "Adena is set to another network. When you send, Noren will ask it to switch to the gno.land testnet (Onyx)."; refusing the switch says "Switch Adena to the gno.land testnet (Onyx) to continue." |
 | Another account | "Adena is on another account now. Switch Adena back to <address> and try again." |
