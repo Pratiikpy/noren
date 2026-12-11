@@ -10,6 +10,7 @@ import { txUrl } from "@/lib/config";
 import { gnot, REACTIONS } from "@/lib/gno";
 
 import { Icon } from "../Sprite";
+import { md } from "@/lib/text";
 import { toast } from "../Toast";
 
 const DAY = 86_400;
@@ -34,8 +35,10 @@ function ago(t: number | null, now: number): string {
   return `${Math.round(s / DAY)} days ago`;
 }
 
-export function Stats(props: { acts: Activity[]; supporterCount: number; now: number; goal: { pct: number; left: string; title: string } | null }) {
-  const { acts, supporterCount, now, goal } = props;
+export function Stats(props: { acts: Activity[]; supporterCount: number; now: number; goal: { pct: number; left: string; title: string } | null; behind?: boolean }) {
+  const { acts, supporterCount, now, goal, behind = false } = props;
+  // While the index is behind, these sums can be short: they say so.
+  const soFar = behind ? " so far" : "";
   const month = sources(acts, now - 30 * DAY);
   const all = sources(acts, null);
   const fresh = supporters(acts).filter((s) => s.firstTime !== null && s.firstTime >= now - 30 * DAY).length;
@@ -49,11 +52,11 @@ export function Stats(props: { acts: Activity[]; supporterCount: number; now: nu
   ].filter(Boolean);
   return (
     <div className="stats">
-      <div className="stat"><small>Supporters</small><b>{supporterCount}</b><em>{fresh ? `+${fresh} new this month` : "none new this month"}</em></div>
-      <div className="stat" style={{ ["--acc" as string]: "#4a6fa8" }}><small>Last 30 days</small><b>{gnot(monthTotal)} <span className="u">GNOT</span></b><em>{parts.length ? parts.join(" · ") : "nothing yet"}</em></div>
+      <div className="stat"><small>Supporters</small><b>{supporterCount}</b><em>{fresh ? `+${fresh} new this month` : "none new this month"}{soFar && " · index catching up"}</em></div>
+      <div className="stat" style={{ ["--acc" as string]: "#4a6fa8" }}><small>Last 30 days</small><b>{gnot(monthTotal)} <span className="u">GNOT</span></b><em>{parts.length ? parts.join(" · ") : "nothing yet"}{soFar}</em></div>
       <div className="stat" style={{ ["--acc" as string]: "#5f8a4a" }}><small>All-time</small><b>{gnot(allTotal)} <span className="u">GNOT</span></b><em>0% taken by Noren{all.refunded ? ` · after ${gnot(all.refunded)} GNOT refunded` : ""}</em></div>
       <div className="stat" style={{ ["--acc" as string]: "var(--kin)" }}>
-        <small>{goal ? goal.title : "Goal"}</small>
+        <small>{goal ? md(goal.title) : "Goal"}</small>
         <b>{goal ? <>{goal.pct}%</> : "—"}</b>
         <em>{goal ? goal.left : "no goal running"}</em>
       </div>

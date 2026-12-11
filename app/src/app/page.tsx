@@ -3,7 +3,7 @@ import { Suspense } from "react";
 
 import { Koban } from "@/components/Koban";
 import { ClaimForm, Gallery, GoalDemo, HeroScene, Petals, TryIt } from "@/components/landing/Islands";
-import { LiveCounts } from "@/components/landing/LiveCounts";
+import { LiveCounts, LiveCountsPlaceholder } from "@/components/landing/LiveCounts";
 import { Icon } from "@/components/Sprite";
 
 const MARQUEE: [string, string][] = [
@@ -76,7 +76,7 @@ export default function Home() {
         </div>
       </div>
 
-      <Suspense fallback={null}>
+      <Suspense fallback={<LiveCountsPlaceholder />}>
         <LiveCounts />
       </Suspense>
 

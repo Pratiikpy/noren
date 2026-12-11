@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { Koban } from "@/components/Koban";
@@ -10,7 +11,9 @@ export const metadata: Metadata = {
   description: "Noren pages that chose to be found: creators on gno.land with tips, goals and a wall of wishes.",
 };
 
+/** Read per visit (from the cached street), never while building: a slow chain must not fail a build. */
 async function StreetFromChain() {
+  await connection();
   return <Street cards={await getStreetCards()} />;
 }
 

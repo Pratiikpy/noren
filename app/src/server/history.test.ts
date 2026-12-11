@@ -78,10 +78,18 @@ describe("history across hub versions", () => {
     expect(h.check.ok).toBe(true);
   });
 
-  it("refuses a page that is not on the current hub", async () => {
+  it("shows the history of a page still on an earlier hub", async () => {
     totals[V3] = null;
     totals[V2] = { tipped: 0, supporters: 0 };
     txs[V2] = [];
+    const { history } = await import("./history");
+    const h = await history(PAGE);
+    expect(h.hubs).toEqual([V2]);
+  });
+
+  it("refuses a wallet with no page on any hub", async () => {
+    totals[V3] = null;
+    totals[V2] = null;
     const { history } = await import("./history");
     await expect(history(PAGE)).rejects.toMatchObject({ status: 404 });
   });

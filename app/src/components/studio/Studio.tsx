@@ -8,7 +8,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import type { Activity } from "@/lib/activity";
-import { resolvePage, type ResolvedPage } from "@/lib/chain";
+import { getPreviousHubPage, resolvePage, type ResolvedPage } from "@/lib/chain";
 import { config } from "@/lib/config";
 import { UNITS } from "@/lib/gno";
 import { useWallet } from "@/lib/use-wallet";
@@ -26,7 +26,7 @@ type Load =
   | { kind: "loading" }
   | { kind: "nopage" }
   | { kind: "error"; message: string }
-  | { kind: "ready"; page: ResolvedPage; history: History };
+  | { kind: "ready"; page: ResolvedPage; history: History; earlier: boolean };
 
 function greeting(name: string): string {
   const h = new Date().getHours();
@@ -69,6 +69,12 @@ function Gate({ state, onConnect }: { state: string; onConnect: () => void }) {
   );
 }
 
+/** About how many days are left before a block height, in words. */
+function daysLeft(blocks: number): string {
+  const days = Math.max(1, Math.round((blocks * config.blockSeconds) / 86_400));
+  return `about ${days} day${days === 1 ? "" : "s"} left`;
+}
+
 function OwnerStudio({ address }: { address: string }) {
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [retry, setRetry] = useState(0);
@@ -80,12 +86,23 @@ function OwnerStudio({ address }: { address: string }) {
       try {
         const page = await resolvePage(address);
         if (gone) return;
-        if (!page?.hub) return setLoad({ kind: "nopage" });
+        // A page that has not moved to the current hub yet still has its Studio, from the earlier hub.
+        const earlier = page?.hub ? null : await getPreviousHubPage(address);
+        if (gone) return;
+        if (!page || !(page.hub || earlier)) return setLoad({ kind: "nopage" });
         const history = await loadHistory(address);
         if (gone) return;
-        setLoad({ kind: "ready", page, history });
-        const handle = page.name || address;
-        setQr(await (await import("qrcode")).toDataURL(`${config.gnowebUrl}/u/${handle}`, { margin: 1, width: 168, color: { dark: "#2a2440", light: "#ffffff" } }));
+        setLoad({ kind: "ready", page: page.hub ? page : { ...page, hub: earlier!.page }, history, earlier: !!earlier });
+      } catch (e) {
+        if (!gone) setLoad({ kind: "error", message: e instanceof Error ? e.message : "Couldn't read your page." });
+        return;
+      }
+      // The QR code is a convenience: if it fails, Studio still shows.
+      try {
+        const page = await resolvePage(address).catch(() => null);
+        const handle = page?.name || address;
+        const data = await (await import("qrcode")).toDataURL(`${config.gnowebUrl}/u/${handle}`, { margin: 1, width: 168, color: { dark: "#2a2440", light: "#ffffff" } });
+        if (!gone) setQr(data);
       } catch (e) {
         if (!gone) setLoad({ kind: "error", message: e instanceof Error ? e.message : "Couldn't read your page." });
       }
@@ -132,7 +149,7 @@ function OwnerStudio({ address }: { address: string }) {
             g.status === "succeeded"
               ? "reached, ready to collect"
               : g.deadline > hub.height
-                ? `${Math.max(1, Math.round(((g.deadline - hub.height) * config.blockSeconds) / 86_400))} days left`
+                ? daysLeft(g.deadline - hub.height)
                 : "ended",
         }
       : null;
@@ -141,12 +158,23 @@ function OwnerStudio({ address }: { address: string }) {
     <>
       <span className="k"><b>工房</b> studio · @{handle.length > 24 ? `${handle.slice(0, 10)}…${handle.slice(-4)}` : handle}</span>
       <h1 className="H2">{greeting(page.fields?.name ?? "")}</h1>
-      {!history.check.ok && (
-        <p className="warnbox" role="status" style={{ marginTop: 14 }}>
-          The history below is still catching up with the chain, so some recent activity may be missing. Totals on your page are always read from the chain.
+      {load.earlier && (
+        <p className="carry" role="status" style={{ marginTop: 14 }}>
+          Your page is still on an earlier Noren hub. <Link href="/make">Publish it once from the editor</Link> to move it; your history comes along.
         </p>
       )}
-      <Stats acts={history.activity} supporterCount={history.supporters} now={history.readAt} goal={goal} />
+      {!history.check.ok && (
+        <div className="warnbox" role="status" style={{ marginTop: 14 }}>
+          gno.land&apos;s activity index is behind the chain, so the figures and activity below may be missing recent payments. The amounts on your page itself come straight from the chain.
+          {history.check.problems.length > 0 && (
+            <details style={{ marginTop: 6 }}>
+              <summary>What doesn&apos;t match yet</summary>
+              <ul>{history.check.problems.map((p) => <li key={p}>{p}</li>)}</ul>
+            </details>
+          )}
+        </div>
+      )}
+      <Stats acts={history.activity} supporterCount={history.supporters} now={history.readAt} goal={goal} behind={!history.check.ok} />
       <div className="cols">
         <Sources acts={history.activity} names={history.names} now={history.readAt} handle={handle} />
         <div className="pn">

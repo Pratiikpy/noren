@@ -89,7 +89,8 @@ async function readHistory(page: string): Promise<History> {
     }),
   );
   const found = perHub.filter((h): h is NonNullable<typeof h> => h !== null);
-  if (!found.some((h) => h.hubPath === config.hubPath)) throw new ServiceError(404, "This wallet has no page on the Noren hub.");
+  // A page still on an earlier hub has its history there; only a wallet on no hub at all has none.
+  if (found.length === 0) throw new ServiceError(404, "This wallet has no page on the Noren hub.");
   const problems: string[] = [];
   let complete = true;
   for (const h of found) {

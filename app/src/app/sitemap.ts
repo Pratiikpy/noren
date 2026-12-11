@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { cacheLife } from "next/cache";
+import { connection } from "next/server";
 
 import { siteUrl } from "@/lib/config";
 import { getStreetCards } from "@/lib/street-server";
@@ -10,8 +10,8 @@ import { getStreetCards } from "@/lib/street-server";
  * failed read is an error (crawlers retry), never a sitemap with no pages.
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  "use cache";
-  cacheLife("hours");
+  // Built per request from the cached street, never while building.
+  await connection();
   const site = siteUrl();
   const cards = await getStreetCards();
   const named = cards.filter((c) => !c.partial && !c.handle.startsWith("g1"));

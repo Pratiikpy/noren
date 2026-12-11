@@ -1,23 +1,8 @@
-// Runs once per server process.
-//   - Starts the alert worker (F17). It needs the server's sealing key, so a
-//     server without NOREN_UNLOCK_KEY sends no alerts; NOREN_ALERTS=off stops
-//     it on a server that should not send them (a second instance, a preview).
-//   - Refuses to start a production server whose settings would break
-//     signed requests or rate limits (server/env-check.ts), naming each one.
+// Runs once per server process. Everything it does needs Node.js, so it lives
+// in instrumentation-node.ts and is loaded only on that runtime.
 export async function register() {
-  if (process.env.NEXT_RUNTIME !== "nodejs") return;
-  if (process.env.NODE_ENV === "production") {
-    const { productionProblems } = await import("./server/env-check");
-    const problems = productionProblems(process.env);
-    if (problems.length) {
-      // Next catches an error thrown here and keeps serving with the hook
-      // half-run, so a misconfigured server would answer some requests.
-      // Exiting is what "refuses to start" means.
-      console.error(["Noren cannot start:", ...problems].join("\n  - "));
-      process.exit(1);
-    }
+  if (process.env.NEXT_RUNTIME === "nodejs") {
+    const { registerNode } = await import("./instrumentation-node");
+    await registerNode();
   }
-  if (process.env.NOREN_ALERTS === "off" || !process.env.NOREN_UNLOCK_KEY) return;
-  const { startAlerts } = await import("./server/alerts-worker");
-  startAlerts();
 }

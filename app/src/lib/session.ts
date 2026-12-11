@@ -19,7 +19,7 @@
 import type { SessionAccountInfo } from "@gnolang/gno-js-client";
 import type { Tx } from "@gnolang/tm2-js-client";
 
-import { provider } from "./chain";
+import { chainRead, provider } from "./chain";
 import { depositUgnot, UGNOT_PER_KILOGAS } from "./costs";
 import { clearSlot, promotePending, readSlot, sealPending, unseal, type StoredSession } from "./session-store";
 
@@ -137,7 +137,7 @@ export function budgetOf(s: Pick<SessionAccountInfo, "spend_limit" | "spend_used
 
 /** The latest block's time, which is what expiry and the spend period are measured in. */
 async function chainNow(): Promise<number> {
-  const st = await (await provider()).getStatus();
+  const st = await chainRead((p) => p.getStatus());
   const t = Date.parse(st.sync_info.latest_block_time);
   return Number.isFinite(t) ? Math.floor(t / 1000) : Math.floor(Date.now() / 1000);
 }
@@ -155,7 +155,7 @@ function pubKeyOf(s: SessionAccountInfo): string {
 
 /** Every session the chain holds for master, marking the one this browser has. Throws if the chain can't be read. */
 export async function chainSessions(master: string): Promise<ChainSession[]> {
-  const [list, mine] = await Promise.all([(await provider()).getSessions(master), readSlot(master)]);
+  const [list, mine] = await Promise.all([chainRead((p) => p.getSessions(master)), readSlot(master)]);
   return list.map((s) => ({
     address: s.address,
     pubKey: pubKeyOf(s),
@@ -179,7 +179,7 @@ function stale(row: StoredSession, live: SessionAccountInfo | undefined, homePat
 export async function sessionStatus(master: string, homePath: string): Promise<SessionStatus> {
   const row = await readSlot(master);
   if (!row) return { kind: "off" };
-  const [list, now] = await Promise.all([(await provider()).getSessions(master), chainNow()]);
+  const [list, now] = await Promise.all([chainRead((p) => p.getSessions(master)), chainNow()]);
   const live = list.find((s) => s.address === row.address);
   if (stale(row, live, homePath, now) || !live) {
     await clearSlot(master);
@@ -205,7 +205,7 @@ export async function prepareSession(master: string, homePath: string, expiresAt
     const address = await (await GnoWallet.fromPrivateKey(priv)).getAddress();
     await sealPending(master, priv, { homePath, address, pubKey, expiresAt });
     const old = await readSlot(master);
-    const oldLive = old ? (await (await provider()).getSessions(master)).some((s) => s.address === old.address) : false;
+    const oldLive = old ? (await chainRead((p) => p.getSessions(master))).some((s) => s.address === old.address) : false;
     return [...(old && oldLive ? [revokeSessionMessage(master, old.pubKey)] : []), createSessionMessage(master, pubKey, homePath, expiresAt)];
   } finally {
     priv.fill(0);
@@ -234,7 +234,7 @@ const SESSION_POLL_MS = 1_500;
 export async function waitForSessions(master: string, ok: (addresses: string[]) => boolean): Promise<boolean> {
   const until = Date.now() + SESSION_WAIT_MS;
   for (;;) {
-    const list = await (await provider()).getSessions(master).catch(() => null);
+    const list = await chainRead((p) => p.getSessions(master)).catch(() => null);
     if (list && ok(list.map((s) => s.address))) return true;
     if (Date.now() >= until) return false;
     await new Promise((r) => setTimeout(r, SESSION_POLL_MS));
@@ -300,7 +300,7 @@ export async function sendWithSession(
   let list: SessionAccountInfo[];
   let now: number;
   try {
-    [list, now] = await Promise.all([(await provider()).getSessions(master), chainNow()]);
+    [list, now] = await Promise.all([chainRead((p) => p.getSessions(master)), chainNow()]);
   } catch {
     throw new SessionError("failed", "Couldn't reach gno.land. Nothing was saved; try again in a moment.");
   }

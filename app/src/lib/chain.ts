@@ -13,8 +13,12 @@ import { toEma, toGoal, toHubPage, toStreetPage, type Ema, type Goal, type HubPa
 // The public RPC sometimes hangs a call for about 85 s before its gateway
 // answers 502, and answers 502 at once under bursts. The client library has no
 // timeout, so every read here is bounded, retried and rate-capped.
-const READ_TIMEOUT_MS = 6_000;
-const READ_RETRIES = 2;
+const READ_TIMEOUT_MS = 5_000;
+/** A read with no answer by now is sent again in parallel; the first answer wins. */
+const HEDGE_MS = 1_500;
+/** Gateway errors come back fast and are retried a few times; a timeout already cost seconds (and a hedge), so once. */
+const READ_RETRIES = 3;
+const TIMEOUT_RETRIES = 1;
 const MAX_IN_FLIGHT = 6;
 
 /** A chain read that did not answer in time; safe to retry, never a "no" answer. */
@@ -54,14 +58,48 @@ export function isTransient(e: unknown): boolean {
   return /Bad status on response: (408|429|5\d\d)|fetch failed|network|ECONNRESET|ETIMEDOUT|EAI_AGAIN|socket hang up|Failed to fetch|Load failed/i.test(msg);
 }
 
+type JsonRpcRequest = { jsonrpc: "2.0"; id: number | string; method: string; params?: unknown };
+
+/**
+ * The JSON-RPC transport for chain reads: one POST per call, cancelled at its
+ * deadline (the library's own client has none), and no version handshake
+ * first: the node's /status call is the one most often left hanging.
+ */
+class BoundedHttpClient {
+  constructor(private readonly url: string) {}
+  async execute(request: JsonRpcRequest): Promise<unknown> {
+    let res: Response;
+    try {
+      res = await fetch(this.url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(request),
+        signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+      });
+    } catch (e) {
+      if (e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError")) throw new ChainTimeout();
+      throw e;
+    }
+    if (res.status >= 400) throw new Error(`Bad status on response: ${res.status}`);
+    const body = (await res.json()) as { error?: unknown };
+    if (body.error) throw new Error(JSON.stringify(body.error));
+    return body;
+  }
+  disconnect(): void {}
+}
+
 let providerPromise: Promise<GnoJSONRPCProvider> | null = null;
 
 export function provider(): Promise<GnoJSONRPCProvider> {
   if (!providerPromise) {
     // The client library (protobuf and crypto) loads on the first chain read,
     // so a page that never reads the chain from the browser never downloads it.
-    // Its first call is a version handshake; a hung one must not stall every later read.
-    const created = import("@gnolang/gno-js-client").then(({ GnoJSONRPCProvider }) => withTimeout(GnoJSONRPCProvider.create(config.rpcUrl), READ_TIMEOUT_MS));
+    const created = Promise.all([import("@gnolang/gno-js-client"), import("@gnolang/tm2-js-client")]).then(
+      async ([{ GnoJSONRPCProvider }, { Tm2Client }]) => {
+        const client = await Tm2Client.create(new BoundedHttpClient(config.rpcUrl) as unknown as Parameters<typeof Tm2Client.create>[0]);
+        return new (GnoJSONRPCProvider as unknown as new (c: typeof client) => GnoJSONRPCProvider)(client);
+      },
+    );
     providerPromise = created;
     created.catch(() => {
       if (providerPromise === created) providerPromise = null;
@@ -78,16 +116,56 @@ function arg(s: string): string {
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function evalJSON(pkg: string, expr: string): Promise<Decoded[]> {
+function once<T>(call: (p: GnoJSONRPCProvider) => Promise<T>, ms: number): Promise<T> {
+  return slot(async () => withTimeout(call(await provider()), ms));
+}
+
+/**
+ * One attempt. A read with no answer after HEDGE_MS is sent a second time and
+ * the first answer wins; reads change nothing, so this is safe. An error that
+ * comes back before then is returned at once, and both sends share one deadline.
+ */
+function hedged<T>(call: (p: GnoJSONRPCProvider) => Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    let pending = 1;
+    let firstError: unknown;
+    const ok = (v: T) => {
+      clearTimeout(hedge);
+      resolve(v);
+    };
+    const failed = (e: unknown) => {
+      firstError ??= e;
+      if (--pending === 0) reject(firstError);
+    };
+    const hedge = setTimeout(() => {
+      pending++;
+      once(call, READ_TIMEOUT_MS - HEDGE_MS).then(ok, failed);
+    }, HEDGE_MS);
+    once(call, READ_TIMEOUT_MS).then(ok, (e: unknown) => {
+      clearTimeout(hedge);
+      failed(e);
+    });
+  });
+}
+
+/**
+ * Runs one chain read with a deadline, inside the parallel cap, hedged when
+ * slow and retried on gateway errors and timeouts. Never for transactions.
+ */
+export async function chainRead<T>(call: (p: GnoJSONRPCProvider) => Promise<T>): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     try {
-      const raw = await slot(async () => withTimeout((await provider()).evaluateExpressionJSON(pkg, expr), READ_TIMEOUT_MS));
-      return results(raw as unknown as { results?: TypedValue[] });
+      return await hedged(call);
     } catch (e) {
-      if (attempt >= READ_RETRIES || !isTransient(e)) throw e;
-      await pause(250 * (attempt + 1) + Math.random() * 250);
+      if (!isTransient(e) || attempt >= (e instanceof ChainTimeout ? TIMEOUT_RETRIES : READ_RETRIES)) throw e;
+      await pause(300 * (attempt + 1) + Math.random() * 300);
     }
   }
+}
+
+async function evalJSON(pkg: string, expr: string): Promise<Decoded[]> {
+  const raw = await chainRead((p) => p.evaluateExpressionJSON(pkg, expr));
+  return results(raw as unknown as { results?: TypedValue[] });
 }
 
 /** The realm exists but has no such name: an older template, or someone's own code. */
@@ -306,13 +384,11 @@ export async function resolvePage(handle: string): Promise<ResolvedPage | null> 
 }
 
 export async function chainHeight(): Promise<number> {
-  const p = await provider();
-  return Number(await p.getBlockNumber());
+  return Number(await chainRead((p) => p.getBlockNumber()));
 }
 
 export async function balanceUgnot(address: string): Promise<number> {
-  const p = await provider();
-  return Number(await p.getBalance(address, "ugnot"));
+  return Number(await chainRead((p) => p.getBalance(address, "ugnot")));
 }
 
 /** Whether fan has paid page before (a first payment leaves a storage deposit). */
@@ -335,7 +411,7 @@ export async function getSeals(fan: string): Promise<Seal[]> {
 /** The source of a deployed home realm's main file, or "" when there is none. */
 export async function getHomeSource(path: string): Promise<string> {
   try {
-    return await (await provider()).getFileContent(`${path}/home.gno`);
+    return await chainRead((p) => p.getFileContent(`${path}/home.gno`));
   } catch (e) {
     if (isMissingPackage(e)) return "";
     throw e;
@@ -381,8 +457,7 @@ export async function hasUnlocked(page: string, link: string, fan: string, secre
  * (gnomcp networks reference, "Parking").
  */
 export async function isRedeployPending(path: string): Promise<boolean> {
-  const p = await provider();
-  const r = await p.abciQuery({ path: "vm/qpkgmeta_json", data: new TextEncoder().encode(path), height: 0, prove: false });
+  const r = await chainRead((p) => p.abciQuery({ path: "vm/qpkgmeta_json", data: new TextEncoder().encode(path), height: 0, prove: false }));
   const raw = r.response?.ResponseBase?.Data;
   if (!raw) return false;
   try {
