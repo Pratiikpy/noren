@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 import { HTML_LIMITED_BOT_UA_RE } from "next/dist/shared/lib/router/utils/html-bots";
 
+import { config } from "./src/lib/config";
 import { AVATAR_HOSTS } from "./src/lib/gno";
 
 // Security headers for every response (ADR-20; node_modules/next/dist/docs,
@@ -8,7 +9,7 @@ import { AVATAR_HOSTS } from "./src/lib/gno";
 // site, but inline scripts are allowed (see script-src), so the CSP is a
 // second line behind the real defence: no place where chain or user text
 // becomes HTML (SECURITY.md S-9). Network requests may go only to this site
-// and the chain's RPC; images only from this site and the three photo hosts
+// and the chain's RPC nodes; images only from this site and the three photo hosts
 // the realm accepts (AVATAR_HOSTS), so injected script could not send data
 // out through either. A top-level navigation cannot be limited by CSP.
 
@@ -22,7 +23,10 @@ function origin(url: string | undefined, fallback: string): string {
   }
 }
 
-const rpc = origin(process.env.NEXT_PUBLIC_RPC_URL, "https://rpc.onyx.testnets.gno.land:443");
+// Every RPC node the browser may read from: the same list the app rotates
+// through (config.rpcUrls), so a fallback node is never blocked here.
+const rpcOrigins = [...new Set(config.rpcUrls.map((u) => origin(u, "https://rpc.onyx.testnets.gno.land:443")))];
+const rpc = rpcOrigins.flatMap((o) => [o, o.replace(/^http/, "ws")]).join(" ");
 
 const csp = [
   "default-src 'self'",
@@ -37,7 +41,7 @@ const csp = [
   `img-src 'self' data: blob: ${AVATAR_HOSTS.join(" ")}`,
   "font-src 'self'",
   // The indexer is read by the server only, so the browser does not need it.
-  `connect-src 'self' ${rpc} ${rpc.replace(/^http/, "ws")}`,
+  `connect-src 'self' ${rpc}`,
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
