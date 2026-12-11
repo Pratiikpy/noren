@@ -40,7 +40,14 @@ describe("measured costs", () => {
     expect(feeUgnot([tip(OWNER, OWNER, 1, "")])).toBe(32_000);
   });
 
-  it("counts user text by UTF-8 bytes", () => {
-    expect(storage.tip(false, "暖簾") - storage.tip(false, "")).toBe(Math.ceil(6 * 1.25));
+  it("counts user text by UTF-8 bytes, with room for every character to be escaped", () => {
+    expect(storage.tip(false, "暖簾") - storage.tip(false, "")).toBe(6 * 2);
+  });
+  it("counts a publish by what it adds over the published page", () => {
+    expect(storage.publish("hello world", "hello")).toBe(120 + 6 * 2);
+    expect(storage.publish("short", "a much longer bio")).toBe(120);
+  });
+  it("counts a claim's content in its source, its state and its card", () => {
+    expect(storage.claim(false, "abc", "ab") - storage.claim(false)).toBe(2 * 6 + 4);
   });
 });

@@ -57,9 +57,12 @@ export function feeUgnot(messages: AdenaMessage[]): number {
   return Math.ceil((gasFor(messages) / 1000) * UGNOT_PER_KILOGAS);
 }
 
-/** UTF-8 bytes of user text, with room for the markdown escaping the hub adds. */
-function textBytes(s: string): number {
-  return Math.ceil(new TextEncoder().encode(s).length * 1.25);
+/**
+ * UTF-8 bytes of user text, with room for the markdown escaping the hub adds:
+ * every escaped character gains a backslash, so text made only of them doubles.
+ */
+export function textBytes(s: string): number {
+  return new TextEncoder().encode(s).length * 2;
 }
 
 /**
@@ -107,11 +110,18 @@ export const STORAGE = {
 
 export const storage = {
   /** Opening a page, with or without registering a new name in the same signature. */
-  claim: (registersName: boolean) => STORAGE.homeCode + STORAGE.page + STORAGE.cardFirst + (registersName ? STORAGE.register : 0),
+  // The page's content is stored in the home realm's source and in its state,
+  // and its header once more in the hub's card.
+  claim: (registersName: boolean, contentText = "", cardText = "") =>
+    STORAGE.homeCode + STORAGE.page + STORAGE.cardFirst + 2 * textBytes(contentText) + textBytes(cardText) + (registersName ? STORAGE.register : 0),
   /** Moving a page onto the current template: its code again, plus a hub page if new. */
-  upgrade: () => STORAGE.homeCode + STORAGE.page + STORAGE.cardFirst,
-  /** Publishing content; new text can only grow storage by its own size. */
-  publish: (contentText: string) => STORAGE.publish + textBytes(contentText),
+  upgrade: (contentText = "", cardText = "") => STORAGE.homeCode + STORAGE.page + STORAGE.cardFirst + 2 * textBytes(contentText) + textBytes(cardText),
+  /**
+   * Publishing content: storage grows only by what the new text adds over the
+   * old (measured 48–67 bytes for a small edit). Without the old text, all of it counts.
+   */
+  publish: (contentText: string, previousText?: string) =>
+    STORAGE.publish + Math.max(0, textBytes(contentText) - (previousText === undefined ? 0 : textBytes(previousText))),
   card: (firstTime: boolean, cardText: string) => (firstTime ? STORAGE.cardFirst : STORAGE.cardRepeat) + textBytes(cardText),
   tip: (firstTime: boolean, message: string) => (firstTime ? STORAGE.tipFirst : STORAGE.tipRepeat) + textBytes(message),
   /** A pledge counts as support (like a tip) and holds a per-goal record. */

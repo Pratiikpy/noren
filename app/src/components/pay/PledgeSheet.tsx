@@ -64,7 +64,7 @@ export function PledgeSheet({
     : null;
 
   return (
-    <SheetShell label={`Back ${md(goal.title)}`} busy={phase.kind === "sending"} onClose={onClose}>
+    <SheetShell label={`Back ${md(goal.title)}`} busy={(phase.kind === "sending" && !phase.stuck)} onClose={onClose}>
       {phase.kind === "done" ? (
         <div className="done">
           <Koban face="happy" style={{ width: 110, display: "block", margin: "0 auto" }} />

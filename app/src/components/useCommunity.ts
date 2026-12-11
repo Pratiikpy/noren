@@ -105,9 +105,11 @@ export function useCommunity(hub: HubPage | null, wallet: Wallet, reread: () => 
     reacted,
     isOwner,
     react: (kind: string) =>
-      run(`react:${kind}`, (me) => {
-        if (reacted.has(kind)) return "You already reacted with that one.";
-        return { messages: [react(me, owner, kind)], storageBytes: storage.react(reacted.size === 0) };
+      run(`react:${kind}`, async (me) => {
+        // Read fresh from the chain: a stale or failed earlier read must not cost a fee for a refused reaction.
+        const kinds = await reactedKinds(owner, me);
+        if (kinds.includes(kind)) return "You already reacted with that one.";
+        return { messages: [react(me, owner, kind)], storageBytes: storage.react(kinds.length === 0) };
       }, "Reaction sent"),
     hang: (text: string) =>
       run("hang", async (me) => {

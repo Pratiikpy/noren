@@ -12,6 +12,9 @@ describe("md", () => {
     expect(md(`a ${bs}${bs} b`)).toBe(`a ${bs} b`);
   });
 
+  it("removes the escape noren/v2 adds before a dollar sign", () => {
+    expect(md(`Only ${bs}$5 today`)).toBe("Only $5 today");
+  });
   it("leaves other backslashes and text alone", () => {
     expect(md("a | b = c")).toBe("a | b = c");
     expect(md(`${bs}z`)).toBe(`${bs}z`);

@@ -38,21 +38,28 @@ type Step = "name" | "look" | "about" | "tips" | "links";
 /** fields: the home page as published, to tell what a publish changes. */
 type Existing = { name: string; homePath: string; hub: HubPage | null; home: "none" | "current" | "outdated"; fields: HomeContent | null } | null;
 
-/** The most a first publish can cost: fee plus storage, from measured budgets. */
-function claimCostUgnot(registersName: boolean): number {
+/** The text a page stores (its content) and the part its hub card repeats. */
+export function contentText(c: HomeContent): { all: string; card: string } {
+  return { all: Object.values(c).join(""), card: c.name + c.bio + c.avatar + c.theme + c.social };
+}
+
+/** The most opening this page can cost: fee plus storage for this very content, from measured budgets. */
+function claimCostUgnot(registersName: boolean, content: HomeContent): number {
   const sample = claimMessages({
     owner: "g15xvy5ahp06k54q3acne7z4vlsee9h6ec2yf8ey",
     namespace: "nym-sample001",
     register: registersName,
-    content: { name: "", bio: "", avatar: "", theme: "sakura", links: "", social: "", layout: "", hidden: "" },
+    content,
     settings: { unit: "matcha", priceUgnot: 1_000_000, thanks: "", listed: true },
   });
-  return feeUgnot(sample) + depositUgnot(storage.claim(registersName));
+  const t = contentText(content);
+  return feeUgnot(sample) + depositUgnot(storage.claim(registersName, t.all, t.card));
 }
 
-/** The most moving a page onto the current template can cost. */
-function upgradeCostUgnot(): number {
-  return claimCostUgnot(false) - depositUgnot(storage.claim(false)) + depositUgnot(storage.upgrade());
+/** The most moving this page onto the current template can cost. */
+function upgradeCostUgnot(content: HomeContent): number {
+  const t = contentText(content);
+  return claimCostUgnot(false, content) - depositUgnot(storage.claim(false, t.all, t.card)) + depositUgnot(storage.upgrade(t.all, t.card));
 }
 
 /** What the landing page hands the editor: a name stem and a curtain. */
@@ -414,6 +421,7 @@ function PageEditor({ start }: { start: EditorStart }) {
       namespace: ns,
       homePath: existing?.homePath ?? homePath(ns),
       draft,
+      previous: existing?.fields ?? null,
       carry: hub ? null : carry,
     });
   }
@@ -704,7 +712,7 @@ function PageEditor({ start }: { start: EditorStart }) {
               <div>
                 <b style={{ fontFamily: "var(--round)" }}>{existing ? "Publish your changes" : "Ready to open?"}</b>
                 <small style={{ display: "block" }}>
-                  {existing?.home === "outdated" ? `One signature in Adena · moves your page to the newest Noren template, keeping your content · up to ${gnot(upgradeCostUgnot() + depositUgnot(carry ? carryStorageBytes(carry) : 0))} GNOT of network fee and storage` : existing?.home === "current" ? (quickOn ? "Quick edits are on · content publishes with no wallet window; price, thanks or listing changes ask Adena once" : "One signature in Adena · a small network fee") : `One signature in Adena · up to ${gnot(claimCostUgnot(!nameLocked && !draft.useAddress) + depositUgnot(carry ? carryStorageBytes(carry) : 0))} GNOT of network fee and storage deposit, paid to gno.land, not Noren. Part of it is taken when gno.land switches on your page a moment later, so Adena shows less; it charges only what is used.`}
+                  {existing?.home === "outdated" ? `One signature in Adena · moves your page to the newest Noren template, keeping your content · up to ${gnot(upgradeCostUgnot(toContent(draft)) + depositUgnot(carry ? carryStorageBytes(carry) : 0))} GNOT of network fee and storage` : existing?.home === "current" ? (quickOn ? "Quick edits are on · content publishes with no wallet window; price, thanks or listing changes ask Adena once" : "One signature in Adena · a small network fee") : `One signature in Adena · up to ${gnot(claimCostUgnot(!nameLocked && !draft.useAddress, toContent(draft)) + depositUgnot(carry ? carryStorageBytes(carry) : 0))} GNOT of network fee and storage deposit, paid to gno.land, not Noren. Part of it is taken when gno.land switches on your page a moment later, so Adena shows less; it charges only what is used.`}
                 </small>
               </div>
             </div>
@@ -712,7 +720,7 @@ function PageEditor({ start }: { start: EditorStart }) {
             <div className="row2" style={{ marginTop: 12 }}>
               <button className="btn b-shu" type="button" onClick={startPublish} disabled={!!address && loadedFor !== address}>{address && loadedFor !== address ? (loadFailed ? "Couldn't read your page" : "Reading your page…") : existing ? "Publish changes" : "Open my page"}</button>
               {loadFailed && <button className="btn sm" type="button" onClick={() => setReload((n) => n + 1)}>Try again</button>}
-              {wallet.status === "connected" && <span className="chip"><Icon name="wallet" />Adena · {gnot(wallet.account.balanceUgnot)} GNOT</span>}
+              {wallet.status === "connected" && <span className="chip"><Icon name="wallet" />Adena · {wallet.account.balanceKnown ? `${gnot(wallet.account.balanceUgnot)} GNOT` : "balance unavailable"}</span>}
             </div>
           </div>
         </div>

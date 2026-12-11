@@ -38,7 +38,7 @@ declare global {
 
 export class WalletError extends Error {
   constructor(
-    public readonly kind: "missing" | "rejected" | "wrong-network" | "insufficient" | "failed",
+    public readonly kind: "missing" | "rejected" | "wrong-network" | "wrong-account" | "insufficient" | "failed",
     message: string,
   ) {
     super(message);
@@ -56,7 +56,8 @@ export function hasAdena(): boolean {
   return typeof window !== "undefined" && !!window.adena;
 }
 
-export type Account = { address: string; balanceUgnot: number; chainId: string };
+/** balanceKnown is false when the balance on Noren's chain could not be read; send() reads it again before signing. */
+export type Account = { address: string; balanceUgnot: number; balanceKnown: boolean; chainId: string };
 
 function parseUgnot(coins: string): number {
   const m = /(\d+)ugnot/.exec(coins ?? "");
@@ -82,11 +83,11 @@ export async function account(): Promise<Account> {
   // network that is not the balance that pays here, so it is read from
   // Noren's own chain instead, and the sheets can still say what a payment
   // needs before Adena is asked to switch.
+  // Another network's balance is never shown as this one's: unread is unknown.
   const onOurChain = res.data.chainId === config.chainId;
-  const balance = onOurChain
-    ? parseUgnot(res.data.coins)
-    : await import("./chain").then((c) => c.balanceUgnot(res.data.address)).catch(() => parseUgnot(res.data.coins));
-  return { address: res.data.address, balanceUgnot: balance, chainId: res.data.chainId };
+  if (onOurChain) return { address: res.data.address, balanceUgnot: parseUgnot(res.data.coins), balanceKnown: true, chainId: res.data.chainId };
+  const read = await import("./chain").then((c) => c.balanceUgnot(res.data.address)).then((b) => ({ b, ok: true }), () => ({ b: Number.POSITIVE_INFINITY, ok: false }));
+  return { address: res.data.address, balanceUgnot: read.b, balanceKnown: read.ok, chainId: res.data.chainId };
 }
 
 /** Makes sure Adena is on the network Noren runs on, asking to switch if needed. */
@@ -123,6 +124,11 @@ export async function send(
 ): Promise<string> {
   const { spendUgnot = 0, storageBytes = 0, memo = "noren" } = opts;
   const acc = await ensureNetwork();
+  // The messages were built for one wallet; if Adena moved to another since, say so plainly.
+  const signer = signerOf(messages[0]);
+  if (signer && signer !== acc.address) {
+    throw new WalletError("wrong-account", `Adena is on another account now. Switch Adena back to ${signer.slice(0, 8)}…${signer.slice(-4)} and try again.`);
+  }
   const gasWanted = gasFor(messages);
   const gasFee = feeUgnot(messages);
   const needed = spendUgnot + gasFee + depositUgnot(storageBytes);
@@ -132,7 +138,12 @@ export async function send(
       `This needs about ${gnot(needed)} GNOT including the network fee and storage deposit, and the wallet holds ${gnot(acc.balanceUgnot)} GNOT.`,
     );
   }
-  const res = await adena().DoContract({ messages, gasFee, gasWanted, memo });
+  // Each message may take at most this much storage deposit, so a write larger
+  // than estimated fails instead of being charged silently (an empty cap means
+  // the chain's default of 100 GNOT per message).
+  const cap = maxDepositUgnot(storageBytes);
+  const capped = messages.map((m) => ("max_deposit" in m.value ? { ...m, value: { ...m.value, max_deposit: `${cap}ugnot` } } : m)) as AdenaMessage[];
+  const res = await adena().DoContract({ messages: capped, gasFee, gasWanted, memo });
   if (res.status === "success" && res.data?.hash) return res.data.hash;
   if (res.code === 4000 || res.type === "TRANSACTION_REJECTED") {
     throw new WalletError("rejected", "Nothing was sent. You cancelled in Adena.");
@@ -140,14 +151,35 @@ export async function send(
   throw new WalletError("failed", chainError(res));
 }
 
-/** Turns a failed transaction into the words the realm used, when it gave any. */
+/** Who the messages are signed for: the caller of a call, the creator of a deploy. */
+function signerOf(m: AdenaMessage | undefined): string {
+  const v = (m?.value ?? {}) as { caller?: string; creator?: string; from_address?: string };
+  return v.caller ?? v.creator ?? v.from_address ?? "";
+}
+
+/** The storage deposit cap per message: twice the estimate, and never under 0.5 GNOT. */
+export function maxDepositUgnot(storageBytes: number): number {
+  return Math.max(2 * depositUgnot(storageBytes), 500_000);
+}
+
+/** Realm refusals in words a person can act on; anything else is passed on as the realm said it. */
+const KNOWN_REFUSALS: [RegExp, string][] = [
+  [/already exists/i, "A page already exists there, and this wallet can't replace it. Nothing was charged beyond the network fee."],
+  [/username for this address already registered|already has a name/i, "This wallet already has a gno.land name, so a second one can't be registered. Reload the editor: it will open your existing page."],
+  [/max.?deposit|storage deposit .*exceed/i, "This change needed more storage than Noren estimated, so nothing was stored. Try again; if it repeats, make the content a little shorter."],
+  [/a goal lasts between/i, "A goal can run from about 8 minutes to about 180 days."],
+  [/takes no new goals|use the newer one/i, "This page is still on an older Noren hub. Press Publish changes in the editor to move it, then start the goal."],
+  [/goal is not open|no open goal|goal has ended/i, "This goal is no longer taking pledges. Nothing was sent."],
+  [/payments must come straight from a wallet/i, "Payments must be signed directly in Adena. Nothing was sent."],
+  [/attach ugnot, and only ugnot/i, "Payments are in GNOT only. Nothing was sent."],
+];
+
+/** Turns a failed transaction into words a person can act on. */
 function chainError(res: AdenaResponse<{ error?: unknown }>): string {
   const text = JSON.stringify(res.data?.error ?? res.message ?? "");
-  if (/already exists/i.test(text)) {
-    return "A home realm already exists at this name and this wallet can't replace it. Use your wallet address for the page instead.";
-  }
+  for (const [re, words] of KNOWN_REFUSALS) if (re.test(text)) return words;
   const panic = /panic: ([^"\\]+)/.exec(text) ?? /"message":"([^"]+)"/.exec(text);
-  return panic ? panic[1].trim() : res.message || "The transaction failed on chain.";
+  return panic ? `gno.land refused it: ${panic[1].trim()}` : res.message || "The transaction failed on chain. Nothing was sent beyond the network fee.";
 }
 
 export async function signProof(signer: string, data: string, purpose: string): Promise<SignedProof> {

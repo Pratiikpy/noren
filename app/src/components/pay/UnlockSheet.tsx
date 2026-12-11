@@ -21,11 +21,12 @@ import { Icon } from "../Sprite";
 import { Problem, SealPrompt, SendButton, SheetShell, TxLink, usePayment, WalletBar, type Wallet } from "./Sheet";
 import { firstName } from "./TipSheet";
 
-type Access = "unknown" | "paid" | "owner" | "none";
+type Access = "unknown" | "unreadable" | "paid" | "owner" | "none";
 
 export function UnlockSheet({ hub, link, name, wallet, onClose, onPaid }: { hub: HubPage; link: PaidLink; name: string; wallet: Wallet; onClose: () => void; onPaid: () => void }) {
   const first = firstName(name);
   const [fetched, setAccess] = useState<Exclude<Access, "owner">>("unknown");
+  const [retry, setRetry] = useState(0);
   const [newSupporter, setNewSupporter] = useState(true);
   const [url, setUrl] = useState("");
   const [opening, setOpening] = useState(false);
@@ -57,12 +58,13 @@ export function UnlockSheet({ hub, link, name, wallet, onClose, onPaid }: { hub:
         setAccess(yes ? "paid" : "none");
         setNewSupporter(!supporter);
       },
-      () => !gone && setAccess("none"),
+      // Never "not unlocked" on a failed read: that would ask a buyer to pay twice.
+      () => !gone && setAccess("unreadable"),
     );
     return () => {
       gone = true;
     };
-  }, [account, isOwner, hub.owner, link.id, link.secretHash]);
+  }, [account, isOwner, hub.owner, link.id, link.secretHash, retry]);
 
   async function reveal() {
     if (!account) return;
@@ -81,13 +83,19 @@ export function UnlockSheet({ hub, link, name, wallet, onClose, onPaid }: { hub:
   const short = account ? account.balanceUgnot < link.priceUgnot + cost : false;
 
   return (
-    <SheetShell label={`Unlock ${md(link.label)}`} busy={phase.kind === "sending" || opening} onClose={onClose}>
+    <SheetShell label={`Unlock ${md(link.label)}`} busy={(phase.kind === "sending" && !phase.stuck) || opening} onClose={onClose}>
       <div className="sb">
         <Koban face={paid ? "happy" : face} style={{ width: 80, display: "block", margin: "0 auto -2px" }} />
         <h2 className="st5">{paid ? "Unlocked" : "Unlock"} “{md(link.label)}”</h2>
         <p>{gnot(link.priceUgnot)} GNOT, once · straight to {first}&apos;s wallet</p>
         <WalletBar wallet={wallet} what="Unlocking a link" />
         {account && access === "unknown" && <div className="plain" role="status">Checking whether this wallet already unlocked it…</div>}
+        {account && access === "unreadable" && (
+          <div className="warnbox" role="alert">
+            Noren couldn&apos;t check whether this wallet already unlocked it, so it won&apos;t ask you to pay yet.{" "}
+            <button type="button" className="linkish" onClick={() => { setAccess("unknown"); setRetry((n) => n + 1); }}>Check again</button>
+          </div>
+        )}
         {account && access === "none" && phase.kind !== "done" && deliverable === null && <div className="plain" role="status">Checking that this link can open…</div>}
         {account && access === "none" && phase.kind !== "done" && deliverable && !deliverable.ready && <Problem reason={deliverable.reason ?? "This link can't open right now. Don't pay for it now."} />}
         {account && access === "none" && phase.kind !== "done" && deliverable?.ready && (

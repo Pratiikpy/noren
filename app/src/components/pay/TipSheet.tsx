@@ -57,7 +57,7 @@ export function TipSheet({ hub, name, wallet, onClose, onPaid }: { hub: HubPage;
     : null;
 
   return (
-    <SheetShell label={`Buy ${first} a ${u.name}`} busy={phase.kind === "sending"} onClose={onClose}>
+    <SheetShell label={`Buy ${first} a ${u.name}`} busy={(phase.kind === "sending" && !phase.stuck)} onClose={onClose}>
       {phase.kind === "done" ? (
         <div className="done">
           <Koban face="happy" style={{ width: 110, display: "block", margin: "0 auto" }} />

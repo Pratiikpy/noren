@@ -18,6 +18,7 @@ import { burstFrom, toast } from "../Toast";
 import { useModal } from "../useModal";
 
 import { toContent, toSettings, type Draft } from "./draft";
+import type { HomeContent } from "@/lib/home-source";
 
 export type PublishPlan = {
   /** claim: deploy a new home; upgrade: redeploy an older one on the current
@@ -28,6 +29,8 @@ export type PublishPlan = {
   namespace: string;
   homePath: string;
   draft: Draft;
+  /** The page content as published before this change, to estimate what an edit adds. */
+  previous?: HomeContent | null;
   /** Edit mode only: the hub settings (unit, price, thanks, listing) changed and must be sent too. */
   settingsChanged: boolean;
   /** The card other realms show changes (hub v4 SetCard), or was never set. */
@@ -90,7 +93,8 @@ export function PublishDialog({ plan, onClose, onDone }: { plan: PublishPlan; on
       setSteps(runLabels.map((_, i) => (i === 0 ? "now" : "todo")));
       const content = toContent(plan.draft);
       const settings = toSettings(plan.draft);
-      const contentBytes = storage.publish(Object.values(content).join(""));
+      // An edit grows storage only by what it adds over the page as published.
+      const contentBytes = storage.publish(Object.values(content).join(""), plan.previous ? Object.values(plan.previous).join("") : undefined);
       let hash = tx;
       if (onlyWait) {
         // Already sent: only look at the chain again; nothing is signed or paid.
@@ -132,7 +136,7 @@ export function PublishDialog({ plan, onClose, onDone }: { plan: PublishPlan; on
         // same signature, so both steps complete when Adena returns.
         mark(0, "ok");
         for (let i = 1; i < approveIndex; i++) mark(i, "ok");
-        const baseBytes = plan.mode === "edit" ? contentBytes : plan.mode === "upgrade" ? storage.upgrade() : storage.claim(!!plan.register);
+        const baseBytes = plan.mode === "edit" ? contentBytes : plan.mode === "upgrade" ? storage.upgrade(Object.values(content).join(""), cardTextOf(content)) : storage.claim(!!plan.register && !resendCode, Object.values(content).join(""), cardTextOf(content));
         const cardText = cardTextOf(content);
         // A claim or a move counts the card in its estimate; an edit adds its change.
         const cardBytes = plan.mode === "edit" && plan.cardChanged ? storage.card(false, cardText) : 0;

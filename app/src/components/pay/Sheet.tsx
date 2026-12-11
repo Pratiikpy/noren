@@ -5,10 +5,10 @@
 // The forms (tip, pledge, refund) only decide what to send.
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { networkName, send, WalletError } from "@/lib/adena";
-import { resolvePage } from "@/lib/chain";
+import { balanceUgnot, resolvePage } from "@/lib/chain";
 import { config, txUrl } from "@/lib/config";
 import { gnot } from "@/lib/gno";
 import type { AdenaMessage } from "@/lib/tx";
@@ -23,14 +23,28 @@ export type Wallet = ReturnType<typeof useWallet>;
 
 export type Phase =
   | { kind: "form" }
-  | { kind: "sending" }
+  /** stuck: Adena has not answered for a while; the sheet can be closed again. */
+  | { kind: "sending"; stuck?: boolean }
+  /** hash is "" when the chain shows the payment but Adena reported an error. */
   | { kind: "done"; ugnot: number; hash: string; fanHasPage: boolean }
   | { kind: "error"; message: string };
+
+/** One clear instruction for the Adena window, the same in every sheet. */
+export const ADENA_STEP = "Approve in the Adena window. When Adena confirms the transaction was sent, close that window; this page carries on by itself.";
+
+/** After this long without an answer from Adena the sheet can be closed again. */
+const STUCK_MS = 20_000;
 
 /** Runs one payment: Adena, then whether the payer has a page of their own. */
 export function usePayment(wallet: Wallet, onPaid: () => void) {
   const [phase, setPhase] = useState<Phase>({ kind: "form" });
   const [face, setFace] = useState<Face>("normal");
+  const sending = phase.kind === "sending" && !phase.stuck;
+  useEffect(() => {
+    if (!sending) return;
+    const t = setTimeout(() => setPhase((p) => (p.kind === "sending" ? { kind: "sending", stuck: true } : p)), STUCK_MS);
+    return () => clearTimeout(t);
+  }, [sending]);
 
   /**
    * precheck re-reads, just before Adena opens, what the transaction depends
@@ -45,26 +59,60 @@ export function usePayment(wallet: Wallet, onPaid: () => void) {
     if (wallet.state.status !== "connected") return;
     const payer = wallet.state.account.address;
     setPhase({ kind: "sending" });
+    let before: number | null = null;
     try {
-      const stale = opts.precheck ? await opts.precheck().catch(() => null) : null;
+      // A check that could not run is not a pass: the payment waits for a clear answer.
+      let stale: string | null;
+      try {
+        stale = opts.precheck ? await opts.precheck() : null;
+      } catch {
+        stale = "Noren couldn't confirm this is still open on gno.land just now. Try again in a moment.";
+      }
       if (stale) {
         setFace("worried");
         setPhase({ kind: "error", message: `${stale} Nothing was sent.` });
         return;
       }
+      before = opts.spendUgnot > 0 ? await balanceUgnot(payer).catch(() => null) : null;
       const hash = await send(messages, opts);
-      const own = await resolvePage(payer).catch(() => null);
-      setPhase({ kind: "done", ugnot: opts.shownUgnot, hash, fanHasPage: !!own });
+      paid(hash);
+    } catch (e) {
+      // Adena can report a failure for a transaction the chain accepted (a
+      // dropped connection). Before offering Send again, look at the wallet.
+      if (e instanceof WalletError && e.kind === "failed" && before !== null && (await wentThrough(payer, before, opts.spendUgnot))) {
+        paid("");
+        return;
+      }
+      setFace("worried");
+      const unsure = e instanceof WalletError && e.kind === "failed" && before === null && opts.spendUgnot > 0;
+      const message = e instanceof WalletError || e instanceof Error ? e.message : "Something went wrong on our side. Nothing was sent.";
+      setPhase({ kind: "error", message: unsure ? `${message} Check your wallet's activity in Adena before sending again.` : message });
+    }
+
+    function paid(hash: string) {
+      // The receipt shows at once; whether the payer has a page fills in after.
+      setPhase({ kind: "done", ugnot: opts.shownUgnot, hash, fanHasPage: true });
       setFace("happy");
       onPaid();
       void wallet.refresh();
-    } catch (e) {
-      setFace("worried");
-      setPhase({ kind: "error", message: e instanceof WalletError || e instanceof Error ? e.message : "Something went wrong." });
+      resolvePage(payer).then(
+        (own) => setPhase((p) => (p.kind === "done" ? { ...p, fanHasPage: !!own } : p)),
+        () => undefined,
+      );
     }
   }
 
   return { phase, face, pay };
+}
+
+/** Whether the payer's balance fell by at least the amount sent, within a couple of blocks. */
+async function wentThrough(payer: string, before: number, spent: number): Promise<boolean> {
+  for (let i = 0; i < 3; i++) {
+    await new Promise((r) => setTimeout(r, Math.round(config.blockSeconds * 1000)));
+    const after = await balanceUgnot(payer).catch(() => null);
+    if (after !== null && before - after >= spent) return true;
+  }
+  return false;
 }
 
 export function SheetShell({ label, busy, onClose, children }: { label: string; busy: boolean; onClose: () => void; children: React.ReactNode }) {
@@ -86,7 +134,7 @@ export function WalletBar({ wallet, what }: { wallet: Wallet; what: string }) {
   if (s.status === "missing") {
     return (
       <div className="plain">
-        {what} needs Adena, the gno.land wallet. <a href="https://adena.app" target="_blank" rel="noopener noreferrer">Get Adena (2 minutes) ↗</a>, then come back to this page.
+        {what} needs Adena, the gno.land wallet. <a href="https://adena.app" target="_blank" rel="noopener noreferrer">Get Adena (2 minutes)<span aria-hidden="true"> ↗</span><span className="vh"> (opens in a new tab)</span></a>, then come back to this page.
       </div>
     );
   }
@@ -101,7 +149,7 @@ export function WalletBar({ wallet, what }: { wallet: Wallet; what: string }) {
     <>
       <div className="wallet">
         <Icon name="wallet" /><span><b>Adena</b> · {s.account.address.slice(0, 8)}…{s.account.address.slice(-4)}</span>
-        <span className="bal">{gnot(s.account.balanceUgnot)} GNOT</span>
+        <span className="bal">{s.account.balanceKnown ? `${gnot(s.account.balanceUgnot)} GNOT` : "balance unavailable"}</span>
       </div>
       {!s.rightNetwork && (
         <p className="pnote" role="status">Adena is set to another network. When you send, Noren will ask it to switch to {networkName()}.</p>
@@ -127,7 +175,11 @@ export function SendButton({ phase, ready, label, onSend }: { phase: Phase; read
       {phase.kind === "sending" ? (
         <>
           <button className="go" type="button" disabled>Confirm in Adena…</button>
-          <p className="rules" role="status">When Adena says the transaction was submitted, press Close there.</p>
+          <p className="rules" role="status">
+            {phase.stuck
+              ? "Adena hasn't answered yet. If you closed its window, you can close this sheet. Check your wallet's activity before sending again."
+              : ADENA_STEP}
+          </p>
         </>
       ) : (
         <button className="go" type="button" disabled={!ready} onClick={onSend}>{label}</button>
@@ -137,7 +189,9 @@ export function SendButton({ phase, ready, label, onSend }: { phase: Phase; read
 }
 
 export function TxLink({ hash }: { hash: string }) {
-  return <a href={txUrl(hash)} target="_blank" rel="noopener noreferrer">transaction ↗</a>;
+  // Without a hash (Adena reported an error but the chain shows the payment), say what was checked.
+  if (!hash) return <span>confirmed from your wallet balance</span>;
+  return <a href={txUrl(hash)} target="_blank" rel="noopener noreferrer">transaction<span aria-hidden="true"> ↗</span><span className="vh"> (opens in a new tab)</span></a>;
 }
 
 /** After a fan pays: their seal shows on their own page, or is waiting for one. */

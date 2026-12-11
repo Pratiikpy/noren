@@ -20,22 +20,32 @@ import { SendButton, SheetShell, TxLink, usePayment, WalletBar, type Wallet } fr
 
 export function RefundSheet({ hub, goal, wallet, onClose, onPaid }: { hub: HubPage; goal: Goal; wallet: Wallet; onClose: () => void; onPaid: () => void }) {
   const [held, setHeld] = useState<number | null>(null);
+  /** The pledge could not be read: never shown as "nothing held". */
+  const [unread, setUnread] = useState(false);
+  const [retry, setRetry] = useState(0);
   const { phase, face, pay } = usePayment(wallet, onPaid);
   const account = wallet.state.status === "connected" ? wallet.state.account : null;
 
   useEffect(() => {
     if (!account) return;
     let gone = false;
-    pledgeOf(hub.owner, goal.id, account.address).then((n) => !gone && setHeld(n), () => !gone && setHeld(0));
+    pledgeOf(hub.owner, goal.id, account.address).then(
+      (n) => {
+        if (gone) return;
+        setUnread(false);
+        setHeld(n);
+      },
+      () => !gone && setUnread(true),
+    );
     return () => {
       gone = true;
     };
-  }, [account, hub.owner, goal.id]);
+  }, [account, hub.owner, goal.id, retry]);
 
   const why = goal.status === "cancelled" ? "The owner cancelled this goal" : goal.status === "unclaimed" ? "The owner never withdrew this goal" : "This goal missed its target";
 
   return (
-    <SheetShell label="Take your pledge back" busy={phase.kind === "sending"} onClose={onClose}>
+    <SheetShell label="Take your pledge back" busy={(phase.kind === "sending" && !phase.stuck)} onClose={onClose}>
       {phase.kind === "done" ? (
         <div className="done">
           <Koban face="happy" style={{ width: 110, display: "block", margin: "0 auto" }} />
@@ -49,7 +59,13 @@ export function RefundSheet({ hub, goal, wallet, onClose, onPaid }: { hub: HubPa
           <h2 className="st5">Take your pledge back</h2>
           <p>{why}: “{md(goal.title)}”, {gnot(goal.raisedUgnot)} of {gnot(goal.targetUgnot)} GNOT.</p>
           <WalletBar wallet={wallet} what="Taking a pledge back" />
-          {account && held === null && <div className="plain" role="status">Reading your pledge from the hub…</div>}
+          {account && held === null && !unread && <div className="plain" role="status">Reading your pledge from the hub…</div>}
+          {account && held === null && unread && (
+            <div className="warnbox" role="alert">
+              Noren couldn&apos;t read your pledge from gno.land just now. Your GNOT is safe in the hub.{" "}
+              <button type="button" className="linkish" onClick={() => { setUnread(false); setRetry((n) => n + 1); }}>Try again</button>
+            </div>
+          )}
           {account && held !== null && !canRefund(goal, held) && (
             <div className="plain">This wallet has nothing held for this goal. If you backed it from another wallet, connect that one in Adena.</div>
           )}
