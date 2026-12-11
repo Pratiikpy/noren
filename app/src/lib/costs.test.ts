@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { depositUgnot, feeForGas, feeUgnot, gasFor, storage, STORAGE } from "./costs";
-import { claimMessages, hangEma, openPage, pledge, refund, tip, unlock } from "./tx";
+import { claimMessages, hangEma, hideEma, openPage, pinEma, pledge, react, refund, setEmaWall, tip, unlock } from "./tx";
 
 const HASH = "ab".repeat(32);
 
@@ -23,6 +23,12 @@ describe("measured costs", () => {
     expect(gasFor([hangEma(OWNER, OWNER, "a wish")])).toBeGreaterThan(28_907_260 * 1.4);
     expect(gasFor([refund(OWNER, OWNER, 1)])).toBeGreaterThan(22_711_939 * 1.4);
     expect(gasFor([openPage(OWNER, settings)])).toBeGreaterThan(37_102_691 * 1.4);
+    // Hub v6 owner and community calls, sent through Adena in journey J7/J8.
+    expect(gasFor([hangEma(OWNER, OWNER, "a wish")])).toBeGreaterThan(19_456_989 * 1.4);
+    expect(gasFor([react(OWNER, OWNER, "sakura")])).toBeGreaterThan(10_346_916 * 1.4);
+    expect(gasFor([pinEma(OWNER, 1)])).toBeGreaterThan(14_744_216 * 1.4);
+    expect(gasFor([hideEma(OWNER, 1)])).toBeGreaterThan(16_353_044 * 1.4);
+    expect(gasFor([setEmaWall(OWNER, true)])).toBeGreaterThan(7_250_014 * 1.4);
   });
 
   it("budgets storage above every measured transaction", () => {

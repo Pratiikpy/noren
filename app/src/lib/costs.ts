@@ -26,7 +26,10 @@ export const UGNOT_PER_KILOGAS = 1;
  * asks hub v5, v4 and v3 whether a new supporter was already one: a first tip
  * 30.8M, a first pledge with a message 38.4M, a first unlock 35.8M, a
  * visitor's wish 28.9M, a refund 22.7M, OpenPage carrying a moved page 37.1M,
- * SetGoal 11.6M, Withdraw 8.7M (hub v5).
+ * SetGoal 11.6M, Withdraw 8.7M (hub v5). Owner and community calls on hub v6
+ * (journey J7/J8 through Adena, 2026-12-11): HangEma 19.5M, React 10.3M,
+ * PinEma 14.7M, HideEma 16.4M, SetEmaWall 7.3M; a home realm's Publish with
+ * SetBlocks 19.1M.
  */
 const GAS_PER_MESSAGE: Record<string, number> = {
   Tip: 45_000_000,
@@ -43,13 +46,13 @@ const GAS_PER_MESSAGE: Record<string, number> = {
   Unlock: 50_000_000,
   SetWishes: 16_000_000,
   HangEma: 42_000_000,
-  // Owner and community calls with no supporter lookup: React 9.5M, SetCard
-  // 10.5M, HideEma 10.7M measured on hub v5; PinEma, SetEmaWall and the home
-  // realm's SetBlocks do about as much work.
+  // Owner and community calls with no supporter lookup, measured on hub v6
+  // (above); a wish moves between the wall's packed chunks, so pinning and
+  // hiding cost more than a reaction.
   React: 16_000_000,
   SetCard: 16_000_000,
-  PinEma: 16_000_000,
-  HideEma: 16_000_000,
+  PinEma: 21_000_000,
+  HideEma: 23_000_000,
   SetEmaWall: 16_000_000,
   SetBlocks: 16_000_000,
   addpkg: 35_000_000,

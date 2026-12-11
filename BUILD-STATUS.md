@@ -137,7 +137,7 @@ The audit and its fix log are in `qa-evidence/2026-12-11/AUDIT.md` (internal). S
 - Batch 15, phones (ADR-45): UXC-8, UXC-14 and UXC-19 fixed; checked on an emulated iPhone and at 1440 px on the production build.
 - Batch 16, three defects the reruns found (ADR-46): a new creator could not open a page, the seal line claimed a page the fan lacked, and the second RPC node was blocked. All fixed and proven by journeys.
 - Journeys on the current build (2026-12-11, real browser and Adena on onyx, run one at a time): J2b quick edits 10/10, J7/J8 wall and reactions 14/14, J9 Discover 9/9, J10 Studio 12/12, J11/J1 claim with a brand-new wallet 14/14, A10 refused pledge and indexer behind 4/4, A10b wrong network 6/6, jv5 hidden blocks 9/9 functional checks (its console check did not report: NOT VERIFIED).
-- Not measured yet: gas for PinEma, SetEmaWall and SetBlocks on hub/v6 (budgets of 16M are estimates). NOT VERIFIED.
+- Gas measured on hub/v6 through Adena (J7/J8, jv5): PinEma 14.7M and HideEma 16.4M (budgets raised to 21M and 23M, about 1.4×), SetEmaWall 7.3M, React 10.3M, HangEma 19.5M, a home Publish with SetBlocks 19.1M, all within budget; `costs.test.ts` pins each.
 - Showcase clean-up PENDING: the journeys left test items on Fan Test (four test paid links, a test wishlist, pinned test wishes, a "J4 met" goal) and on Noren (cancelled test goals). They are removed with each owner's key before judging, as A15 did.
 - Still open from the audit: UXC-7 photo upload (BLOCKED on H-9), UXF-19 (the street's display check), UXF-23 (creator chrome on a fan's view), PERF-17 (icon sprite), FEAT-8 (a marker when the card drifts from the page), VIS-13 (dark theme). The owner's: DOC-1 licence, DOC-3 and DOC-18.
 
