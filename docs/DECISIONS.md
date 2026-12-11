@@ -6,7 +6,7 @@ Why each technical choice was made. Each record says what was decided, why, what
 
 - **Decided:** 2026-12-08.
 - **Choice:** every fan action (tip, pledge, wish, reaction, unlock) is a direct user transaction to the Noren hub realm. A home realm never forwards a user's action to the hub.
-- **Why:** the retention prize counts only "transactions directly calling the project's realms", and "cross-realm calls from another realm do not count" (HACKATHON.md (outside this repository)). One audited realm also holds all the money logic.
+- **Why:** the retention prize counts only "transactions directly calling the project's realms", and "cross-realm calls from another realm do not count" (the hackathon rules on [DoraHacks](https://dorahacks.io/hackathon/gnome-tavern/detail)). One audited realm also holds all the money logic.
 - **Rejected:** tips handled inside each user's home realm. That spreads money logic across thousands of copies, makes audits impossible, and likely doesn't count toward retention.
 - **Unproven:** whether owner edits to their own `r/<you>/home` count (assumed not).
 
@@ -23,12 +23,13 @@ Why each technical choice was made. Each record says what was decided, why, what
   - `docs/`.
 - **Why:** one place for realms, app and scripts keeps one version number per release, which the retention prize's monthly releases need.
 - **Unproven:** the real namespace for `p/` and `r/` waits on T-1; the folder names above follow it.
+- **As built (2026-12-11):** `gno/p/noren`, `gno/p/page`, `gno/p/blocks` (packages, one folder per version), `gno/r/hub` and `gno/r/perks` (one folder per version), `gno/r/home` (the home template), `app/` (the web app, including the share card, the unlock service and the alert worker, which runs inside the app's server process), `scripts/`, `docs/`, `prototype/` and `spike/`. There is no separate `services/` folder.
 
 ## ADR-3: web app stack (proposed, confirm in Phase 1)
 
 - **Choice:** Next.js with TypeScript.
   - Adena's injected API (`window.adena`) signs.
-  - `@gnolang/gno-js-client` and `@gnolang/tm2-js-client` 4.0.0 read the chain (the versions Adena and GnoScan use, from `refs/adena-wallet` and `refs/gnoscan` package.json).
+  - `@gnolang/gno-js-client` and `@gnolang/tm2-js-client` 4.0.0 read the chain (the versions Adena and GnoScan use, per the package.json of [onbloc/adena-wallet](https://github.com/onbloc/adena-wallet) and [onbloc/gnoscan](https://github.com/onbloc/gnoscan)).
   - The indexer GraphQL feeds Studio and Discover.
 - **Why:** Next.js gives server routes for the share card (OpenGraph image), alert webhooks and the paid-link unlock check (T-9) in the same deployable. GnoScan, the official explorer, uses it.
 - **Rejected:** a static single-page app. It would need a second server anyway for share cards and unlocks.
@@ -412,3 +413,77 @@ Why each technical choice was made. Each record says what was decided, why, what
   - Missing evidence for the prototype match, the hub v4 move, hidden blocks and quick edits, now in docs/evidence.
   - Proxy realms on the wall and reactions, now S-28.
 - **Showcase:** Fan Test's page carries test content written by the journeys (a timestamped bio, `example.com` links, and a GitHub avatar that belongs to someone else). It is reset to clean content when the QA run ends, because the journeys write to it.
+
+## ADR-38: hub/v5, the contract fixes from the 2026-12-11 audit
+
+- **Decided:** 2026-12-11, from the full product audit (findings HUB-1 to HUB-4, TX-1, FEAT-6, FEAT-7, FEAT-13, FEAT-15).
+- **Choice:** `r/nym-noren001/hub/v5`, deployed on onyx in tx `1e21a37b…` at height 1,775,207 (live at once; `Totals()` read back). It reads supporters and seals from hub/v4, which reads hub/v3, so nobody loses a seal. What changed:
+  - **Support means money the page kept (HUB-1).** A pledge record now keeps how many payments made it. A refund takes exactly those back out of the fan's support record, and a fan who paid nothing else loses the record, the seal and the supporters-only wall. Before, a pledge taken back still counted forever.
+  - **A pledge names its goal (TX-1).** `Pledge(page, goalID, message)` refuses a goal that is no longer the page's open goal, so a pledge signed against one goal can never land on a replacement. gnoweb's pledge button fills the goal number in.
+  - **Earlier goals stay refundable in plain sight (HUB-2).** When the owner opens a new goal while an old one still holds pledges, the old one stays listed (`GetPage.Settling`, a refund line on gnoweb, an "earlier goal" box with its refund button in the app). The list keeps the newest 10; older ones stay refundable by number, so backers who never come back cannot stop the owner opening goals.
+  - **Goals live in a tree (FEAT-7)**, not a list that grew on every page, and `HasGoal` on the street means a goal that still takes pledges (FEAT-15).
+  - **Running totals (FEAT-6).** `Totals()` returns pages, GNOT sent to owners, pledges held, supports and wishes, kept as payments happen. The landing adds what earlier hubs hold and counts a page open on several hubs once.
+  - **The wishlist fills from tips only (FEAT-13)**, not from paid-link sales.
+  - **`CancelSite` (HUB-3)** withdraws a proposed site address without taking the live one down, and **the wish cooldown is a per-wallet record (HUB-4)** instead of a scan of the newest wishes, which a busy wall could push out of reach.
+  - **Render:** plurals, "about N days left (blocks)", a percentage beside each bar, "tipped / pledged / unlocked" in recent support, and a link to the page on the Noren site once the site is set.
+- **Tests:** 34 hub tests (8 new, one per fix, plus the bounded settling list); the official audit harness, 10 rules, no hits. App: 165 tests; the live-chain integration tests pass on gnodev with hub/v5.
+- **Live, with real Adena on onyx:** Account 1 and Account 2 moved from hub/v4 to v5 in one signature each (settings, wishlist, both paid links with the same ids and hashes, home realm now importing hub/v5, gnoweb and the app reading v5). J4b (15 of 15): a pledge named its goal in Adena; the owner cancelled and opened a second goal while the first held 1 GNOT; gnoweb and the app listed the first with its refund; the backer took it back (50,477,179 → 51,471,750 ugnot), the list emptied, and the backer was no longer a supporter and lost the seal.
+- **Known, not fixed in v5:** a page that moves hubs restarts its supporter count and recent support on the new hub (ADR-28). The owner is told before the move, but a fan reading gno.land sees "0 supporters so far · Be the first" on a page that has supporters on the earlier hub. Tracked in BUILD-STATUS.
+
+## ADR-39: every deposit cap leaves room for the storage index to grow
+
+- **Decided:** 2026-12-11, from J4b on hub/v5: starting a page's first goal stored 6,204 bytes while the app capped the deposit at 0.5 GNOT (5,000 bytes), so the transaction failed, and would have failed the same way on every retry.
+- **Measured on onyx (hub/v5, agent keys):** SetGoal 6,229 bytes the first time (`97f43761…`), 1,935 later (`7ca7b2b7…`); a first pledge to a goal 6,113 (`bc4b6fcb…`), another backer's 576 (`54ac6838…`); a page's first wish 5,523 (`a856f546…`), a later wallet's 150 (`14937fe7…`); OpenPage 3,534 (`b0c10480…`); a first tip 628, a repeat 62; a first reaction 491; SetWishes (2) 1,370; SetPaidLink 1,061; Unlock 694; the first SetCard 1,055; a refund frees 166 (`79778be9…`). The hub keeps records in B+ trees, and an insert that starts a new tree node stores several KB at once.
+- **Choice:** costs.ts gains `indexGrowth` (7,000 bytes). Every per-message deposit cap is twice the estimate plus that room, every balance check uses the worst case, and every "at most" figure includes it. The tip and pledge sheets say what a write usually costs and what it costs at most. A cap only bounds the charge; the chain takes what is really stored. Gas budgets for SetGoal and OpenPage rose to 18M after the v5 measurements.
+- **Why not one tree entry per record:** ADR-9 measured 2,090 bytes per new fan that way, every time. Packed buckets cost 60 to 600 bytes almost always, and a few KB on the rare write that grows the index.
+
+## ADR-40: hub/v6, a page that moves keeps what its visitors see
+
+- **Decided:** 2026-12-11, from the v4→v5 move journey: after the move, gno.land showed Fan Test as "0 supporters so far · Be the first to buy a matcha" with an empty wall, although it had 3 supporters and two wishes on hub/v4. The owner had been told (ADR-28), but every visitor was shown something untrue.
+- **Choice:** `r/nym-noren001/hub/v6`. When a page opens on it for the first time, `OpenPage` reads the page on hub/v5 and hub/v4 and keeps:
+  - the supporter count: the larger of the two hubs' counts, which has nobody in it twice. A later supporter adds one only if no earlier hub knew them before the move (their first payment there is older than the page's opening here), and a refund takes one away only if it added one;
+  - the newest 10 recent payments, newest first, with their messages as stored;
+  - the newest visible wishes, one chunk of 20 at most, with the newest 3 pinned ones among them and still pinned, renumbered from 1, so the owner moderates them like any other wish.
+  Reactions restart, because the earlier hubs do not say which wallet reacted and a carried count could not stop the same wallet reacting twice. Money and goals stay where they were paid (ADR-28).
+- **App:** the move note says what comes along; the cost estimate counts the carried bytes exactly as the hub chooses them (`carriedBytes`); the landing's earlier-hub sums read `Totals()` from hub/v5 and later.
+- **Tests:** hub/v6 passes every hub/v5 test plus three carry tests (a page with supporters, recent tips, a pinned and a hidden wish on hub/v4 opens on v6 and reads the same; a pre-move supporter is not counted twice; a new backer adds one and their refund takes it away; a fan who first pays the old hub after the move counts; a fresh page carries nothing). The official audit harness on hub/v6 and perks/v6: 20 records, no hits.
+
+## ADR-41: gas budgets for hub/v6, and a mainnet hub starts with no earlier hubs
+
+- **Decided:** 2026-12-11, from measuring hub/v6 on onyx with agent keys: a first tip used 30.8M gas (`d97a7543…`) against a 32M budget, a first pledge with a message 38.4M (`5a7c666d…`) against 38M, a first unlock 35.8M (`29d9f3e7…`) against 32M, a visitor's wish 28.9M (`64bfb701…`), a refund 22.7M (`9d81835f…`), and OpenPage for a page moving from hub/v5 37.1M (`60cdd08d…`) against 18M. Sent from the app with the old budgets, a first pledge, a first unlock and a move would have run out of gas.
+- **Why it costs more:** for a new supporter, hub/v6 asks hub/v5 whether they already were one, and hub/v5 asks hub/v4, which asks hub/v3. Each step loads another realm's code. A moving page's OpenPage also reads the page on the earlier hubs.
+- **Choice:** budgets at about 1.4 times the measurement: Tip 45M, Pledge 55M, Unlock 50M, HangEma 42M, Refund 32M, OpenPage 55M. The fee is what the budget says, so a tip's network fee is at most about 0.045 GNOT; the landing's pricing row now says "up to ≈ 0.05 GNOT". `costs.test.ts` pins each measurement.
+- **Not shipped as hub/v7:** skipping the lookups for pages that never moved would save the extra gas on testnet, but a page that lived only on hub/v3 (one does) would lose its supporters' status. On mainnet the lookups do not exist: the mainnet hub will be built with no earlier hubs to ask, so its first tip costs what hub/v5's did (about 16–18M).
+
+## ADR-42: reactions are built into the hub
+
+- **Decided:** 2026-12-11, closing R7 and audit finding FEAT-16 (recorded late: the choice was made in Phase 1).
+- **Choice:** four reactions per page (sakura, sparkle, matcha, party), each once per wallet, counted on the hub and stored as one packed record per (page, wallet) in the hub's buckets (ADR-9). A reaction is a direct call to the hub, so it counts toward the retention metric like every other fan action.
+- **Why not `p/moul/reactions`:** it exists on mainnet but is not deployed on onyx (VALIDATION R7), its palette is a closed set of six emoji, and calls through it would land on another realm rather than Noren's.
+- **Cost:** a first reaction on a page stores about 490 bytes; later ones flip a bit (ADR-39 measurements).
+
+## ADR-43: noren/v3, page/v4 and perks/v7 close the low page findings
+
+- **Decided:** 2026-12-11, closing audit findings PAGE-2 and PAGE-5 to PAGE-12. Packages are immutable, so each fix ships as a new version; the home template imports page/v4, and existing pages keep the version they were deployed with until their owner republishes (ADR-33).
+- **noren/v3:**
+  - PAGE-2: the footer says "Noren cannot change or remove it" instead of "no one can take it down", which was false: the namespace owner can redeploy.
+  - PAGE-5: text refuses direction overrides and isolates (U+202A–202E, U+2066–2069), the zero-width space, the word joiner and the byte-order mark, and refuses a first character that shows nothing on its own (a joiner, a combining mark or a variation selector). The zero-width joiner and non-joiner stay allowed inside text, because emoji sequences and Persian, Hindi and other scripts need them. Links refuse all of these plus the joiners and direction marks.
+  - PAGE-6: a link's host must be ASCII letters, digits, hyphens and dots with at least one dot, not an IP address, not localhost, with an optional port of 1–65535. A name in another script has to be written in its xn-- form, so a look-alike cannot pass for a known site. Links render in `sanitize.URL`'s form. **Not taken from the finding:** http:// stays allowed. A link is a navigation the visitor sees and chooses; refusing http would only stop people listing older sites.
+  - PAGE-7: a brand logo on its own host refuses a path or query that hands the visitor on (`http:`, `//`, `%2f%2f`, `redirect`, `/away`, `/l.php`, `url=`). Mastodon runs on any server, so its logo now needs a profile address, `https://<server>/@name`, and nothing after the name. **Not taken from the finding:** a neutral icon for Mastodon. The profile shape is how the fediverse names an account, and a Mastodon user should see their own logo.
+  - PAGE-9: an SVG photo is decoded and refused if it is not an `<svg>`, or holds scripts, event handlers, foreign content, iframes, external images, `<use>`, http references or `@import`. Its size was already bounded by MaxAvatarLen.
+- **page/v4:**
+  - PAGE-8: `SizedAvatar` drops a #fragment before adding the size, and keeps the photo as stored when the sized address would no longer pass the photo check, so a long valid photo is never swapped for Koban.
+  - PAGE-10: `Set` on links and social reads what gnoweb's form sends: CRLF line endings, and " | " between fields (a text box cannot type a tab). The edit form explains both formats.
+- **perks/v7:**
+  - PAGE-11: `Hide(fan)` takes a note down from the caller's own corner. Only the corner's page can hide its notes.
+  - PAGE-12: a note stores its writer's tier when written, so a corner view reads no hub records (each lookup crossed up to five hub versions). A supporter's own view reads the tier live, and posting again brings a note's tier up to date.
+- **App:** `checkLine`, `checkUrl`, `checkAvatar` and `checkSocial` mirror every new rule, so the editor and the fan sheets refuse what the realm would refuse before Adena opens. `validate-v3.test.ts` runs the same cases as the Gno tests.
+- **Tests:** noren/v3, page/v4, perks/v7 and the home template pass `gno test` and `gno lint`. The audit harness reports no hits except the home template's deploy check (`unsafe.OriginCaller` in init), which `scripts/check.py` lists as a documented exception: init has no `cur` realm and no realm can call it, it runs once in the owner's own deploy, and it grants nothing.
+
+## ADR-44: a page that lived on hubs before v6 can show fewer supporters than it has
+
+- **Found:** 2026-12-11, by the Studio journey. Fan Test has 4 supporters across hubs v2 to v6 (its CSV lists all four, each with money kept), but hub/v6 shows 3. hub/v6 started the page's count from the larger of hub/v5's and hub/v4's counts (ADR-40). That is only right if each earlier count already covered the hubs before it, and before v6 none did: each hub counted the supporters it saw itself. hub/v5 counted 2 and hub/v4 counted 3, and one supporter was on only one of them.
+- **On chain:** not fixable for pages already moved. hub/v6 is immutable and has no way to change a count, on purpose: an admin-adjustable count would be a number fans could not trust. A hub/v7 could take a list of earlier supporters and check each against the earlier hubs, but it would add a sixth hub to every read for the sake of test pages, and every page would move again.
+- **Why it does not recur:** from hub/v6 a count is the whole union: the carried start plus every new supporter no earlier hub knew. A later hub that starts from v6's count is exact. The mainnet hub starts with no earlier hubs (ADR-41), so its counts are exact from the first tip.
+- **App:** Studio now counts supporters from the history itself (everyone who paid and kept it paid, across every hub) instead of copying the page's count. When the page shows fewer, Studio says so under the number: "Your page shows 3: it started from an older Noren version, which counted supporters per version." A page count above the history's is flagged as a mismatch, because it means the history is missing someone. This replaces the earlier rule that skipped the supporter check on hub/v6, which had hidden this.
+- **Tests:** `history.test.ts` covers both cases (a page starting from a smaller count, and a page counting more than its history).

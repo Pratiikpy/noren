@@ -127,6 +127,17 @@ Each is a task, closed with evidence; none is a cut.
 - A16 prototype parity at 390×844 and 1440×900 on a production build. PASS: production build against onyx compared view by view with the prototype (home, page, make, discover, studio, at both sizes; no console errors, no horizontal overflow). Gaps found and closed: the editor's first step "What will your page do?" with block switches and the example note (ADR-34, journey jv5 on onyx), and the preview's tip button looking disabled. Kept on purpose: the live page drops the prototype's demo frame around Hana's example, and Studio waits for a wallet. Also fixed: a production server with missing settings now exits instead of serving half its pages (S-27)
 - A17 BUILD-LOG entries for Phases 5 to 7. PASS: written (BUILD-LOG is internal and gitignored)
 
+## Open from the full audit (2026-12-11)
+
+The audit and its fix log are in `qa-evidence/2026-12-11/AUDIT.md` (internal). Fourteen batches so far:
+
+- Batches 1 to 12: fixed, and PASS on the journeys run with real Adena on onyx (J3, J4, J4b, J5, J6, J2b, the v5 and v6 moves). Hub/v5 (ADR-38) and hub/v6 (ADR-40, ADR-41) are live.
+- Batch 13, the low page findings (ADR-43): noren/v3, page/v4, perks/v7 built and tested; deploy to onyx PENDING, waiting on the testnet RPC. Until page/v4 is live, the app's template cannot deploy a new page.
+- Batch 14, the supporter count on pages moved through hubs before v6 (ADR-44): the app fix is tested; the Studio journey rerun is PENDING.
+- Journeys still to rerun on the current build when the RPC is back: J7/J8, J9, J10, J11, A10 and A10b. They failed on locator timeouts during the outage; J10 also had stale expectations (three hubs, old activity wording), now corrected.
+- Not measured yet: gas for PinEma, SetEmaWall and SetBlocks on hub/v6 (budgets of 16M are estimates). NOT VERIFIED.
+- Still open from the audit: UXC-7 photo upload (BLOCKED on H-9), UXC-8 and UXC-14 (the editor on a phone), UXC-19 (English-first names), UXF-19 (the street's display check), UXF-23 (creator chrome on a fan's view), PERF-17 (icon sprite), FEAT-8 (a marker when the card drifts from the page), VIS-13 (dark theme). The owner's: DOC-1 licence, DOC-3 and DOC-18.
+
 ## Cuts, mocks and postponements
 
-None. Everything the audit found is listed above as open work, not as a cut. The prototype simulates every chain call; that is expected and does not count toward any feature.
+None. Everything the audit found is listed above as open work, not as a cut. One limitation is accepted rather than fixed (ADR-44): on testnet, a page that lived on hubs before v6 can show fewer supporters on chain than it has (Fan Test shows 3 of 4). Studio shows the exact count and says so; the mainnet hub starts fresh and counts exactly. The prototype simulates every chain call; that is expected and does not count toward any feature.
