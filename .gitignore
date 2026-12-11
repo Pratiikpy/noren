@@ -20,3 +20,7 @@ coverage/
 !.env.example
 *.log
 qa-evidence/
+
+# Live journeys: screenshots, exports and the disposable browser profile
+e2e/out/
+e2e/.profile/

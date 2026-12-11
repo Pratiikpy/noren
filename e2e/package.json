@@ -1,0 +1,17 @@
+{
+  "name": "noren-e2e",
+  "private": true,
+  "description": "Live end-to-end journeys: the Noren app on onyx, driven in a real browser with the real Adena wallet, checked against the chain.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.16"
+  },
+  "scripts": {
+    "browser": "node launch.mjs"
+  },
+  "dependencies": {
+    "@gnolang/gno-js-client": "4.0.0",
+    "@gnolang/tm2-js-client": "4.0.0",
+    "playwright": "1.58.2"
+  }
+}
