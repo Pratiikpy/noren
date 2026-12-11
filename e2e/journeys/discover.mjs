@@ -25,11 +25,11 @@ await sleep(600);
 const newest = await order();
 check(newest.length === loved.length && newest.join() !== loved.join(), 'Newest reorders the cards', `${newest[0]} first`);
 check((await p.getByRole('button', { name: 'Newest' }).getAttribute('aria-pressed')) === 'true', 'the chosen sort reads as pressed');
-await p.getByRole('button', { name: 'Almost at goal' }).click();
+await p.getByRole('button', { name: 'Goals running' }).click();
 await sleep(600);
 const goals = await p.locator('.shop').count();
 const withGoal = (street.match(/\(true bool\)\}/g) ?? []).length;
-check(goals === withGoal || (goals === 0 && /No goals running right now/.test(await text(p))), 'Almost at goal shows only pages with a goal', `${goals} cards, ${withGoal} with a goal on chain`);
+check(goals === withGoal || (goals === 0 && /No goals running right now/.test(await text(p))), 'Goals running shows only pages with a goal', `${goals} cards, ${withGoal} with a goal on chain`);
 await shot(p, 'j9-2-goal');
 
 await p.getByRole('button', { name: 'Most loved' }).click();
@@ -45,7 +45,7 @@ await p.goBack();
 await p.waitForSelector('input[aria-label="Search pages"]', { timeout: 30000 });
 await p.locator('input[aria-label="Search pages"]').fill('zzzz-no-such-page');
 await sleep(600);
-check(/No page by that name yet/.test(await text(p)), 'a search with no match says so');
+check(/No pages match “zzzz-no-such-page”/.test(await text(p)), 'a search with no match says so, naming what was searched');
 await shot(p, 'j9-3-none');
 
 check(errors.length === 0, 'no console errors, page errors or failed requests', errors.join('\n      '));

@@ -33,6 +33,7 @@ The scripts name these accounts' addresses; with other accounts, change them at 
 | `NOREN_E2E_APP` | `http://localhost:3001` | The app under test |
 | `NOREN_E2E_HUB` | `gno.land/r/nym-noren001/hub/v6` | The hub the app uses |
 | `NOREN_E2E_RPC` | onyx | The RPC the checks read the truth from |
+| `NOREN_E2E_NEW_ADDRESS`, `NOREN_E2E_NEW_ACCOUNT` | (required by `claim-after-tipping.mjs`) | A funded wallet with no page and no name, imported into Adena, and its Adena label; a new one per run, since the journey claims a page with it |
 | `NOREN_E2E_OUT` | `e2e/out` | Screenshots and exports |
 
 ## Running

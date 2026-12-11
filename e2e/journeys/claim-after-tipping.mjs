@@ -1,5 +1,6 @@
 // J11 Claim after tipping, flowing into J1 Claim a page, with a brand-new
-// wallet (Account 5, imported for this run) that has no page and no name.
+// wallet that has no page and no name, imported into Adena for this run and
+// named by NOREN_E2E_NEW_ACCOUNT (its Adena label) and NOREN_E2E_NEW_ADDRESS.
 //   J11: it tips Fan Test; the done sheet says the seal is waiting and offers
 //        "Open my page"; that leads to the editor with this wallet connected.
 //   J1:  a reserved name prefix and a taken name are refused before Adena; a
@@ -9,12 +10,17 @@
 // the Fan Test seal.
 import { browser, checks, evalHub, render, sleep, switchTo, until, APP } from '../lib.mjs';
 
-const ME = 'g1mrszlfzzrnyckjyuxcs6c2r859rrruc6new47v';
+const ME = process.env.NOREN_E2E_NEW_ADDRESS;
+const ACCOUNT = process.env.NOREN_E2E_NEW_ACCOUNT;
+if (!ME || !ACCOUNT) {
+  console.error('Set NOREN_E2E_NEW_ADDRESS and NOREN_E2E_NEW_ACCOUNT to a funded wallet with no page, imported into Adena.');
+  process.exit(2);
+}
 const FAN_TEST = 'g15xvy5ahp06k54q3acne7z4vlsee9h6ec2yf8ey';
 const STEM = 'journeyfour';
 const DIGITS = String(100 + (Date.now() % 900));
 const NAME = `nym-${STEM}${DIGITS}`;
-await switchTo('Account 5');
+await switchTo(ACCOUNT);
 const { open, shot, approve, text, errors, close } = await browser();
 const { check, done } = checks();
 
@@ -42,7 +48,8 @@ if ((await evalHub(`IsSupporter("${FAN_TEST}", "${ME}")`)).includes('true')) {
   await p.locator('.sheet .go').click();
   await approve('Approve');
   await p.waitForSelector('.done', { timeout: 120000 });
-  const doneText = await p.locator('.sheet').innerText();
+  // The seal line fills in once the chain says whether this wallet has a page.
+  const doneText = await until(() => p.locator('.sheet').innerText(), (t) => /Your seal is waiting|seal is on your page|shows on your own/.test(t), 60000);
   check(/Your seal is waiting/.test(doneText) && /Open my page/.test(doneText), 'a fan with no page is told the seal is waiting', doneText.match(/Your seal is waiting[^\n]*/)?.[0] ?? '');
   await shot(p, 'j11-1-seal-waiting');
   check((await until(() => evalHub(`IsSupporter("${FAN_TEST}", "${ME}")`), (v) => v.includes('true'))).includes('true'), 'the hub records the new wallet as a supporter');
@@ -53,7 +60,7 @@ await p.getByRole('heading', { name: 'Open your page' }).waitFor({ timeout: 6000
 // The editor reads this wallet's name and pages after it connects: wait for that before typing.
 await until(() => text(p), (t) => /Connected as/.test(t), 30000);
 await sleep(3000);
-check(/Connected as\W+g1mrsz/.test(await text(p)), 'the editor opens with this wallet connected');
+check(new RegExp(`Connected as[^a-z0-9]+${ME.slice(0, 6)}`).test(await text(p)), 'the editor opens with this wallet connected');
 
 // J1: the name.
 const stem = p.locator('input.stem');
@@ -93,7 +100,7 @@ const gw = await render(HOME);
 check(gw.includes('Journey Four') && /nym-norenfan001|Fan Test|応援/.test(gw), 'gnoweb shows the page with the Fan Test seal');
 p = await open(`${APP}/${NAME}`);
 await p.waitForSelector('.pubcard', { timeout: 60000 });
-check(/応援 seals/.test(await text(p)) && /norenfan/.test(await text(p)), 'the new page shows the seal for the page it supported');
+check(/Supporter seals/.test(await text(p)) && /norenfan/.test(await text(p)), 'the new page shows the seal for the page it supported');
 await shot(p, 'j11-2-seal-shown');
 
 check(errors.length === 0, 'no console errors, page errors or failed requests', errors.join('\n      '));
