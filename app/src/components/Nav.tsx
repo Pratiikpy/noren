@@ -15,7 +15,7 @@ const PRODUCT: MenuItem[] = [
   { href: "/#l-tips", icon: "matcha", title: "Tips", text: "Fans buy you a matcha, 0% fee" },
   { href: "/#l-goals", icon: "target", title: "Goals & wishlist", text: "All-or-nothing, refunds by code" },
   { href: "/#l-blocks", icon: "ema", title: "Ema wall", text: "A guestbook of little wishes" },
-  { href: "/#l-tips", icon: "seal", title: "応援 seals", text: "Fans wear your seal" },
+  { href: "/#l-tips", icon: "seal", title: "Supporter seals", text: "Fans wear your 応援 seal" },
   { href: "/studio", icon: "chart", title: "Studio", text: "Tips, fans, alerts in one place" },
 ];
 

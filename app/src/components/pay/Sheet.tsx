@@ -10,12 +10,14 @@ import { useEffect, useRef, useState } from "react";
 import { networkName, send, WalletError } from "@/lib/adena";
 import { balanceUgnot, resolvePage } from "@/lib/chain";
 import { config, isTestnet, txUrl } from "@/lib/config";
+import { onMobile } from "@/lib/device";
 import { gnot } from "@/lib/gno";
 import type { AdenaMessage } from "@/lib/tx";
 import type { useWallet } from "@/lib/use-wallet";
 
 import { Ext } from "../Ext";
 import type { Face } from "../Koban";
+import { SendToComputer } from "../SendToComputer";
 import { Icon } from "../Sprite";
 import { toast } from "../Toast";
 import { useModal } from "../useModal";
@@ -27,7 +29,7 @@ export type Phase =
   /** stuck: Adena has not answered for a while; the sheet can be closed again. */
   | { kind: "sending"; stuck?: boolean }
   /** hash is "" when the chain shows the payment but Adena reported an error. */
-  | { kind: "done"; ugnot: number; hash: string; fanHasPage: boolean }
+  | { kind: "done"; ugnot: number; hash: string; fanHasPage: FanPage }
   | { kind: "error"; message: string };
 
 /** One clear instruction for the Adena window, the same in every sheet. */
@@ -91,14 +93,15 @@ export function usePayment(wallet: Wallet, onPaid: () => void) {
     }
 
     function paid(hash: string) {
-      // The receipt shows at once; whether the payer has a page fills in after.
-      setPhase({ kind: "done", ugnot: opts.shownUgnot, hash, fanHasPage: true });
+      // The receipt shows at once; whether the payer has a page fills in after,
+      // and nothing is said about their page until it is known.
+      setPhase({ kind: "done", ugnot: opts.shownUgnot, hash, fanHasPage: "checking" });
       setFace("happy");
       onPaid();
       void wallet.refresh();
       resolvePage(payer).then(
-        (own) => setPhase((p) => (p.kind === "done" ? { ...p, fanHasPage: !!own } : p)),
-        () => undefined,
+        (own) => setPhase((p) => (p.kind === "done" ? { ...p, fanHasPage: own ? "yes" : "no" } : p)),
+        () => setPhase((p) => (p.kind === "done" ? { ...p, fanHasPage: "unknown" } : p)),
       );
     }
   }
@@ -129,8 +132,21 @@ export function SheetShell({ label, busy, onClose, children }: { label: string; 
   );
 }
 
-/** What someone without the wallet does next: install it, get test GNOT, come back. */
-export function GetReady({ what }: { what: string }) {
+/**
+ * What someone without the wallet does next: install it, get test GNOT, come
+ * back. On a phone, where the extension cannot be installed, send the page to
+ * a computer instead (audit UXC-8); link builds what is sent, this page by default.
+ */
+export function GetReady({ what, link }: { what: string; link?: () => string }) {
+  if (onMobile()) {
+    return (
+      <div className="plain getready">
+        <b>{what} needs the Adena wallet, which runs as a browser extension on a computer.</b>
+        <p>Send this page to your computer and open it there.</p>
+        <SendToComputer title="A Noren page" link={link ?? (() => window.location.href)} />
+      </div>
+    );
+  }
   return (
     <div className="plain getready">
       <b>{what} needs the Adena wallet.</b>
@@ -203,11 +219,19 @@ export function TxLink({ hash }: { hash: string }) {
   return <a href={txUrl(hash)} target="_blank" rel="noopener noreferrer">transaction<span aria-hidden="true"> ↗</span><span className="vh"> (opens in a new tab)</span></a>;
 }
 
+/** Whether the payer has a Noren page, once the chain has said. */
+export type FanPage = "checking" | "yes" | "no" | "unknown";
+
 /** After a fan pays: their seal shows on their own page, or is waiting for one. */
-export function SealPrompt({ fanHasPage }: { fanHasPage: boolean }) {
-  if (fanHasPage) return <p className="rules">The seal is on your page now.</p>;
+export function SealPrompt({ fanHasPage }: { fanHasPage: FanPage }) {
+  // Reserve the line while checking, so the sheet does not jump when it fills in.
+  if (fanHasPage === "checking") return <p className="rules" aria-hidden="true">&nbsp;</p>;
+  if (fanHasPage === "yes") return <p className="rules" role="status">The seal is on your page now.</p>;
+  if (fanHasPage === "unknown") {
+    return <p className="rules" role="status">Your seal shows on your own Noren page. <Link href="/make">Open or edit yours</Link></p>;
+  }
   return (
-    <div className="plain" style={{ textAlign: "center" }}>
+    <div className="plain" role="status" style={{ textAlign: "center" }}>
       <b>Your seal is waiting.</b> Open your own page to show it: one signature, about 1.3 to 1.6 GNOT for gno.land&apos;s network fee and storage deposit.
       <Link className="go" href="/make" style={{ display: "block", marginTop: 10, textDecoration: "none" }}>Open my page</Link>
     </div>

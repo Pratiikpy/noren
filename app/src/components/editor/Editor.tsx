@@ -13,15 +13,18 @@ import { homePath, isCurrentTemplate } from "@/lib/home-source";
 import type { HomeContent } from "@/lib/home-source";
 import { cardDiffers, claimMessages } from "@/lib/tx";
 import { md } from "@/lib/text";
+import { onMobile } from "@/lib/device";
 import { useWallet } from "@/lib/use-wallet";
 import type { HubPage } from "@/lib/views";
 
 import { Koban } from "../Koban";
+import { SendToComputer } from "../SendToComputer";
 import { PageCard } from "../PageCard";
 import { GetReady } from "../pay/Sheet";
 import { Icon } from "../Sprite";
 import { burstFrom, toast } from "../Toast";
 
+import { draftLink, readDraftLink, withoutDraft } from "./draft-link";
 import { clearDraft, loadDraft, saveDraft, type SavedDraft } from "./draft-store";
 import { checklist, EXAMPLE_DRAFT, nymName, parseBulk, toContent, toSettings, validate, type Draft } from "./draft";
 import { GoalPanel } from "./GoalPanel";
@@ -127,6 +130,8 @@ function PageEditor({ start }: { start: EditorStart }) {
   const mergedFor = useRef<string | null>(null);
   /** An unpublished draft kept in this browser, offered back after a reload (F4). */
   const [kept, setKept] = useState<SavedDraft | null>(null);
+  /** A draft carried in the link that opened the editor, sent from another device (audit UXC-8). */
+  const [linked, setLinked] = useState<Draft | null>(null);
 
   const address = wallet.status === "connected" ? wallet.account.address : "";
   const draftRef = useRef(draft);
@@ -191,13 +196,17 @@ function PageEditor({ start }: { start: EditorStart }) {
             listed: settingsFrom.listed,
           }));
         }
+        // A wallet with no page yet (or only a page elsewhere) is read too:
+        // publishing waits for this, so every path ends by marking it loaded.
         if (!page) {
           mergedFor.current = address;
+          setLoadedFor(address);
           return;
         }
         setOtherHome(!!page.otherHome && !page.fields);
         if (!page.fields && !page.hub) {
           mergedFor.current = address;
+          setLoadedFor(address);
           return;
         }
         let home: "none" | "current" | "outdated" = "none";
@@ -233,6 +242,24 @@ function PageEditor({ start }: { start: EditorStart }) {
       gone = true;
     };
   }, [address, reload]);
+
+  // A link sent from a phone carries its draft in the fragment, which never reaches a server.
+  useEffect(() => {
+    const fromLink = readDraftLink(window.location.hash);
+    if (!fromLink) return;
+    let gone = false;
+    Promise.resolve().then(() => {
+      if (!gone) setLinked(fromLink);
+    });
+    return () => {
+      gone = true;
+    };
+  }, []);
+
+  function dropLinkedDraft() {
+    window.history.replaceState(window.history.state, "", withoutDraft(window.location.href));
+    setLinked(null);
+  }
 
   // Once the page is loaded, offer back a draft this browser kept for it.
   useEffect(() => {
@@ -462,6 +489,7 @@ function PageEditor({ start }: { start: EditorStart }) {
           <h1 className="H2">{existing ? "Your page" : "Open your page"}</h1>
           <WalletLine
             wallet={wallet}
+            draft={draft}
             onConnect={() =>
               connect().then(
                 // The button is gone once connected: keep the keyboard user's place on the wallet line.
@@ -470,7 +498,16 @@ function PageEditor({ start }: { start: EditorStart }) {
               )
             }
           />
-          {kept && (
+          {linked && (
+            <div className="carry" role="status">
+              <b>A draft sent from another device</b> came with this link{linked.name.trim() ? <>: “{linked.name.trim()}”</> : ""}.
+              <div className="row2" style={{ marginTop: 8, flexWrap: "wrap" }}>
+                <button className="btn b-shu sm" type="button" onClick={() => { setDraft(linked); setTouched(new Set(["name", "look", "about", "tips", "links"])); setKept(null); dropLinkedDraft(); }}>Use this draft</button>
+                <button className="btn sm" type="button" onClick={dropLinkedDraft}>Discard</button>
+              </div>
+            </div>
+          )}
+          {kept && !linked && (
             <div className="carry" role="status">
               <b>You have changes you did not publish</b>, kept in this browser {ago(kept.savedAt)}.
               <div className="row2" style={{ marginTop: 8, flexWrap: "wrap" }}>
@@ -757,7 +794,7 @@ function PageEditor({ start }: { start: EditorStart }) {
               </div>
             </div>
             {carry && <CarryNote carry={carry} owner={address} />}
-            {wallet.status === "missing" && <GetReady what="Opening a page" />}
+            {wallet.status === "missing" && <GetReady what="Opening a page" link={() => draftLink(window.location.origin, draft)} />}
             {!existing && wallet.status === "connected" && wallet.account.balanceKnown && wallet.account.balanceUgnot < (claimCostUgnot(!nameLocked && !draft.useAddress, toContent(draft)) + (!nameLocked && !draft.useAddress ? namePrice ?? 0 : 0)) && (
               <p className="warnbox" role="status">
                 Your wallet holds {gnot(wallet.account.balanceUgnot)} GNOT and opening needs up to {gnot((claimCostUgnot(!nameLocked && !draft.useAddress, toContent(draft)) + (!nameLocked && !draft.useAddress ? namePrice ?? 0 : 0)))}.
@@ -771,8 +808,10 @@ function PageEditor({ start }: { start: EditorStart }) {
             </div>
           </div>
         </div>
+        {/* On a phone the editor comes first; this pill jumps to the preview below it (audit UXC-14). */}
+        <PreviewPill />
         {/* A picture of the page, not a second page: kept out of the tab order and the screen reader's outline. */}
-        <div className="prev" inert aria-hidden="true">
+        <div className="prev" id="mk-preview" inert aria-hidden="true">
           <div className="lbl"><span className="chip"><Icon name="sparkle" />Live preview</span></div>
           <div className="phone"><div className="screen"><div className="notch" /><div className="scroll"><PageCard data={preview} actions={PREVIEW_ACTIONS} /></div></div></div>
         </div>
@@ -807,8 +846,39 @@ function PageEditor({ start }: { start: EditorStart }) {
   );
 }
 
-function WalletLine({ wallet, onConnect }: { wallet: ReturnType<typeof useWallet>["state"]; onConnect: () => void }) {
+/** On a narrow screen, a pill that scrolls to the live preview; it steps aside while the preview is in view. */
+function PreviewPill() {
+  const [inView, setInView] = useState(false);
+  useEffect(() => {
+    const preview = document.getElementById("mk-preview");
+    if (!preview || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([e]) => setInView(e.isIntersecting), { threshold: 0.2 });
+    io.observe(preview);
+    return () => io.disconnect();
+  }, []);
+  function show() {
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.getElementById("mk-preview")?.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
+  }
+  return (
+    <button className={`btn sm peek${inView ? " off" : ""}`} type="button" onClick={show} tabIndex={inView ? -1 : 0} aria-hidden={inView}>
+      <Icon name="sparkle" /> See the preview
+    </button>
+  );
+}
+
+function WalletLine({ wallet, draft, onConnect }: { wallet: ReturnType<typeof useWallet>["state"]; draft: Draft; onConnect: () => void }) {
   if (wallet.status === "checking") return null;
+  if (wallet.status === "missing" && onMobile()) {
+    return (
+      <div className="example phone"><Koban face="wink" style={{ width: 40, display: "block", flex: "none" }} />
+        <span>
+          Noren publishes with Adena, the gno.land wallet, which runs as a browser extension on a computer. Fill in your page here, then send it to your computer to publish: your draft goes with the link.
+          <span className="phone-actions"><SendToComputer title="My Noren page draft" link={() => draftLink(window.location.origin, draft)} /></span>
+        </span>
+      </div>
+    );
+  }
   if (wallet.status === "missing") {
     return (
       <div className="example"><Koban face="worried" style={{ width: 40, display: "block", flex: "none" }} />

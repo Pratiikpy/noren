@@ -10,11 +10,13 @@ import { useEffect, useState } from "react";
 import type { Activity } from "@/lib/activity";
 import { getPreviousHubPage, resolvePage, type ResolvedPage } from "@/lib/chain";
 import { config } from "@/lib/config";
+import { onMobile } from "@/lib/device";
 import { UNITS } from "@/lib/gno";
 import { useWallet } from "@/lib/use-wallet";
 
 import { QuickEdits } from "../editor/QuickEdits";
 import { Koban } from "../Koban";
+import { SendToComputer } from "../SendToComputer";
 import { toast } from "../Toast";
 
 import { AlertsPanel } from "./AlertsPanel";
@@ -66,7 +68,9 @@ function Gate({ state, onConnect }: { state: string; onConnect: () => void }) {
         <>
           <h1>{state === "missing" ? "Studio needs Adena" : "Your page's studio"}</h1>
           <span>
-            {state === "missing"
+            {state === "missing" && onMobile()
+              ? "Studio opens with the wallet that owns your page. Adena, the gno.land wallet, runs as a browser extension on a computer: open Studio there."
+              : state === "missing"
               ? "Studio opens with the wallet that owns your page. Adena is the gno.land wallet: a browser extension, about 2 minutes to set up."
               : "Connect the wallet that owns your page. Looking at Studio signs nothing and moves no funds; alerts and quick edits ask for your approval when you change them."}
           </span>
@@ -74,7 +78,9 @@ function Gate({ state, onConnect }: { state: string; onConnect: () => void }) {
             {STUDIO_HAS.map((x) => <li key={x}>{x}</li>)}
           </ul>
           <div className="studio-gate-actions">
-            {state === "missing" ? (
+            {state === "missing" && onMobile() ? (
+              <SendToComputer title="My Noren studio" link={() => window.location.href} />
+            ) : state === "missing" ? (
               <a className="btn b-shu" href="https://adena.app" target="_blank" rel="noopener noreferrer">Install Adena</a>
             ) : (
               <button className="btn b-shu" type="button" onClick={onConnect}>Connect Adena</button>

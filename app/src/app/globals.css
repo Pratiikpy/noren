@@ -402,7 +402,7 @@ p{margin:0}
 .ctl{display:flex;justify-content:center;gap:12px;margin-top:22px;flex-wrap:wrap}
 
 .mk{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,390px);gap:28px;align-items:start}
-@media (max-width:960px){.mk{grid-template-columns:minmax(0,1fr)}.mk .prev{order:-1;position:static}}
+@media (max-width:960px){.mk{grid-template-columns:minmax(0,1fr)}.mk .prev{position:static;scroll-margin-top:96px}}
 .panel{background:#fff;border:1.5px solid var(--hair);box-shadow:var(--lift);border-radius:30px;padding:26px;min-width:0}
 .panel .H2{font-size:clamp(28px,3vw,38px)}
 .example{display:flex;gap:10px;align-items:center;background:#fff7e9;border:1.5px solid #efd8a8;border-radius:16px;padding:9px 12px;font-size:14px;margin-top:14px}
@@ -749,3 +749,15 @@ main:focus{outline:none}
 @media (max-width:560px){.goal-anchor .tagp{right:50%;transform:translateX(50%);white-space:normal;text-align:center;max-width:calc(100vw - 48px)}}
 .pnh{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:16px 18px;border-bottom:1px solid var(--hair)}
 .pn .pnh h2{margin:0;padding:0;border:0;font-size:16.5px}
+/* On a phone, the wallet step offers to send the page to a computer (UXC-8). */
+.example.phone{align-items:flex-start}
+.phone-actions{display:flex;margin-top:10px}
+.getready p{margin:6px 0 0}
+.getready .btn{margin-top:12px}
+/* Phones: the editor first, the preview one tap away (UXC-14). */
+.peek{display:none}
+@media (max-width:960px){
+  .peek{display:inline-flex;align-items:center;gap:6px;position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:40;box-shadow:0 6px 18px rgba(42,36,64,.22);transition:opacity .2s}
+  .peek.off{opacity:0;pointer-events:none}
+}
+@media (prefers-reduced-motion:reduce){.peek{transition:none}}

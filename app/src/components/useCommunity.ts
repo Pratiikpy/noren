@@ -11,6 +11,7 @@ import { useEffect, useState } from "react";
 import { send, WalletError } from "@/lib/adena";
 import { chainHeight, getEma, isSupporter, reactedKinds } from "@/lib/chain";
 import { depositUgnot, feeUgnot, storage } from "@/lib/costs";
+import { onMobile } from "@/lib/device";
 import { checkLine, gnot, LIMITS } from "@/lib/gno";
 import { hangEma, hideEma, pinEma, react, setEmaWall, type AdenaMessage } from "@/lib/tx";
 import type { useWallet } from "@/lib/use-wallet";
@@ -57,7 +58,13 @@ export function useCommunity(hub: HubPage | null, wallet: Wallet, reread: () => 
   async function who(): Promise<string | null> {
     if (wallet.state.status === "connected") return wallet.state.account.address;
     if (wallet.state.status === "missing") {
-      toast("Reactions and wishes are signed with Adena, the gno.land wallet.", "worried", { href: "https://adena.app", label: "Get Adena" });
+      toast(
+        onMobile()
+          ? "Reactions and wishes are signed with Adena, which runs as a browser extension on a computer."
+          : "Reactions and wishes are signed with Adena, the gno.land wallet.",
+        "worried",
+        { href: "https://adena.app", label: onMobile() ? "About Adena" : "Get Adena" },
+      );
       return null;
     }
     try {
