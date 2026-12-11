@@ -1,6 +1,6 @@
 # Noren: user journeys
 
-> Status: **v0.3, 2026-12-10**, costs from the measured table (`app/src/lib/costs.ts`). Every journey in the prototype, with its states and the copy users see. Every feature's done checks in BUILD-STATUS.md are written from this file. Finalized when Phase 0 exits.
+> Status: **v0.3, 2026-12-10**, costs from the measured table (`app/src/lib/costs.ts`). Every journey in the prototype, with its states and what each state tells the user. The quoted lines give the meaning; the exact wording lives in the app (`app/src`) and is the one that counts. Every feature's done checks in BUILD-STATUS.md are written from this file. Phase 0 exited on 2026-12-09; this document is current as of hub v4.
 
 ## States every journey shares
 

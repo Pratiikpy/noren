@@ -1,6 +1,6 @@
 # Noren: security
 
-> Status: **v0.3, 2026-12-10**, with hub v4 (ADR-33) and the 2026-12-10 audits; first checked against the Phase 0 tests (T-2, T-7, T-8, T-9, T-15). This is the threat model every realm and service is reviewed against (GOAL.md, loop step 5). It is checked with the `gno-audit` skill, `gno/misc/audit-pattern-harness`, `gno/docs/resources/gno-security-guide.md` and `gno-ai-contract-review.md`. Finalized when Phase 0 exits.
+> Status: **v0.3, 2026-12-10**, with hub v4 (ADR-33) and the 2026-12-10 audits; first checked against the Phase 0 tests (T-2, T-7, T-8, T-9, T-15). This is the threat model every realm and service is reviewed against (GOAL.md, loop step 5). It is checked with the `gno-audit` skill, `gno/misc/audit-pattern-harness`, `gno/docs/resources/gno-security-guide.md` and `gno-ai-contract-review.md`. Phase 0 exited on 2026-12-09; this document is current as of hub v4.
 
 ## 1. What we protect
 

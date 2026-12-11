@@ -1,11 +1,11 @@
 # Evidence
 
-These are screenshots from Noren's own test runs. Each one comes from a real browser with the Adena wallet, run against the gno.land testnet (Onyx) or a local gnodev chain. The tests that took them also read the result back from the chain. Each finding's transaction hashes and chain reads are in [BUILD-STATUS.md](../../BUILD-STATUS.md); this folder keeps what the screens showed.
+These are screenshots from Noren's own test runs. Most come from a real browser with the Adena wallet on the gno.land testnet (Onyx). The `par-*` files put the prototype beside the production build, the `gnoweb-*` files come from a local gnodev chain, and the `v1-*` and `intent-*` files show the editor's preview. The tests that took them also read the result back from the chain. Each finding's transaction hashes and chain reads are in [BUILD-STATUS.md](../../BUILD-STATUS.md); this folder keeps what the screens showed.
 
 | Files | What they show |
 |---|---|
 | `j1-*` | J1: a new person opens a page in one signature |
-| `j2-*`, `j2b-*` | J2: editing a page, moving it onto a newer template, quick edits |
+| `j2-*` | J2: editing a page and moving it onto a newer template |
 | `j3-*` | J3: a tip, a refused tip, and not enough GNOT |
 | `j4-*` | J4: one goal reached and withdrawn, one missed and refunded |
 | `j5-*` | J5: the wishlist filling from tips |

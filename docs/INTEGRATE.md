@@ -56,7 +56,7 @@ func Tier(page, fan string) string {
 }
 ```
 
-Source: [`gno/r/perks/v4/perks.gno`](../gno/r/perks/v4/perks.gno), with tests that open a page, tip it through the real hub and check every rule ([`perks_test.gno`](../gno/r/perks/v3/perks_test.gno)). It shows 30 notes a view, read with a cursor, so a corner costs the same to render however many supporters post, and every corner shares one tree, so a supporter's first note on a page costs about 1.3 KB of storage (0.13 GNOT), not a new tree.
+Source: [`gno/r/perks/v4/perks.gno`](../gno/r/perks/v4/perks.gno), with tests that open a page, tip it through the real hub and check every rule ([`perks_test.gno`](../gno/r/perks/v4/perks_test.gno)). It shows 30 notes a view, read with a cursor, so a corner costs the same to render however many supporters post, and every corner shares one tree, so a supporter's first note on a page costs about 1.3 KB of storage (0.13 GNOT), not a new tree.
 
 ## Getting the caller right
 
@@ -73,6 +73,19 @@ func callerOf(_ int, rlm realm) address {
 
 If another realm calls your function, the caller is that realm, not the user behind it, so a proxy realm can't borrow a supporter's standing. The example's tests check this.
 
+## Try a read now
+
+Any of the reads can be asked of the testnet without deploying anything:
+
+```sh
+gnokey query vm/qeval -remote https://rpc.onyx.testnets.gno.land:443 \n  -data 'gno.land/r/nym-noren001/hub/v4.IsSupporter("<page owner g1 address>","<fan g1 address>")'
+```
+
+In your own package, import the hub in the `.gno` file and run `gno mod tidy` so `gnomod.toml` picks it up.
+
 ## Versions
+
+Onyx is a testnet and can be reset; after a reset the same paths are deployed again, and a mainnet path will be listed here when there is one.
+
 
 Noren's hub is versioned by path, and a deployed version never changes: `hub/v4` on the gno.land testnet answers these reads for as long as it exists. A later hub version keeps the same reads with the same meaning (ADR-25), so moving your import is a one-line change. Pin the version you import. `hub/v4` also counts supporters from `hub/v3`, so a fan who supported a page before the move still counts (ADR-33).

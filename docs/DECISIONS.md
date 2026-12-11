@@ -247,9 +247,9 @@ Why each technical choice was made. Each record says what was decided, why, what
   - A worker inside the app server, started by `instrumentation.ts` and holding a SQLite lease so only one process sends, reads new hub events from the tx-indexer (`getTransactions`, filtered to the hub's events, whole blocks, at most 3,000 blocks a tick) and queues one delivery per event, channel and page in an outbox with a unique key. A drain step sends them, retrying with backoff (30 s to 8 min, six tries).
   - On first start the cursor begins at the indexer's head: nothing from before alerts existed is sent.
   - Discord goes to a webhook for the owner's own channel, so Noren needs no Discord account. The webhook is checked with a test message before it is saved, sealed at rest like a paid link, and switched off with the reason shown in Studio when Discord says it is gone. Mentions are disabled and fans' words are markdown-escaped.
-  - Telegram goes through a Noren bot: Studio gives a one-time `t.me/<bot>?start=<code>` link (12 random bytes, 10 minutes, single use, private chats only), and `/stop` unlinks. Messages are plain text. The bot token is the owner's to create (H-10).
+  - Telegram goes through a Noren bot: Studio gives a one-time `t.me/<bot>?start=<code>` link (12 random bytes, 10 minutes, single use, private chats only), and `/stop` unlinks. Messages are plain text. The bot token is the project owner's to create.
   - Kinds: tips, goal pledges (with "goal reached"), paid links, wishes, and goal reminders at 48 h and 8 h. Reading the switches needs nothing; every change is a signed Noren challenge with purpose `alerts`.
-- **Why not a separate service now:** one process to deploy (H-2 is still open), the same store and keys as the unlock service, and the lease already makes a second instance safe. The worker is one module, so it can move to its own process without changes.
+- **Why not a separate service now:** one process to deploy (hosting is still open), the same store and keys as the unlock service, and the lease already makes a second instance safe. The worker is one module, so it can move to its own process without changes.
 - **Why the indexer and not chain polling:** the indexer filters by event and page in one query; reading every block from RPC would cost far more and miss nothing the indexer has. Studio's history uses the same queries.
 
 ## ADR-22: the landing's live numbers are summed on chain by a read-only evaluation
@@ -257,7 +257,7 @@ Why each technical choice was made. Each record says what was decided, why, what
 - **Decided:** 2026-12-09, building F23 (6.1).
 - **Choice:** the landing shows pages open, GNOT sent to creators, GNOT pledged, wishes and seals, summed from the hub's own state by one read-only `qeval` that iterates `st.pages`. Cached 5 minutes; if the read fails, the band is not shown.
 - **Why not the indexer:** these are totals the chain holds exactly; summing events would show an indexer's lag as fact.
-- **Why not a hub change now:** hub v2 holds live pages and money; a v3 only to export totals would mean a migration. A query has a gas limit, so this works while the hub has hundreds of pages, not tens of thousands. The next hub version (needed anyway for mainnet, H-7) should keep running totals and export them.
+- **Why not a hub change now:** hub v2 holds live pages and money; a v3 only to export totals would mean a migration. A query has a gas limit, so this works while the hub has hundreds of pages, not tens of thousands. The next hub version (needed anyway for mainnet) should keep running totals and export them.
 
 ## ADR-23: the share card ships its fonts and only draws pages that exist
 
@@ -347,7 +347,7 @@ Why each technical choice was made. Each record says what was decided, why, what
   - A goal's progress is cached per page for a minute, and only pages with a goal are read.
   - The street shows 48 shop fronts, with "Show more" for the rest. Search and sort still cover every listed page.
 - **Measured:** on the dev server against onyx, the first load of /discover took 4.1 s and the next 0.9 s from cache, with no console errors.
-- **Limit, stated:** the hub's `Street` read is paged at 50 and `getWholeStreet` stops after 40 pages, so 2,000 listed pages. Beyond that, the street needs server-side search over an index, which belongs with the hosting work (H-2).
+- **Limit, stated:** the hub's `Street` read is paged at 50 and `getWholeStreet` stops after 40 pages, so 2,000 listed pages. Beyond that, the street needs server-side search over an index, which belongs with the hosting work.
 
 ## ADR-33: hub v4, from the realm audit of 2026-12-10
 
@@ -404,10 +404,10 @@ Why each technical choice was made. Each record says what was decided, why, what
 - **Decided:** 2026-12-10, from the independent final audit (7.4, second run).
 - **Bug:** blocks/v0 treated the reaction buttons as part of the supporters section, because they sit under its heading. Hiding "Recent supporters" therefore hid reactions too on gno.land, while the app hid them separately. `p/nym-noren001/blocks/v1` treats the reaction line as its own block (tested both ways), and the home template imports it. blocks/v0 stays deployed; pages move to v1 with their next publish.
 - **Also fixed from the same audit:**
-  - The README called Discord alerts "Working" although no ping has reached a real channel (now stated, H-10).
+  - The README called Discord alerts "Working" although no ping has reached a real channel (now stated).
   - The README called a first tip about 60 bytes, the size of one packed record. A first tip measures 627–1,105 bytes.
   - J3 quoted ≈ 0.01 GNOT for a tip. It is about 0.02 GNOT in fees, plus about 0.1 GNOT deposit on a fan's first tip, as the landing says.
-  - Stale versions and statuses in app/README, ARCHITECTURE, PRD, SECURITY, USER-JOURNEYS, HUMAN H-2 and the editor's comment.
+  - Stale versions and statuses in app/README, ARCHITECTURE, PRD, SECURITY, USER-JOURNEYS, internal notes and the editor's comment.
   - Links to files outside the repository, or internal ones, in GOAL.md and DECISIONS.md.
   - Missing evidence for the prototype match, the hub v4 move, hidden blocks and quick edits, now in docs/evidence.
   - Proxy realms on the wall and reactions, now S-28.

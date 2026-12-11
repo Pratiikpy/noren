@@ -1,7 +1,7 @@
 # Noren (暖簾): Product Requirements Document
 
 > Name: Noren (暖簾), the fabric curtain hung at a Japanese shop entrance, carrying its name and crest. It means "this is me, and I am open". Does not start with "Gno" (hackathon rule).
-> Status: v0.2, 2026-12-09, v0 scope locked by the owner on 2026-12-09 (F1–F15, F17, F18, F20–F26). Later changes are recorded as decisions in DECISIONS.md. Items marked **NOT VERIFIED** must be proven before the build depends on them.
+> Status: v0.2, 2026-12-09, v0 scope fixed by the project owner on 2026-12-09 (F1–F15, F17, F18, F20–F26). Later changes are recorded as decisions in DECISIONS.md. Items marked **NOT VERIFIED** must be proven before the build depends on them.
 
 ## 1. One line
 
@@ -124,7 +124,7 @@
 - Start with gno.land's own builders: the hackathon's 600+ registered hackers and the Discord community already hold testnet GNOT, have profiles to fill, and are the most likely first tippers.
 - Offer the card and the supporter-perks check (F25) to other hackathon projects; one import meets the adoption criterion.
 - Team-funded wallets never count, so every demo and test wallet is excluded from the usage numbers we report.
-- Post at least two public updates a month (the owner's channels, H-6).
+- Post at least two public updates a month (the project owner's channels).
 
 ## 9. Risks and open checks (NOT VERIFIED until tested)
 
@@ -145,6 +145,6 @@
 - moul's `r/moul/x/daily/linktree/v1`: three functions (`SetBio`, `AddLink`, `RemoveLink`), 0 profiles on mainnet. A coding demo, not a product.
 
 ## 11. Release plan
-- **v0 (hackathon):** F1–F15, F17, F18, F20–F26 on onyx, with README and demo video (proposed; H-1).
+- **v0 (hackathon):** F1–F15, F17, F18, F20–F26 on onyx, with README and demo video.
 - **v1 (month 1 after):** mainnet, F16, F19 upstream proposal (F13 shipped in v0).
 - **Monthly:** new templates and blocks, card versions, integrations requested by projects.

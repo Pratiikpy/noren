@@ -14,10 +14,10 @@
 
 | Component | Kind | Path (namespace per T-1) | Holds | Role |
 |---|---|---|---|---|
-| Noren package | `/p/` pure | `p/nym-noren001/noren/v2` (onyx; mainnet name H-9) | Nothing (stateless) | Types, validation (URL scheme, lengths, `nym-` format), sanitized rendering, the five curtain templates, the card, perk helpers |
+| Noren package | `/p/` pure | `p/nym-noren001/noren/v2` (onyx; mainnet name not yet registered) | Nothing (stateless) | Types, validation (URL scheme, lengths, `nym-` format), sanitized rendering, the five curtain templates, the card, perk helpers |
 | Hub | `/r/` realm | `r/nym-noren001/hub/v4` (versioned, see §6; T-1) | Page settings, supporters, seals, goals and escrow, wishes, ema, reactions, paid-link records, directory | Every money and community action |
 | Home realm | `/r/` realm, `private = true`, one per user | `r/<name or address>/home` | Profile slots: name, bio, avatar, links, theme, layout | The user's official `/u/` page |
-| Web app | Next.js (ADR-3) | Public URL (H-2) | Nothing durable | Editor, page view, Discover, Studio, landing |
+| Web app | Next.js (ADR-3) | Public URL (not hosted yet) | Nothing durable | Editor, page view, Discover, Studio, landing |
 | Unlock service | Next.js server route plus a small store | Same deployment | Encrypted paid-link URLs | Releases a paid link to a payer who proves their address (T-9) |
 | Share service | Next.js server route | Same deployment | Nothing | OpenGraph card image plus a redirect to `gno.land/u/<name>` |
 | Alert worker | Long-running process | Same server | Opt-in Telegram or Discord targets | Reads hub events from the indexer and sends pings |
@@ -100,7 +100,7 @@ Realm code cannot change once deployed, so the hub path carries a version: `hub/
 - An admin switch in `v0` can stop new goals and new paid links, but it can never move or freeze anyone's coins.
 - What carries over between versions, as built: the editor moves a page's settings, wishlist and paid links in the same signature (ADR-28); Studio reads history from every hub; `hub/v4` counts `hub/v3` supporters and seals in `IsSupporter`, `Support` and `SupportedPages` (ADR-33). A page's public supporter count is the current hub's own (ADR-28).
 - Home realms import a specific hub version. Moving a home to `v1` is a private redeploy plus slot re-push (ADR-4), done by the editor.
-- The admin key: who holds it, and whether it is a multisig, is H-7 for mainnet.
+- The admin key: who holds it, and whether it is a multisig, is to be decided before mainnet.
 
 ## 7. Off-chain pieces
 
@@ -129,4 +129,4 @@ Realm code cannot change once deployed, so the hub path carries a version: `hub/
 
 - **gnodev** (local, chain `dev`): every test and every demo reseed. One script deploys the package, the hub and the demo pages (T-18).
 - **onyx** (testnet, `onyx-1`): the public build. Same script, with gnomcp or gnokey as the signer.
-- **mainnet** (`gnoland-1`): only with the owner's approval (H-7). Plan in Phase 8 (T-16).
+- **mainnet** (`gnoland-1`): only with the project owner's approval. Plan in Phase 8 (T-16).
