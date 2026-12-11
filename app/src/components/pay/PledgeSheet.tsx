@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { isSupporter, pledgeOf } from "@/lib/chain";
 import { storage } from "@/lib/costs";
-import { gnot, LIMITS } from "@/lib/gno";
+import { gnot, LIMITS, decimalInput } from "@/lib/gno";
 import { checkPledge, pledgeCostUgnot } from "@/lib/goals";
 import { md } from "@/lib/text";
 import { pledge } from "@/lib/tx";
@@ -92,7 +92,7 @@ export function PledgeSheet({
               </div>
               <label className="pwyw">
                 or any amount
-                <input type="text" inputMode="decimal" value={PICKS.some((g) => String(g) === amount) ? "" : amount} placeholder={amount} aria-label="Any amount in GNOT" onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))} />
+                <input type="text" inputMode="decimal" value={PICKS.some((g) => String(g) === amount) ? "" : amount} placeholder={amount} aria-label="Any amount in GNOT" onChange={(e) => setAmount(decimalInput(e.target.value))} />
                 GNOT
               </label>
               <input type="text" value={message} maxLength={LIMITS.message} placeholder="Add a public message (optional)" aria-label="Public message" onChange={(e) => setMessage(e.target.value)} />

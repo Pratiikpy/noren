@@ -27,6 +27,8 @@ export type StreetCard = {
   openedAt: number;
   /** Share of the current open goal reached, 0–100, or null with no open goal. */
   goalPct: number | null;
+  /** The name or home content could not be read this time; the card shows what the hub knows. */
+  partial?: boolean;
 };
 
 /** Runs fn over items, at most limit at a time. */
@@ -46,17 +48,32 @@ async function mapLimit<T, R>(items: T[], limit: number, fn: (t: T) => Promise<R
 
 type CardDetails = { handle: string; name: string; bio: string; avatar: string; theme: string };
 
-/** A page's name and home content, cached per page: they change rarely. */
+/** The name shown for a page with no name and no home content. */
+export function unnamed(owner: string): string {
+  return `Page ${owner.slice(0, 6)}…${owner.slice(-4)}`;
+}
+
+/**
+ * A page's name and home content, cached per page: they change rarely. A failed
+ * read throws, so it is never cached; the caller draws that card from the hub alone.
+ * Homes are looked up as on the page itself: the name's home, then the address's.
+ */
 async function cardDetails(owner: string): Promise<CardDetails> {
   "use cache";
   cacheLife({ stale: 300, revalidate: 600, expire: 86_400 });
-  const name = await nameOf(owner).catch(() => "");
+  const name = await nameOf(owner);
   const handle = name || owner;
-  const home = await getHomeStatus(homePath(handle)).catch(() => ({ kind: "none" as const }));
-  const fields = home.kind === "noren" ? home.fields : null;
+  let fields: CardDetails | null = null;
+  for (const path of name ? [homePath(name), homePath(owner)] : [homePath(owner)]) {
+    const home = await getHomeStatus(path);
+    if (home.kind === "noren") {
+      fields = { handle, name: home.fields.name, bio: home.fields.bio, avatar: home.fields.avatar, theme: home.fields.theme };
+      break;
+    }
+  }
   return {
     handle,
-    name: fields?.name || (name || `${owner.slice(0, 8)}…${owner.slice(-4)}`),
+    name: fields?.name || name || unnamed(owner),
     bio: fields?.bio ?? "",
     avatar: fields?.avatar ?? "",
     theme: fields?.theme || "sakura",
@@ -67,7 +84,7 @@ async function cardDetails(owner: string): Promise<CardDetails> {
 async function goalShare(owner: string): Promise<number | null> {
   "use cache";
   cacheLife({ stale: 30, revalidate: 60, expire: 3600 });
-  const g = (await getHubPage(owner).catch(() => null))?.goal;
+  const g = (await getHubPage(owner))?.goal;
   if (g && (g.status === "open" || g.status === "succeeded") && g.targetUgnot > 0) {
     return Math.min(100, Math.round((g.raisedUgnot / g.targetUgnot) * 100));
   }
@@ -79,7 +96,13 @@ export async function getStreetCards(): Promise<StreetCard[]> {
   cacheLife({ stale: 30, revalidate: 60, expire: 3600 });
   const street = await getWholeStreet();
   return mapLimit(street, 8, async (p) => {
-    const [d, goalPct] = await Promise.all([cardDetails(p.owner), p.hasGoal ? goalShare(p.owner) : Promise.resolve(null)]);
+    const [d, goalPct] = await Promise.all([
+      cardDetails(p.owner).then(
+        (x) => ({ ...x, partial: false }),
+        () => ({ handle: p.owner, name: unnamed(p.owner), bio: "", avatar: "", theme: "sakura", partial: true }),
+      ),
+      p.hasGoal ? goalShare(p.owner).catch(() => null) : Promise.resolve(null),
+    ]);
     return {
       address: p.owner,
       ...d,

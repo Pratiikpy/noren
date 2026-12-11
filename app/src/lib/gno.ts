@@ -73,10 +73,16 @@ export function gnot(ugnot: number | bigint): string {
   return (neg ? "-" : "") + whole.toString() + fracStr;
 }
 
-/** Parses a GNOT amount typed by a person ("2", "0.5") into ugnot, or null. */
+/**
+ * Parses a GNOT amount typed by a person ("2", "0.5", or "0,5" from a comma
+ * keyboard) into ugnot, or null. At most 1,000,000,000 GNOT, the hub's own
+ * limit, so every amount stays an exact JavaScript number.
+ */
 export function parseGnot(text: string): number | null {
-  const t = text.trim();
-  if (!/^\d{1,12}(\.\d{1,6})?$/.test(t)) return null;
+  // A comma typed as the decimal mark counts as the point; nothing else is changed.
+  const raw = text.trim();
+  const t = raw.includes(".") ? raw : raw.replace(",", ".");
+  if (!/^\d{1,9}(\.\d{1,6})?$/.test(t)) return null;
   const [whole, frac = ""] = t.split(".");
   return Number(whole) * UGNOT_PER_GNOT + Number(frac.padEnd(6, "0"));
 }
@@ -87,12 +93,32 @@ const CONTROL = new RegExp(
     String.fromCharCode(0x9f) + String.fromCharCode(0x2028) + String.fromCharCode(0x2029) + "]",
 );
 
+/**
+ * What an amount field keeps of what was typed: digits and one decimal mark,
+ * where a comma (as on many phone keypads) counts as the decimal point.
+ */
+export function decimalInput(typed: string): string {
+  const t = typed.replace(/,/g, ".").replace(/[^\d.]/g, "");
+  const dot = t.indexOf(".");
+  return dot < 0 ? t : t.slice(0, dot + 1) + t.slice(dot + 1).replace(/\./g, "");
+}
+
+/** Half of an emoji or other pair, which Gno source cannot hold (a pasted fragment). */
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
 /** Mirrors noren.CheckLine: not blank, at most max characters, one line. */
 export function checkLine(s: string, max: number): string | null {
   if (s.trim() === "") return "Please fill this in.";
   if ([...s].length > max) return `Keep it to ${max} characters.`;
   if (CONTROL.test(s)) return "Use a single line, without line breaks.";
+  if (LONE_SURROGATE.test(s)) return "Part of an emoji or symbol got cut off. Delete it and type it again.";
   return null;
+}
+
+/** A link typed without https:// (shop.example.com) gets it added; anything else is kept as typed. */
+export function withScheme(u: string): string {
+  const t = u.trim();
+  return /^[a-z][a-z0-9+.-]*:/i.test(t) || !/^[\w-]+(\.[\w-]+)+([/?#].*)?$/.test(t) ? t : `https://${t}`;
 }
 
 /** Mirrors noren.CheckURL. */
@@ -109,7 +135,7 @@ export function checkUrl(u: string): string | null {
 /** Mirrors noren.CheckAvatar. */
 export function checkAvatar(a: string): string | null {
   if (a === "") return null;
-  const bad = "Photos must be an ipfs:// image, an SVG, or a GitHub or imgur image.";
+  const bad = "Paste a direct image link: https://i.imgur.com/…, a GitHub avatar (https://avatars.githubusercontent.com/…), or an ipfs:// link. Links to imgur.com pages or other sites don't work.";
   if ([...a].length > LIMITS.avatar || CONTROL.test(a) || /[ <>"'`\\()]/.test(a)) return bad;
   const ok =
     (a.startsWith("ipfs://") && a.length > 7) ||

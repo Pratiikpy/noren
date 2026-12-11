@@ -9,7 +9,7 @@ import { useState } from "react";
 import { send, WalletError } from "@/lib/adena";
 import { config } from "@/lib/config";
 import { storage } from "@/lib/costs";
-import { gnot, LIMITS } from "@/lib/gno";
+import { gnot, LIMITS, decimalInput } from "@/lib/gno";
 import { checkGoalDraft, ownerGoalActions, type GoalDraft } from "@/lib/goals";
 import { md } from "@/lib/text";
 import { cancelGoal, setGoal, withdraw } from "@/lib/tx";
@@ -84,8 +84,8 @@ export function GoalPanel({ owner, hub, onChanged }: { owner: string; hub: HubPa
         <>
           <label className="f">Goal<input className="inp" value={draft.title} maxLength={LIMITS.goal} placeholder="New drawing tablet" onChange={(e) => setDraft({ ...draft, title: e.target.value })} /></label>
           <div className="r2">
-            <label className="f">Target (GNOT)<input className="inp" inputMode="decimal" value={draft.target} placeholder="50" onChange={(e) => setDraft({ ...draft, target: e.target.value.replace(/[^\d.]/g, "") })} /></label>
-            <label className="f">Runs for (days)<input className="inp" inputMode="decimal" value={draft.days} onChange={(e) => setDraft({ ...draft, days: e.target.value.replace(/[^\d.]/g, "") })} /></label>
+            <label className="f">Target (GNOT)<input className="inp" inputMode="decimal" value={draft.target} placeholder="50" onChange={(e) => setDraft({ ...draft, target: decimalInput(e.target.value) })} /></label>
+            <label className="f">Runs for (days)<input className="inp" inputMode="decimal" value={draft.days} onChange={(e) => setDraft({ ...draft, days: decimalInput(e.target.value) })} /></label>
           </div>
           {(draft.title || draft.target) && !check.ok && <p className="hint" role="alert" style={{ color: "#9b2a22" }}>{check.reason}</p>}
           <button className="btn b-shu sm" type="button" disabled={!check.ok || !!busy} onClick={(e) => void run("set", e.currentTarget)}>

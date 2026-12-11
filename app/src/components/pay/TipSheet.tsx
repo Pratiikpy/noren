@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { isSupporter } from "@/lib/chain";
 import { storage } from "@/lib/costs";
-import { gnot, LIMITS, unit as unitOf } from "@/lib/gno";
+import { gnot, LIMITS, unit as unitOf, decimalInput } from "@/lib/gno";
 import { md } from "@/lib/text";
 import { checkTip, QUANTITIES, tipCostUgnot, type TipChoice } from "@/lib/tips";
 import { tip } from "@/lib/tx";
@@ -86,7 +86,7 @@ export function TipSheet({ hub, name, wallet, onClose, onPaid }: { hub: HubPage;
               </div>
               <label className="pwyw">
                 or any amount
-                <input type="text" inputMode="decimal" value={choice.custom} placeholder={gnot(choice.quantity * hub.priceUgnot)} aria-label="Any amount in GNOT" onChange={(e) => setChoice({ ...choice, custom: e.target.value.replace(/[^\d.]/g, "") })} />
+                <input type="text" inputMode="decimal" value={choice.custom} placeholder={gnot(choice.quantity * hub.priceUgnot)} aria-label="Any amount in GNOT" onChange={(e) => setChoice({ ...choice, custom: decimalInput(e.target.value) })} />
                 GNOT
               </label>
               <input type="text" value={message} maxLength={LIMITS.message} placeholder="Add a public message (optional)" aria-label="Public message" onChange={(e) => setMessage(e.target.value)} />

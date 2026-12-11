@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
-import { hasUnlocked } from "@/lib/chain";
+import { getEma, hasUnlocked } from "@/lib/chain";
+import type { Ema } from "@/lib/views";
 
 import { config, webPath } from "@/lib/config";
 import { md } from "@/lib/text";
@@ -26,7 +27,7 @@ import { useCommunity } from "./useCommunity";
 /** The page on an earlier hub version (ADR-28): not moved yet, or a goal settling there. */
 export type EarlierHub = { hubPath: string; moved: boolean; goalTitle: string };
 
-export function LivePage({ initial, hasHome, earlier = null }: { initial: PageCardData; hasHome: boolean; earlier?: EarlierHub | null }) {
+export function LivePage({ initial, hasHome, earlier = null, unread = [] }: { initial: PageCardData; hasHome: boolean; earlier?: EarlierHub | null; unread?: string[] }) {
   const router = useRouter();
   const wallet = useWallet();
   const [sheet, setSheet] = useState<"tip" | "pledge" | "refund" | null>(null);
@@ -49,9 +50,15 @@ export function LivePage({ initial, hasHome, earlier = null }: { initial: PageCa
     }
   };
   const paidLink = chosenLink ?? (!urlDismissed && fromUrl && hub?.paidLinks.some((l) => l.id === fromUrl) ? fromUrl : null);
+  // A node can answer a block behind right after a transaction, so the page is
+  // read again at once and once more after the next block.
   const reread = () => {
     router.refresh();
     setRecheck((n) => n + 1);
+    window.setTimeout(() => {
+      router.refresh();
+      setRecheck((n) => n + 1);
+    }, Math.round(initial.blockSeconds * 1000) + 1_500);
   };
   // Which paid links the connected wallet has unlocked, read from the hub.
   const [recheck, setRecheck] = useState(0);
@@ -75,13 +82,24 @@ export function LivePage({ initial, hasHome, earlier = null }: { initial: PageCa
   // Only ever show the unlocks of the wallet that is connected now.
   const unlocked = viewer && unlockedFor.viewer === viewer ? unlockedFor.ids : new Set<string>();
   const community = useCommunity(hub, wallet, reread);
+  // Hidden wishes are not sent to visitors; the owner reads the full wall here to moderate it.
+  const [ownerWall, setOwnerWall] = useState<Ema[] | null>(null);
+  useEffect(() => {
+    if (!community.isOwner || !hub) return;
+    let gone = false;
+    getEma(hub.owner, 30).then((list) => !gone && setOwnerWall(list), () => undefined);
+    return () => {
+      gone = true;
+    };
+  }, [community.isOwner, hub, recheck]);
+  const data = community.isOwner && ownerWall ? { ...initial, ema: ownerWall } : initial;
 
   return (
     <section className="stage public">
       <div className="in">
         <article className="pubcard" aria-label={`${initial.name}'s page`}>
           <PageCard
-            data={initial}
+            data={data}
             actions={hub ? { onTip: () => setSheet("tip"), onPledge: () => setSheet("pledge"), onRefund: () => setSheet("refund"), onUnlock: (id) => setPaidLink(id), onOpenPaid: (id) => setPaidLink(id), unlocked,
               onReact: community.react, reacted: community.reacted, onHang: community.hang, busy: community.busy,
               ...(community.isOwner ? { onPin: community.pin, onHide: community.hide, onEmaWall: community.setWall } : {}) } : {}}
@@ -93,6 +111,11 @@ export function LivePage({ initial, hasHome, earlier = null }: { initial: PageCa
           <Link className="btn b-shu sm" href="/make">Make your own page</Link>
         </div>
         {earlier && <EarlierNote earlier={earlier} owner={initial.address} />}
+        {unread.length > 0 && (
+          <p className="hint" role="status" style={{ textAlign: "center" }}>
+            gno.land didn&apos;t answer for {unread.join(" and ")} just now, so they aren&apos;t shown. <button type="button" className="linkish" onClick={() => router.refresh()}>Try again</button>
+          </p>
+        )}
         {!hasHome && (
           <p className="hint" style={{ textAlign: "center" }}>This wallet uses the Noren hub but has no home page yet, so gno.land shows only its tips.</p>
         )}

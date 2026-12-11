@@ -9,7 +9,7 @@
     "lint": "eslint",
     "sync-template": "node scripts/sync-template.mjs",
     "predev": "node scripts/sync-template.mjs",
-    "prebuild": "node scripts/sync-template.mjs",
+    "prebuild": "node scripts/sync-template.mjs && node scripts/check-build-env.mjs",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

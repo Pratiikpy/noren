@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { carryFrom, carryStorageBytes, type Carry } from "@/lib/carry";
-import { getHomeSource, getPreviousHubPage, isNameTaken, nameOf, resolvePage } from "@/lib/chain";
+import { forgetName, getHomeSource, getPreviousHubPage, isNameTaken, nameOf, resolvePage } from "@/lib/chain";
 import { config, webPath } from "@/lib/config";
 import { checkLine, checkUrl, decodeLinks, encodeLinks, gnot, LIMITS, parseGnot, shortAddress, THEMES, UNITS, type Link } from "@/lib/gno";
 import { BLOCKS, decodeHidden, INTENTS, LINKS_ONLY, type BlockKey } from "@/lib/blocks";
@@ -98,14 +98,26 @@ function PageEditor({ start }: { start: EditorStart }) {
   const [socialKindKey, setSocialKindKey] = useState("");
   const [plan, setPlan] = useState<PublishPlan | null>(null);
   const [quickOn, setQuickOn] = useState(false);
+  /** A quick edit changed the header but the hub card was not updated yet. */
+  const [cardBehind, setCardBehind] = useState(false);
   /** The page's settings on an earlier hub, carried over at the next publish (ADR-28). */
   const [carry, setCarry] = useState<Carry | null>(null);
   /** Which wallet's page has finished loading ("" for no wallet), so a kept draft is offered only after. */
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
+  /** The chain read for this wallet failed: nothing can be published until it succeeds. */
+  const [loadFailed, setLoadFailed] = useState(false);
+  /** The wallet whose page content was last merged into the draft; later reloads refresh only the chain view. */
+  const mergedFor = useRef<string | null>(null);
   /** An unpublished draft kept in this browser, offered back after a reload (F4). */
   const [kept, setKept] = useState<SavedDraft | null>(null);
 
   const address = wallet.status === "connected" ? wallet.account.address : "";
+  const draftRef = useRef(draft);
+  const touchedRef = useRef(touched);
+  useEffect(() => {
+    draftRef.current = draft;
+    touchedRef.current = touched;
+  }, [draft, touched]);
 
   // When a wallet connects, load what it already owns: its gno.land name and
   // its Noren page, so the editor edits rather than claims again.
@@ -118,8 +130,15 @@ function PageEditor({ start }: { start: EditorStart }) {
       };
     }
     let gone = false;
+    // The first load for this wallet fills the editor from the chain; a reload
+    // after a goal, wishlist or paid-link change only refreshes what the chain
+    // holds, so unpublished edits stay as they are.
+    const first = mergedFor.current !== address;
     (async () => {
       try {
+        setLoadFailed(false);
+        // Always ask the chain, not this tab's cache: the name may have just been registered.
+        forgetName(address);
         const name = await nameOf(address);
         if (gone) return;
         setOwnedName(name);
@@ -131,7 +150,13 @@ function PageEditor({ start }: { start: EditorStart }) {
         if (gone) return;
         setCarry(previous ? carryFrom(previous.hubPath, previous.page) : null);
         const settingsFrom = page?.hub ?? previous?.page ?? null;
-        if (settingsFrom) {
+        // Typed before the wallet connected, on a wallet that already has a
+        // page: keep it as a draft to restore instead of overwriting it silently.
+        if (first && (page?.fields || settingsFrom) && touchedRef.current.size > 0) {
+          const typed = { draft: draftRef.current, savedAt: Date.now() };
+          saveDraft(address, typed.draft);
+        }
+        if (first && settingsFrom) {
           setDraft((d) => ({
             ...d,
             unit: (UNITS.find((u) => u.key === settingsFrom.unit)?.key ?? d.unit),
@@ -140,9 +165,15 @@ function PageEditor({ start }: { start: EditorStart }) {
             listed: settingsFrom.listed,
           }));
         }
-        if (!page) return;
+        if (!page) {
+          mergedFor.current = address;
+          return;
+        }
         setOtherHome(!!page.otherHome && !page.fields);
-        if (!page.fields && !page.hub) return;
+        if (!page.fields && !page.hub) {
+          mergedFor.current = address;
+          return;
+        }
         let home: "none" | "current" | "outdated" = "none";
         if (page.fields) {
           const ns = page.homePath.replace(/^gno\.land\/r\//, "").replace(/\/home$/, "");
@@ -150,7 +181,7 @@ function PageEditor({ start }: { start: EditorStart }) {
           if (gone) return;
         }
         setExisting({ name: page.name, homePath: page.homePath, hub: page.hub, home, fields: page.fields });
-        if (page.fields) {
+        if (first && page.fields) {
           setDraft((d) => ({
             ...d,
             name: page.fields!.name,
@@ -161,12 +192,15 @@ function PageEditor({ start }: { start: EditorStart }) {
             social: decodeSocials(page.fields!.social),
             layout: layoutOf(page.fields!.layout),
             hidden: decodeHidden(page.fields!.hidden),
+            // A page in the wallet's own address namespace has no nym name to choose.
+            useAddress: page.homePath === homePath(address),
           }));
         }
-      } catch {
-        toast("Couldn't read your page from the chain. Try again in a moment.", "worried");
-      } finally {
+        mergedFor.current = address;
         if (!gone) setLoadedFor(address);
+      } catch {
+        // A failed read is not "no page": publishing stays off until the page is read.
+        if (!gone) setLoadFailed(true);
       }
     })();
     return () => {
@@ -198,24 +232,30 @@ function PageEditor({ start }: { start: EditorStart }) {
   }, [draft, touched, loadedFor, kept]);
 
   const nameLocked = !!ownedName;
-  const errors = validate(draft, nameLocked);
+  const errors = validate(draft, nameLocked || !!existing);
   const candidate = nymName(draft);
 
   // Live availability check for the chosen name. The effect only records a
   // result for one name; "idle" and "checking" are derived while rendering.
   const skipNameCheck = nameLocked || draft.useAddress || !!errors.nym;
   const nameState = skipNameCheck ? "idle" : nameCheck?.name === candidate ? nameCheck.state : "checking";
+  const [nameRetry, setNameRetry] = useState(0);
   useEffect(() => {
     if (skipNameCheck) return;
+    let gone = false;
     const t = setTimeout(async () => {
       try {
-        setNameCheck({ name: candidate, state: (await isNameTaken(candidate)) ? "taken" : "free" });
+        const taken = await isNameTaken(candidate);
+        if (!gone) setNameCheck({ name: candidate, state: taken ? "taken" : "free" });
       } catch {
-        setNameCheck({ name: candidate, state: "error" });
+        if (!gone) setNameCheck({ name: candidate, state: "error" });
       }
     }, 400);
-    return () => clearTimeout(t);
-  }, [candidate, skipNameCheck]);
+    return () => {
+      gone = true;
+      clearTimeout(t);
+    };
+  }, [candidate, skipNameCheck, nameRetry]);
 
   const set = <K extends keyof Draft>(step: Step, key: K, value: Draft[K]) => {
     setDraft((d) => ({ ...d, [key]: value }));
@@ -228,13 +268,14 @@ function PageEditor({ start }: { start: EditorStart }) {
   const handle = namespace || "nym-yourname001";
   // The setup checklist (F7): what the page has, from the draft and the chain.
   const items = checklist(draft, {
-    nameReady: !!existing || nameLocked || draft.useAddress || nameState === "free",
+    nameReady: !!existing || nameLocked || draft.useAddress || nameState === "free" || nameState === "error",
     onHub: !!existing?.hub,
     hasGoalOrWishes: !!existing?.hub && (existing.hub.goal?.status === "open" || existing.hub.wishes.length > 0),
   });
   const doneCount = items.filter((i) => i.done).length;
   const missing = items.filter((i) => !i.done);
 
+  const showExample = !existing && touched.size === 0;
   const preview = useMemo(() => {
     const priceUgnot = parseGnot(draft.price) ?? 0;
     const hub: HubPage = {
@@ -246,20 +287,22 @@ function PageEditor({ start }: { start: EditorStart }) {
       emaSupportersOnly: existing?.hub?.emaSupportersOnly ?? false,
     };
     return {
-      name: draft.name || EXAMPLE_DRAFT.name,
-      bio: draft.bio || EXAMPLE_DRAFT.bio,
+      // Hana's example fills the preview only until the creator starts; after
+      // that the preview is exactly what publishing sends.
+      name: draft.name || (showExample ? EXAMPLE_DRAFT.name : "Your name"),
+      bio: draft.bio || (showExample ? EXAMPLE_DRAFT.bio : ""),
       avatar: errors.avatar ? "" : draft.avatar,
       theme: draft.theme,
-      links: encodeLinks(draft.links.length ? draft.links : EXAMPLE_DRAFT.links),
+      links: encodeLinks(draft.links.length || !showExample ? draft.links : EXAMPLE_DRAFT.links),
       social: encodeSocials(draft.social),
       layout: draft.layout,
       hidden: draft.hidden.join(","),
       address, handle, hub, ema: [], height: 0, blockSeconds: config.blockSeconds,
     };
-  }, [draft, address, handle, existing, errors.avatar]);
+  }, [draft, address, handle, existing, errors.avatar, showExample]);
 
   const blocking = Object.values(errors).filter(Boolean);
-  const nameReady = nameLocked || draft.useAddress || nameState === "free";
+  const nameReady = nameLocked || draft.useAddress || nameState === "free" || nameState === "error";
 
   function addLink() {
     const l: Link = { label: label.trim(), url: url.trim(), ...(group.trim() ? { group: group.trim() } : {}) };
@@ -341,7 +384,7 @@ function PageEditor({ start }: { start: EditorStart }) {
     // Until this wallet's page is read from the chain, the editor cannot tell
     // a new page from an existing one: publishing now could claim a second name.
     if (loadedFor !== acc.address) {
-      toast("Reading your page from the chain. Try again in a moment.", "worried");
+      toast(loadFailed ? "Noren couldn't read your page from gno.land. Press Try again." : "Reading your page from the chain. Try again in a moment.", "worried");
       return;
     }
     if (blocking.length) {
@@ -358,7 +401,7 @@ function PageEditor({ start }: { start: EditorStart }) {
     // The hub stores the thank-you note escaped (ADR-11); the draft holds it as typed.
     const settingsChanged = !hub || hub.unit !== s.unit || hub.priceUgnot !== s.priceUgnot || md(hub.thanks).trim() !== s.thanks || hub.listed !== s.listed;
     // The card shows the header; a page on an earlier hub has none here yet.
-    const cardChanged = !hub || cardDiffers(toContent(draft), existing?.fields ?? null);
+    const cardChanged = !hub || cardBehind || cardDiffers(toContent(draft), existing?.fields ?? null);
     const blocksChanged = (existing?.fields?.hidden ?? "") !== toContent(draft).hidden;
     setPlan({
       settingsChanged,
@@ -414,7 +457,7 @@ function PageEditor({ start }: { start: EditorStart }) {
           {!existing && (
             <div className="example" role="note">
               <span data-koban="wink"><Koban face="wink" style={{ width: 40 }} /></span>
-              <span>We filled in Hana&apos;s example so you can see everything. Change anything to make it yours.</span>
+              <span>The preview starts with an example page (Hana&apos;s). Type your own details and it becomes yours.</span>
             </div>
           )}
 
@@ -482,7 +525,7 @@ function PageEditor({ start }: { start: EditorStart }) {
                   ) : nameState === "free" ? (
                     <><span className="chip on"><Icon name="check" /> {candidate} is free</span><span>Registered for free in the same signature.</span></>
                   ) : nameState === "error" ? (
-                    <span className="chip warn">Couldn&apos;t check the name right now.</span>
+<><span className="chip warn">Couldn&apos;t reach gno.land to check {candidate}.</span> <button type="button" className="linkish" onClick={() => setNameRetry((n) => n + 1)}>Check again</button><span>You can still open the page: if the name is taken, the chain refuses it and nothing is registered.</span></>
                   ) : null}
                 </div>
                 <label className="alt"><input type="checkbox" checked={draft.useAddress} onChange={(e) => set("name", "useAddress", e.target.checked)} /> Skip the name and use my wallet address</label>
@@ -529,9 +572,9 @@ function PageEditor({ start }: { start: EditorStart }) {
 
           <div className="fs" id="mk-about">
             <h2><em className={touched.has("about") || existing ? "ok" : ""}>{touched.has("about") || existing ? "✓" : "3"}</em>About you<small>紹介</small></h2>
-            <label className="f">Display name<input className="inp" value={draft.name} maxLength={40} placeholder={EXAMPLE_DRAFT.name} onChange={(e) => set("about", "name", e.target.value)} /></label>
+            <label className="f">Display name<input className="inp" value={draft.name} maxLength={40} placeholder={`e.g. ${EXAMPLE_DRAFT.name}`} onChange={(e) => set("about", "name", e.target.value)} /></label>
             {touched.has("about") && errors.name && <p className="hint" role="alert">{errors.name}</p>}
-            <label className="f">Bio<textarea className="inp" rows={2} maxLength={160} value={draft.bio} placeholder={EXAMPLE_DRAFT.bio} onChange={(e) => set("about", "bio", e.target.value.replace(/\n/g, " "))} /></label>
+            <label className="f">Bio<textarea className="inp" rows={2} maxLength={160} value={draft.bio} placeholder={`e.g. ${EXAMPLE_DRAFT.bio}`} onChange={(e) => set("about", "bio", e.target.value.replace(/\n/g, " "))} /></label>
             <div className="f" role="group" aria-label="Social links">
               Social links <small style={{ color: "var(--ink3)", fontWeight: 600 }}>shown as logos under your name, up to {LIMITS.socials}</small>
               {draft.social.length > 0 && (
@@ -570,7 +613,7 @@ function PageEditor({ start }: { start: EditorStart }) {
             </div>
             <div className="r2" style={{ marginTop: 10 }}>
               <label className="f">Price of one (GNOT)<input className="inp" inputMode="decimal" value={draft.price} onChange={(e) => set("tips", "price", e.target.value)} /></label>
-              <label className="f">Thank-you note fans see<input className="inp" maxLength={120} value={draft.thanks} placeholder={EXAMPLE_DRAFT.thanks} onChange={(e) => set("tips", "thanks", e.target.value)} /></label>
+              <label className="f">Thank-you note fans see<input className="inp" maxLength={120} value={draft.thanks} placeholder={`e.g. ${EXAMPLE_DRAFT.thanks}`} onChange={(e) => set("tips", "thanks", e.target.value)} /></label>
             </div>
             {errors.price && <p className="hint" role="alert">{errors.price}</p>}
             <label className="alt"><input type="checkbox" checked={draft.listed} onChange={(e) => set("tips", "listed", e.target.checked)} /> Show my page on the Noren street (Discover)</label>
@@ -597,11 +640,11 @@ function PageEditor({ start }: { start: EditorStart }) {
                   <span><Icon name="link" /></span>
                   <span className="t">{l.label}{l.group && <em className="grp">{l.group}</em>}{l.archived && <em className="grp">archived</em>}<small>{l.url.replace(/^https?:\/\//, "").slice(0, 28)}</small></span>
                   <span className="ops">
-                    <button type="button" aria-label={`Edit ${l.label}`} onClick={() => startEdit(i)}><Icon name="brush" /></button>
-                    <button type="button" aria-label={l.archived ? `Show ${l.label} again` : `Archive ${l.label}`} aria-pressed={!!l.archived} onClick={() => toggleArchive(i)}><Icon name="book" /></button>
-                    <button type="button" aria-label={`Move ${l.label} up`} disabled={i === 0} onClick={() => move(i, -1)}><Icon name="up" /></button>
-                    <button type="button" aria-label={`Move ${l.label} down`} disabled={i === draft.links.length - 1} onClick={() => move(i, 1)}><Icon name="down" /></button>
-                    <button type="button" aria-label={`Remove ${l.label}`} onClick={() => setLinks(draft.links.filter((_, j) => j !== i))}><Icon name="trash" /></button>
+                    <button type="button" aria-label={`Edit ${l.label}`} disabled={editing !== null} onClick={() => startEdit(i)}><Icon name="brush" /></button>
+                    <button type="button" aria-label={l.archived ? `Show ${l.label} again` : `Archive ${l.label}`} aria-pressed={!!l.archived} disabled={editing !== null} onClick={() => toggleArchive(i)}><Icon name="book" /></button>
+                    <button type="button" aria-label={`Move ${l.label} up`} disabled={i === 0 || editing !== null} onClick={() => move(i, -1)}><Icon name="up" /></button>
+                    <button type="button" aria-label={`Move ${l.label} down`} disabled={i === draft.links.length - 1 || editing !== null} onClick={() => move(i, 1)}><Icon name="down" /></button>
+                    <button type="button" aria-label={`Remove ${l.label}`} disabled={editing !== null} onClick={() => setLinks(draft.links.filter((_, j) => j !== i))}><Icon name="trash" /></button>
                   </span>
                 </div>
               ))}
@@ -667,7 +710,8 @@ function PageEditor({ start }: { start: EditorStart }) {
             </div>
             {carry && <CarryNote carry={carry} owner={address} />}
             <div className="row2" style={{ marginTop: 12 }}>
-              <button className="btn b-shu" type="button" onClick={startPublish} disabled={!!address && loadedFor !== address}>{address && loadedFor !== address ? "Reading your page…" : existing ? "Publish changes" : "Open my page"}</button>
+              <button className="btn b-shu" type="button" onClick={startPublish} disabled={!!address && loadedFor !== address}>{address && loadedFor !== address ? (loadFailed ? "Couldn't read your page" : "Reading your page…") : existing ? "Publish changes" : "Open my page"}</button>
+              {loadFailed && <button className="btn sm" type="button" onClick={() => setReload((n) => n + 1)}>Try again</button>}
               {wallet.status === "connected" && <span className="chip"><Icon name="wallet" />Adena · {gnot(wallet.account.balanceUgnot)} GNOT</span>}
             </div>
           </div>
@@ -677,7 +721,32 @@ function PageEditor({ start }: { start: EditorStart }) {
           <div className="phone"><div className="screen"><div className="notch" /><div className="scroll"><PageCard data={preview} actions={PREVIEW_ACTIONS} /></div></div></div>
         </div>
       </div>
-      {plan && <PublishDialog plan={plan} onClose={() => setPlan(null)} onDone={(p) => { clearDraft(address); clearDraft(""); return setExisting({ name: p.register ?? existing?.name ?? ownedName, homePath: p.homePath, hub: existing?.hub ?? null, home: "current", fields: toContent(p.draft) }); }} />}
+      {plan && (
+        <PublishDialog
+          plan={plan}
+          onClose={(sent) => {
+            setPlan(null);
+            // A transaction went out (live or still being enabled): read what the chain holds now.
+            if (sent) {
+              forgetName(address);
+              setReload((n) => n + 1);
+            }
+          }}
+          onDone={(p, o) => {
+            // A quick edit leaves the card behind; any other publish sent it.
+            setCardBehind(o.cardBehind);
+            clearDraft(address);
+            clearDraft("");
+            setCarry(null);
+            setTouched(new Set());
+            if (p.register) setOwnedName(p.register);
+            forgetName(address);
+            setExisting({ name: p.register ?? existing?.name ?? ownedName, homePath: p.homePath, hub: existing?.hub ?? null, home: "current", fields: toContent(p.draft) });
+            // The hub view (settings, wishlist, card) comes from the chain, not from the form.
+            setReload((n) => n + 1);
+          }}
+        />
+      )}
     </section>
   );
 }

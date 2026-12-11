@@ -9,7 +9,7 @@ import { useState } from "react";
 
 import { send, WalletError } from "@/lib/adena";
 import { storage } from "@/lib/costs";
-import { gnot, LIMITS, parseGnot } from "@/lib/gno";
+import { gnot, LIMITS, parseGnot, decimalInput } from "@/lib/gno";
 import { checkPaidLinkDraft, linkId, openPaidLink, storePaidLink, type PaidLinkDraft } from "@/lib/paid-links";
 import { md } from "@/lib/text";
 import { removePaidLink, setPaidLink } from "@/lib/tx";
@@ -93,7 +93,7 @@ export function PaidLinkPanel({ owner, hub, onChanged }: { owner: string; hub: H
           <label className="f">Label fans see<input className="inp" value={draft.label} maxLength={LIMITS.label} placeholder="Sample pack" onChange={(e) => setDraft({ ...draft, label: e.target.value })} /></label>
           <div className="r2">
             <label className="f">Link (kept secret)<input className="inp" value={draft.url} placeholder="https://" onChange={(e) => setDraft({ ...draft, url: e.target.value })} /></label>
-            <label className="f">Price (GNOT)<input className="inp" inputMode="decimal" value={draft.price} placeholder="3" onChange={(e) => setDraft({ ...draft, price: e.target.value.replace(/[^\d.]/g, "") })} /></label>
+            <label className="f">Price (GNOT)<input className="inp" inputMode="decimal" value={draft.price} placeholder="3" onChange={(e) => setDraft({ ...draft, price: decimalInput(e.target.value) })} /></label>
           </div>
           {(draft.label || draft.url || draft.price) && problem && <p className="hint" role="alert" style={{ color: "#9b2a22" }}>{problem}</p>}
           <button className="btn b-shu sm" type="button" disabled={!!problem || !!step} onClick={(e) => void add(e.currentTarget)}>

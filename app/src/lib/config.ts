@@ -8,7 +8,6 @@ export type ChainConfig = {
   hubPath: string;
   /** Earlier hub versions, newest first: pages there are carried to hubPath when their owner next publishes. */
   previousHubPaths: string[];
-  pkgPath: string;
   nameRegistry: string;
   indexerUrl: string;
   faucetUrl: string;
@@ -23,12 +22,24 @@ export const config: ChainConfig = {
   hubPath: process.env.NEXT_PUBLIC_HUB_PATH || "gno.land/r/nym-noren001/hub/v4",
   // Unset means the hubs before v3; set but empty means none (a fresh chain such as mainnet).
   previousHubPaths: (process.env.NEXT_PUBLIC_PREVIOUS_HUB_PATHS ?? "gno.land/r/nym-noren001/hub/v3,gno.land/r/nym-noren001/hub/v2").split(",").map((s) => s.trim()).filter(Boolean),
-  pkgPath: process.env.NEXT_PUBLIC_PKG_PATH || "gno.land/p/nym-noren001/noren/v0",
   nameRegistry: "gno.land/r/sys/namereg/v0",
   indexerUrl: process.env.INDEXER_URL || "https://indexer.onyx.testnets.gno.land/graphql/query",
   faucetUrl: "https://faucet.gno.land",
   blockSeconds: Number(process.env.NEXT_PUBLIC_BLOCK_SECONDS || "4.4"),
 };
+
+/**
+ * The site's public origin, for sitemaps, canonical links and share cards. A
+ * production build refuses to run without it (scripts/sync-template.mjs).
+ */
+export function siteUrl(): string {
+  return (process.env.NEXT_PUBLIC_SITE_URL || process.env.NOREN_SITE_ORIGIN || "http://localhost:3000").replace(/\/$/, "");
+}
+
+/** Whether this chain hands out free test GNOT (testnets and local chains do; mainnet does not). */
+export function isTestnet(): boolean {
+  return config.chainId !== "gnoland-1";
+}
 
 /** The gnoweb path of a realm, e.g. /r/nym-noren001/hub/v4. */
 export function webPath(pkgPath: string): string {

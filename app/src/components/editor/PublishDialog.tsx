@@ -55,7 +55,7 @@ type StepState = "todo" | "now" | "ok" | "bad";
 /** How long to wait for onyx's package approver to enable a new page. */
 const LIVE_TIMEOUT_MS = 180_000;
 
-export function PublishDialog({ plan, onClose, onDone }: { plan: PublishPlan; onClose: () => void; onDone: (p: PublishPlan) => void }) {
+export function PublishDialog({ plan, onClose, onDone }: { plan: PublishPlan; onClose: (sent: boolean) => void; onDone: (p: PublishPlan, o: { cardBehind: boolean }) => void }) {
   // The quick-edit key reaches only the home realm (ADR-10), so the card on
   // the hub follows a quick edit with its own approval (ADR-35).
   const [quick, setQuick] = useState(plan.mode === "edit" && plan.quick && !plan.settingsChanged);
@@ -70,13 +70,16 @@ export function PublishDialog({ plan, onClose, onDone }: { plan: PublishPlan; on
   const [live, setLive] = useState(false);
   const [qr, setQr] = useState("");
   const [tx, setTx] = useState("");
+  /** The claim or move went out, but gno.land's approver parked the code: re-send only the code. */
+  const [resendCode, setResendCode] = useState(false);
+  const close = () => onClose(!!tx);
   const ran = useRef(false);
   const cat = useRef<HTMLSpanElement>(null);
 
   const appUrl = `${typeof window === "undefined" ? "" : window.location.origin}/${plan.namespace}`;
   const gnowebUrl = `${config.gnowebUrl}/u/${plan.namespace}`;
 
-  async function run(useQuick = quick) {
+  async function run(useQuick = quick, onlyWait = false) {
     setError("");
     setFace("normal");
     const runLabels = labelsFor(plan, useQuick);
@@ -88,8 +91,11 @@ export function PublishDialog({ plan, onClose, onDone }: { plan: PublishPlan; on
       const content = toContent(plan.draft);
       const settings = toSettings(plan.draft);
       const contentBytes = storage.publish(Object.values(content).join(""));
-      let hash: string;
-      if (useQuick) {
+      let hash = tx;
+      if (onlyWait) {
+        // Already sent: only look at the chain again; nothing is signed or paid.
+        setSteps(runLabels.map((_, i) => (i < liveIndex ? "ok" : "now")));
+      } else if (useQuick) {
         try {
           hash = await sendWithSession(plan.owner, plan.homePath, [{ func: "Publish", args: [content.name, content.bio, content.avatar, content.theme, content.links, content.social, content.layout] }, ...(plan.blocksChanged ? [{ func: "SetBlocks", args: [content.hidden] }] : [])], {
             storageBytes: contentBytes,
@@ -109,9 +115,17 @@ export function PublishDialog({ plan, onClose, onDone }: { plan: PublishPlan; on
         const carried = plan.carry ? carryMessages(plan.owner, plan.carry) : [];
         const messages = [
           ...(plan.mode !== "edit"
-            ? claimMessages({ owner: plan.owner, namespace: plan.namespace, register: !!plan.register, content, settings, withSettings: plan.mode === "claim" || plan.settingsChanged })
+            ? claimMessages({
+                owner: plan.owner,
+                namespace: plan.namespace,
+                // A parked code is re-sent alone: the name and the hub page already exist on chain.
+                register: !!plan.register && !resendCode,
+                content,
+                settings,
+                withSettings: !resendCode && (plan.mode === "claim" || plan.settingsChanged),
+              })
             : [publish(plan.owner, plan.homePath, content), ...(plan.blocksChanged ? [setBlocks(plan.owner, plan.homePath, content.hidden)] : []), ...(plan.settingsChanged ? [openPage(plan.owner, settings)] : []), ...(plan.cardChanged ? [setCard(plan.owner, content)] : [])]),
-          ...carried,
+          ...(resendCode ? [] : carried),
         ];
         const carriedBytes = plan.carry ? carryStorageBytes(plan.carry) : 0;
         // The network switch happens inside send; the register is part of the
@@ -126,13 +140,18 @@ export function PublishDialog({ plan, onClose, onDone }: { plan: PublishPlan; on
       }
       setTx(hash);
       mark(approveIndex, "ok");
-      await waitLive(plan, content.name);
+      try {
+        await waitLive(plan, content);
+      } catch (e) {
+        if (e instanceof ParkedCode) setResendCode(true);
+        throw e;
+      }
       mark(liveIndex, "ok");
       setLive(true);
       setFace("happy");
       setQr(await (await import("qrcode")).toDataURL(gnowebUrl, { margin: 1, width: 168, color: { dark: "#2a2440", light: "#ffffff" } }));
       burstFrom(cat.current, 22);
-      onDone(plan);
+      onDone(plan, { cardBehind: useQuick && plan.cardChanged });
     } catch (e) {
       setFace("worried");
       setSteps((prev) => prev.map((v) => (v === "now" ? "bad" : v)));
@@ -149,13 +168,13 @@ export function PublishDialog({ plan, onClose, onDone }: { plan: PublishPlan; on
   }, []);
 
   const box = useRef<HTMLDivElement>(null);
-  useModal(box, { onClose, canClose: live || !!error });
+  useModal(box, { onClose: close, canClose: live || !!error });
 
   return (
     <div className="pubm" role="presentation">
       <div className="pubc" role="dialog" aria-modal="true" aria-labelledby="pubm-h" tabIndex={-1} ref={box}>
         <span ref={cat} style={{ width: 104, display: "block", margin: "-66px auto 0" }}><Koban face={face} /></span>
-        <h3 id="pubm-h">{live ? "できた! Done!" : error ? "Nothing changed" : plan.mode === "claim" ? "Opening your page…" : "Publishing…"}</h3>
+        <h3 id="pubm-h">{live ? "できた! Done!" : error ? (tx ? "Sent, but not live yet" : "Nothing was sent") : plan.mode === "claim" ? "Opening your page…" : "Publishing…"}</h3>
         <ol className="steps2">
           {labels.map((l, i) => (
             <li key={l} className={steps[i] === "todo" ? "" : steps[i]}>{l}</li>
@@ -172,8 +191,12 @@ export function PublishDialog({ plan, onClose, onDone }: { plan: PublishPlan; on
             <p className="warnbox" role="alert">{error}</p>
             {/insufficient|holds/i.test(error) && <p className="pnote"><a href={config.faucetUrl} target="_blank" rel="noopener noreferrer">Get test GNOT from the faucet ↗</a></p>}
             <div className="pbtns">
-              <button className="btn b-shu sm" type="button" onClick={() => void run()}>Try again</button>
-              <button className="btn sm" type="button" onClick={onClose}>Back to editing</button>
+              {tx && !resendCode ? (
+                <button className="btn b-shu sm" type="button" onClick={() => void run(quick, true)}>Check again</button>
+              ) : (
+                <button className="btn b-shu sm" type="button" onClick={() => void run()}>{resendCode ? "Send the code again" : "Try again"}</button>
+              )}
+              <button className="btn sm" type="button" onClick={close}>Back to editing</button>
             </div>
           </div>
         )}
@@ -187,7 +210,7 @@ export function PublishDialog({ plan, onClose, onDone }: { plan: PublishPlan; on
               <button className="btn b-shu sm" type="button" onClick={() => navigator.clipboard.writeText(gnowebUrl).then(() => toast("Link copied!"), () => toast(gnowebUrl))}>Copy link</button>
               <Link className="btn sm" href={`/${plan.namespace}`}>See my page</Link>
               <a className="btn sm" href={gnowebUrl} target="_blank" rel="noopener noreferrer">On gno.land ↗</a>
-              <button className="btn sm" type="button" onClick={onClose}>Keep editing</button>
+              <button className="btn sm" type="button" onClick={close}>Keep editing</button>
             </div>
             {card !== "none" && (
               <div className="carry" role="status" style={{ marginTop: 12 }}>
@@ -217,9 +240,13 @@ export function PublishDialog({ plan, onClose, onDone }: { plan: PublishPlan; on
   );
 }
 
-/** Waits until the chain shows the page: the home realm answers and the hub knows it. */
-async function waitLive(plan: PublishPlan, expectedName: string): Promise<void> {
+/** gno.land's approver did not enable the new code; only re-sending the code helps. */
+class ParkedCode extends Error {}
+
+/** Waits until the chain shows the page: the home realm holds the content and the hub knows it. */
+async function waitLive(plan: PublishPlan, content: ReturnType<typeof toContent>): Promise<void> {
   const start = Date.now();
+  let unreachable = true;
   while (Date.now() - start < LIVE_TIMEOUT_MS) {
     try {
       const [fields, hub, source] = await Promise.all([
@@ -230,9 +257,11 @@ async function waitLive(plan: PublishPlan, expectedName: string): Promise<void> 
       // A redeploy is live only once the chain serves the new source; until
       // then the previous version keeps answering.
       const codeLive = plan.mode === "edit" || isCurrentTemplate(source, plan.namespace, plan.owner);
-      if (fields && fields.name === expectedName && hub && codeLive) return;
+      unreachable = false;
+      const same = !!fields && (Object.keys(content) as (keyof typeof content)[]).every((k) => (fields[k] ?? "") === content[k]);
+      if (same && hub && codeLive) return;
     } catch {
-      /* the node can lag a block behind; keep waiting */
+      /* the node can lag a block behind, or not answer; keep waiting */
     }
     await new Promise((r) => setTimeout(r, 3000));
   }
@@ -242,11 +271,12 @@ async function waitLive(plan: PublishPlan, expectedName: string): Promise<void> 
     const code = depositUgnot(STORAGE.homeCode);
     const held = await balanceUgnot(plan.owner).catch(() => code);
     if (held < code) {
-      throw new Error(`Your transaction went through, but gno.land needs about ${gnot(code)} GNOT in your wallet to switch on your page's code, and it holds ${gnot(held)} GNOT. Add GNOT (the testnet faucet is free), then press Try again.`);
+      throw new ParkedCode(`Your transaction went through, but gno.land needs about ${gnot(code)} GNOT in your wallet to switch on your page's code, and it holds ${gnot(held)} GNOT. Add GNOT (the testnet faucet is free), then press Send the code again.`);
     }
-    throw new Error("The transaction went through, but gno.land's approver didn't switch your page to the new code, so it won't look again by itself. Press Try again to send it once more: it costs only the network fee, and your page keeps working meanwhile.");
+    throw new ParkedCode("The transaction went through, but gno.land's approver didn't switch your page to the new code, so it won't look again by itself. Press Send the code again: it costs only the network fee, and your page keeps working meanwhile.");
   }
-  throw new Error("The transaction went through, but gno.land hasn't enabled the page yet. It usually takes a minute; refresh this page in a little while.");
+  if (unreachable) throw new Error("The transaction was sent, but Noren couldn't reach gno.land to confirm it. You don't need to pay again: press Check again in a minute.");
+  throw new Error("The transaction went through, but gno.land hasn't shown the change yet. It usually takes a minute: press Check again. You don't need to pay again.");
 }
 
 /** The text the card stores, for its storage estimate. */

@@ -10,15 +10,61 @@ import { homePath } from "./home-source";
 import { results, type Decoded, type TypedValue } from "./typed";
 import { toEma, toGoal, toHubPage, toStreetPage, type Ema, type Goal, type HubPage, type StreetPage } from "./views";
 
+// The public RPC sometimes hangs a call for about 85 s before its gateway
+// answers 502, and answers 502 at once under bursts. The client library has no
+// timeout, so every read here is bounded, retried and rate-capped.
+const READ_TIMEOUT_MS = 6_000;
+const READ_RETRIES = 2;
+const MAX_IN_FLIGHT = 6;
+
+/** A chain read that did not answer in time; safe to retry, never a "no" answer. */
+export class ChainTimeout extends Error {
+  constructor() {
+    super("gno.land did not answer in time");
+    this.name = "ChainTimeout";
+  }
+}
+
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new ChainTimeout()), ms);
+  });
+  return Promise.race([p, late]).finally(() => clearTimeout(timer));
+}
+
+let inFlight = 0;
+const waiting: (() => void)[] = [];
+
+async function slot<T>(run: () => Promise<T>): Promise<T> {
+  if (inFlight >= MAX_IN_FLIGHT) await new Promise<void>((resolve) => waiting.push(resolve));
+  inFlight++;
+  try {
+    return await run();
+  } finally {
+    inFlight--;
+    waiting.shift()?.();
+  }
+}
+
+/** Gateway errors, timeouts and dropped connections: worth another try. */
+export function isTransient(e: unknown): boolean {
+  if (e instanceof ChainTimeout) return true;
+  const msg = e instanceof Error ? e.message : String(e);
+  return /Bad status on response: (408|429|5\d\d)|fetch failed|network|ECONNRESET|ETIMEDOUT|EAI_AGAIN|socket hang up|Failed to fetch|Load failed/i.test(msg);
+}
+
 let providerPromise: Promise<GnoJSONRPCProvider> | null = null;
 
 export function provider(): Promise<GnoJSONRPCProvider> {
   if (!providerPromise) {
     // The client library (protobuf and crypto) loads on the first chain read,
     // so a page that never reads the chain from the browser never downloads it.
-    providerPromise = import("@gnolang/gno-js-client").then(({ GnoJSONRPCProvider }) => GnoJSONRPCProvider.create(config.rpcUrl)).catch((e: unknown) => {
-      providerPromise = null;
-      throw e;
+    // Its first call is a version handshake; a hung one must not stall every later read.
+    const created = import("@gnolang/gno-js-client").then(({ GnoJSONRPCProvider }) => withTimeout(GnoJSONRPCProvider.create(config.rpcUrl), READ_TIMEOUT_MS));
+    providerPromise = created;
+    created.catch(() => {
+      if (providerPromise === created) providerPromise = null;
     });
   }
   return providerPromise;
@@ -30,10 +76,23 @@ function arg(s: string): string {
   return `"${s}"`;
 }
 
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 async function evalJSON(pkg: string, expr: string): Promise<Decoded[]> {
-  const p = await provider();
-  const raw = await p.evaluateExpressionJSON(pkg, expr);
-  return results(raw as unknown as { results?: TypedValue[] });
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const raw = await slot(async () => withTimeout((await provider()).evaluateExpressionJSON(pkg, expr), READ_TIMEOUT_MS));
+      return results(raw as unknown as { results?: TypedValue[] });
+    } catch (e) {
+      if (attempt >= READ_RETRIES || !isTransient(e)) throw e;
+      await pause(250 * (attempt + 1) + Math.random() * 250);
+    }
+  }
+}
+
+/** The realm exists but has no such name: an older template, or someone's own code. */
+function isNotDeclared(e: unknown): boolean {
+  return /not declared|undefined: |name .* not declared/i.test(e instanceof Error ? e.message : String(e));
 }
 
 function isMissingPackage(e: unknown): boolean {
@@ -57,15 +116,24 @@ export async function getHubPageAt(hubPath: string, owner: string): Promise<HubP
  * not on the current hub yet. A hub version that is not on this chain is skipped.
  */
 export async function getPreviousHubPage(owner: string): Promise<{ hubPath: string; page: HubPage } | null> {
-  for (const hubPath of config.previousHubPaths) {
-    try {
-      const page = await getHubPageAt(hubPath, owner);
-      if (page) return { hubPath, page };
-    } catch (e) {
-      if (!isMissingPackage(e)) throw e;
-    }
-  }
-  return null;
+  const all = await getPreviousHubPages(owner);
+  return all[0] ?? null;
+}
+
+/** The page on every earlier hub that has it, newest hub first, read in parallel. */
+export async function getPreviousHubPages(owner: string): Promise<{ hubPath: string; page: HubPage }[]> {
+  const found = await Promise.all(
+    config.previousHubPaths.map(async (hubPath) => {
+      try {
+        const page = await getHubPageAt(hubPath, owner);
+        return page ? { hubPath, page } : null;
+      } catch (e) {
+        if (isMissingPackage(e)) return null;
+        throw e;
+      }
+    }),
+  );
+  return found.filter((x): x is { hubPath: string; page: HubPage } => x !== null);
 }
 
 export async function getEma(owner: string, count = 30): Promise<Ema[]> {
@@ -79,7 +147,8 @@ export async function getEma(owner: string, count = 30): Promise<Ema[]> {
  */
 export async function getStreet(cursor = 0, count = 50): Promise<{ pages: StreetPage[]; next: number }> {
   const [list, next] = await evalJSON(config.hubPath, `Street(${Math.max(0, Math.trunc(cursor))}, ${Math.max(1, Math.min(50, Math.trunc(count)))})`);
-  return { pages: Array.isArray(list) ? list.map(toStreetPage) : [], next: typeof next === "number" ? next : 0 };
+  if (!Array.isArray(list) || typeof next !== "number") throw new Error("unexpected Street answer");
+  return { pages: list.map(toStreetPage), next };
 }
 
 /** Every listed page, following the cursor (bounded to 40 calls, 2,000 pages). */
@@ -102,17 +171,28 @@ export async function addressOf(name: string): Promise<string> {
 
 /** gno.land names change rarely; each is read at most every five minutes per process. */
 const NAME_TTL_MS = 5 * 60_000;
+const NO_NAME_TTL_MS = 15_000;
 const NAME_CACHE_MAX = 5_000;
-const names = new Map<string, { at: number; name: Promise<string> }>();
+const names = new Map<string, { at: number; ttl: number; name: Promise<string> }>();
 
 export function nameOf(addr: string): Promise<string> {
   const hit = names.get(addr);
-  if (hit && Date.now() - hit.at < NAME_TTL_MS) return hit.name;
-  const name = evalJSON(config.hubPath, `NameOf(${arg(addr)})`).then(([n]) => (typeof n === "string" ? n : ""));
+  if (hit && Date.now() - hit.at < hit.ttl) return hit.name;
+  const entry = { at: Date.now(), ttl: NAME_TTL_MS, name: Promise.resolve("") };
+  entry.name = evalJSON(config.hubPath, `NameOf(${arg(addr)})`).then(([n]) => {
+    const name = typeof n === "string" ? n : "";
+    if (!name) entry.ttl = NO_NAME_TTL_MS;
+    return name;
+  });
   if (names.size >= NAME_CACHE_MAX) names.delete(names.keys().next().value as string);
-  names.set(addr, { at: Date.now(), name });
-  name.catch(() => names.delete(addr));
-  return name;
+  names.set(addr, entry);
+  entry.name.catch(() => names.delete(addr));
+  return entry.name;
+}
+
+/** Drops a cached name, after a transaction that registered one. */
+export function forgetName(addr: string): void {
+  names.delete(addr);
 }
 
 /**
@@ -138,17 +218,27 @@ export async function getHomeStatus(path: string): Promise<HomeStatus> {
   try {
     // Pages on the current template keep their content in pg (page/v0);
     // pages on older templates have a Fields() function instead.
-    const r = await evalJSON(path, "pg.Fields()").catch((e: unknown) => {
-      if (isMissingPackage(e)) throw e;
-      return evalJSON(path, "Fields()");
-    });
+    // Hidden blocks live in the home realm itself (ADR-34); older templates have
+    // none. Only "not declared" means none: a failed read must not show blocks
+    // the owner hid.
+    const [r, hidden] = await Promise.all([
+      evalJSON(path, "pg.Fields()").catch((e: unknown) => {
+        if (!isNotDeclared(e)) throw e;
+        return evalJSON(path, "Fields()");
+      }),
+      evalJSON(path, "hide").then(
+        ([h]) => (typeof h === "string" ? h : ""),
+        (e: unknown) => {
+          if (isNotDeclared(e) || isMissingPackage(e)) return "";
+          throw e;
+        },
+      ),
+    ]);
     const [name, bio, avatar, theme, links, social, layout] = r.map((v) => (typeof v === "string" ? v : ""));
-    // Hidden blocks live in the home realm itself (ADR-34); older templates have none.
-    const hidden = await evalJSON(path, "hide").then(([h]) => (typeof h === "string" ? h : "")).catch(() => "");
     return { kind: "noren", fields: { name, bio, avatar, theme, links, social: social ?? "", layout: layout ?? "", hidden } };
   } catch (e) {
     if (isMissingPackage(e)) return { kind: "none" };
-    if (/not declared|undefined/i.test(e instanceof Error ? e.message : String(e))) return { kind: "other" };
+    if (isNotDeclared(e)) return { kind: "other" };
     throw e;
   }
 }
@@ -190,7 +280,18 @@ export async function resolvePage(handle: string): Promise<ResolvedPage | null> 
   }
   const candidates = name ? [homePath(name), homePath(address)] : [homePath(address)];
   // Both home candidates and the hub are read at once; the name's home wins.
-  const [statuses, hub] = await Promise.all([Promise.all(candidates.map((c) => getHomeStatus(c))), getHubPage(address)]);
+  const [statuses, hub] = await Promise.all([
+    Promise.all(
+      candidates.map((c, i) =>
+        getHomeStatus(c).catch((e: unknown): HomeStatus => {
+          // The first candidate is the page itself; a later one is only a fallback.
+          if (i === 0) throw e;
+          return { kind: "none" };
+        }),
+      ),
+    ),
+    getHubPage(address),
+  ]);
   let fields: HomeFields | null = null;
   let path = candidates[0];
   const found = statuses.findIndex((st) => st.kind === "noren");
@@ -244,7 +345,8 @@ export async function getHomeSource(path: string): Promise<string> {
 /** What fan has pledged, and not taken back, to a page's goal. */
 export async function pledgeOf(page: string, goalId: number, fan: string): Promise<number> {
   const [held] = await evalJSON(config.hubPath, `PledgeOf(${arg(page)}, ${Math.trunc(goalId)}, ${arg(fan)})`);
-  return typeof held === "number" ? held : 0;
+  if (typeof held !== "number") throw new Error("unexpected PledgeOf answer");
+  return held;
 }
 
 /**
@@ -320,7 +422,7 @@ export type HubTotals = { pages: number; tippedUgnot: number; supports: number; 
 export async function getHubTotals(): Promise<HubTotals> {
   const expr =
     "func() []int64 { var pages, tipped, supporters, raised, wishes int64; " +
-    "st.pages.Iterate(\"\", \"\", func(_ string, v any) bool { p := v.(*page); pages++; tipped += p.tipped; supporters += int64(p.supporters); wishes += int64(p.emaSeq); for _, g := range p.goals { raised += g.raised }; return false }); " +
+    "st.pages.Iterate(\"\", \"\", func(_ string, v any) bool { p := v.(*page); pages++; tipped += p.tipped; supporters += int64(p.supporters); wishes += int64(p.emaSeq); for _, g := range p.goals { raised += g.raised - g.refunded }; return false }); " +
     "return []int64{pages, tipped, supporters, raised, wishes} }()";
   const [list] = await evalJSON(config.hubPath, expr);
   const n = Array.isArray(list) ? list.map((x) => (typeof x === "number" ? x : Number(x))) : [];

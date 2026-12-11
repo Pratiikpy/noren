@@ -23,12 +23,16 @@ export const CARD_SIZE = { width: 1200, height: 630 };
  */
 let fontsOnce: Promise<{ round: ArrayBuffer; body: ArrayBuffer }> | null = null;
 function fonts() {
+  // A failed read is tried again on the next card instead of failing every card until a restart.
   fontsOnce ??= (async () => {
     const dir = join(process.cwd(), "src", "server", "fonts");
     const [round, body] = await Promise.all([readFile(join(dir, "MPLUSRounded1c-ExtraBold.ttf")), readFile(join(dir, "ZenMaruGothic-Medium.ttf"))]);
     const ab = (b: Buffer) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
     return { round: ab(round), body: ab(body) };
   })();
+  fontsOnce.catch(() => {
+    fontsOnce = null;
+  });
   return fontsOnce;
 }
 
@@ -43,13 +47,29 @@ function clip(s: string, n: number): string {
 }
 
 const PNG_HEADERS = { "content-type": "image/png", "cache-control": "public, max-age=300, s-maxage=300" };
+/** A stand-in card while gno.land is slow: never kept long by previews or by this server. */
+const FALLBACK_HEADERS = { "content-type": "image/png", "cache-control": "public, max-age=30, s-maxage=30" };
+/** Preview bots give up after a few seconds; past this the generic card answers instead. */
+const READ_BUDGET_MS = 2_500;
 
 /**
  * The card for a handle. A handle with no page gets one fixed Noren card, so
  * nothing typed into a URL is ever drawn, and only real pages cost a render.
  */
 export async function shareCard(handle: string): Promise<Response> {
-  return cardFor(await resolvePage(handle).catch(() => null));
+  // A finished card for this handle answers without reading the chain again.
+  const hit = cards.get(`h:${handle}`);
+  if (hit && Date.now() - hit.at < CARD_MS) return new Response(await hit.png, { headers: PNG_HEADERS });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<"late">((resolve) => {
+    timer = setTimeout(() => resolve("late"), READ_BUDGET_MS);
+  });
+  const read = await Promise.race([resolvePage(handle).then((p) => ({ p }), () => "failed" as const), late]).finally(() => clearTimeout(timer));
+  if (read === "late" || read === "failed") {
+    const generic = await cardFor(null);
+    return new Response(await generic.arrayBuffer(), { headers: FALLBACK_HEADERS });
+  }
+  return cardFor(read.p, read.p ? `h:${handle}` : "");
 }
 
 /** The fixed Noren card, rendered once and then served from memory. */
@@ -57,8 +77,7 @@ export function genericCard(): Promise<Response> {
   return cardFor(null);
 }
 
-async function cardFor(page: ResolvedPage | null): Promise<Response> {
-  const key = page ? page.address : "";
+async function cardFor(page: ResolvedPage | null, key = page ? page.address : ""): Promise<Response> {
   const hit = cards.get(key);
   if (hit && Date.now() - hit.at < CARD_MS) return new Response(await hit.png, { headers: PNG_HEADERS });
   const png = render(page).then((r) => r.arrayBuffer());

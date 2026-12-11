@@ -55,17 +55,21 @@ export type DraftErrors = Partial<Record<"name" | "bio" | "avatar" | "price" | "
 
 export function validate(d: Draft, nameLocked: boolean): DraftErrors {
   const e: DraftErrors = {};
+  // Each message names its field, because it can reach a toast far from the field.
   const name = checkLine(d.name, LIMITS.name);
-  if (name) e.name = name;
-  if (d.bio && checkLine(d.bio, LIMITS.bio)) e.bio = checkLine(d.bio, LIMITS.bio) ?? undefined;
+  if (name) e.name = `Display name: ${name}`;
+  // The bio and thank-you note are optional and published trimmed, so they are checked trimmed.
+  const bio = d.bio.trim();
+  if (bio && checkLine(bio, LIMITS.bio)) e.bio = `Bio: ${checkLine(bio, LIMITS.bio)}`;
   const av = checkAvatar(d.avatar);
-  if (av) e.avatar = av;
+  if (av) e.avatar = `Photo: ${av}`;
   const ugnot = parseGnot(d.price);
-  if (ugnot === null || ugnot < HUB.minUgnot) e.price = "Use a price of at least 0.01 GNOT, like 1 or 0.5.";
-  if (d.thanks && checkLine(d.thanks, LIMITS.thanks)) e.thanks = checkLine(d.thanks, LIMITS.thanks) ?? undefined;
+  if (ugnot === null || ugnot < HUB.minUgnot) e.price = "Price of one: use at least 0.01 GNOT, like 1 or 0.5.";
+  const thanks = d.thanks.trim();
+  if (thanks && checkLine(thanks, LIMITS.thanks)) e.thanks = `Thank-you note: ${checkLine(thanks, LIMITS.thanks)}`;
   if (!nameLocked && !d.useAddress) {
     const n = checkNymStem(d.nymStem) ?? checkNymDigits(d.nymDigits);
-    if (n) e.nym = n;
+    if (n) e.nym = `gno.land name: ${n}`;
   }
   if (d.links.length > LIMITS.links) e.links = `A page holds at most ${LIMITS.links} links.`;
   for (const l of d.links) {

@@ -7,7 +7,7 @@ import { useState } from "react";
 
 import { send, WalletError } from "@/lib/adena";
 import { storage } from "@/lib/costs";
-import { gnot, LIMITS } from "@/lib/gno";
+import { gnot, LIMITS, decimalInput } from "@/lib/gno";
 import { md } from "@/lib/text";
 import { setWishes } from "@/lib/tx";
 import type { HubPage } from "@/lib/views";
@@ -59,7 +59,7 @@ export function WishPanel({ owner, hub, onChanged }: { owner: string; hub: HubPa
           </select>
           <span className="wico" aria-hidden="true"><Icon name={w.icon} /></span>
           <input className="inp" value={w.name} maxLength={LIMITS.wishName} placeholder="Brush set" aria-label={`Wish ${i + 1}`} onChange={(e) => update(i, { name: e.target.value })} />
-          <input className="inp cost" inputMode="decimal" value={w.cost} placeholder="12" aria-label={`Cost of wish ${i + 1} in GNOT`} onChange={(e) => update(i, { cost: e.target.value.replace(/[^\d.]/g, "") })} />
+          <input className="inp cost" inputMode="decimal" value={w.cost} placeholder="12" aria-label={`Cost of wish ${i + 1} in GNOT`} onChange={(e) => update(i, { cost: decimalInput(e.target.value) })} />
           <button type="button" className="btn sm" aria-label={`Remove wish ${i + 1}`} onClick={() => setList(list.filter((_, j) => j !== i))}><Icon name="trash" /></button>
         </div>
       ))}

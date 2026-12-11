@@ -1,15 +1,23 @@
 import type { MetadataRoute } from "next";
+import { cacheLife } from "next/cache";
 
-import { getWholeStreet, nameOf } from "@/lib/chain";
+import { siteUrl } from "@/lib/config";
+import { getStreetCards } from "@/lib/street-server";
 
-/** The public pages: home, the street, and every page that chose to be listed on it. */
+/**
+ * The public pages: home, the street, and every listed page by its gno.land
+ * name. Built from the cached street, so a crawl costs no extra chain reads; a
+ * failed read is an error (crawlers retry), never a sitemap with no pages.
+ */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const site = (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
-  const listed = await getWholeStreet().catch(() => []);
-  const handles = await Promise.all(listed.map(async (p) => (await nameOf(p.owner).catch(() => "")) || p.owner));
+  "use cache";
+  cacheLife("hours");
+  const site = siteUrl();
+  const cards = await getStreetCards();
+  const named = cards.filter((c) => !c.partial && !c.handle.startsWith("g1"));
   return [
     { url: `${site}/`, changeFrequency: "weekly", priority: 1 },
     { url: `${site}/discover`, changeFrequency: "hourly", priority: 0.8 },
-    ...handles.map((h) => ({ url: `${site}/${h}`, changeFrequency: "daily" as const, priority: 0.6 })),
+    ...named.map((c) => ({ url: `${site}/${c.handle}`, changeFrequency: "daily" as const, priority: 0.6 })),
   ];
 }
