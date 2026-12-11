@@ -29,7 +29,9 @@ const csp = [
   // Next streams each page as inline scripts, and Partial Prerendering cannot
   // carry a nonce, so inline scripts are allowed; scripts from any other host
   // are not. SRI with 'self' alone was tried and blocked hydration (ADR-20).
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
+  // 'wasm-unsafe-eval' lets WebAssembly compile, which the Adena wallet's own
+  // script on the page needs; it does not allow JavaScript eval.
+  `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${isDev ? " 'unsafe-eval'" : ""}`,
   // React style={{}} attributes need inline styles; they cannot run script.
   "style-src 'self' 'unsafe-inline'",
   `img-src 'self' data: blob: ${AVATAR_HOSTS.join(" ")}`,
