@@ -19,21 +19,24 @@ import { Koban } from "../Koban";
 import { burstFrom } from "../Toast";
 
 import { Problem, SealPrompt, SendButton, SheetShell, TxLink, usePayment, WalletBar, type Wallet } from "./Sheet";
+import { isTestnet } from "@/lib/config";
 import { firstName } from "./TipSheet";
 
 const PICKS = [1, 5, 10] as const;
 
-/** A deadline height as a date, at the chain's average block time. */
+/**
+ * A goal's deadline as a day. The deadline is a block height; block times vary,
+ * so the day is an estimate and is always worded as "about".
+ */
 export function deadlineDate(deadline: number, height: number, blockSeconds: number): string {
-  const when = new Date(Date.now() + Math.max(0, deadline - height) * blockSeconds * 1000);
-  return when.toLocaleString("en", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  return new Date(Date.now() + Math.max(0, deadline - height) * blockSeconds * 1000).toLocaleDateString("en", { month: "short", day: "numeric" });
 }
 
 export function PledgeSheet({
   hub, goal, name, height, blockSeconds, wallet, onClose, onPaid,
 }: { hub: HubPage; goal: Goal; name: string; height: number; blockSeconds: number; wallet: Wallet; onClose: () => void; onPaid: () => void }) {
   const first = firstName(name);
-  const [amount, setAmount] = useState("5");
+  const [amount, setAmount] = useState("1");
   const [message, setMessage] = useState("");
   const [known, setKnown] = useState({ newSupporter: true, firstPledge: true });
   const stamp = useRef<HTMLDivElement>(null);
@@ -70,7 +73,7 @@ export function PledgeSheet({
           <Koban face="happy" style={{ width: 110, display: "block", margin: "0 auto" }} />
           <div className="bigstamp" ref={stamp}><div><b>応援</b>BACKER</div></div>
           <h2 className="st5">You back “{md(goal.title)}”!</h2>
-          <p>{gnot(phase.ugnot)} GNOT held by the hub until {until} · <TxLink hash={phase.hash} /></p>
+          <p>{gnot(phase.ugnot)} GNOT held by the hub until about {until} · <TxLink hash={phase.hash} /></p>
           <div className="plain">If the goal reaches {gnot(goal.targetUgnot)} GNOT, {first} receives it. If it misses or is cancelled, come back to this page and take your pledge back.</div>
           <SealPrompt fanHasPage={phase.fanHasPage} />
           <div className="rules"><button type="button" className="ghost" onClick={onClose}>Back to the page</button></div>
@@ -79,7 +82,11 @@ export function PledgeSheet({
         <div className="sb">
           <Koban face={face} style={{ width: 80, display: "block", margin: "0 auto -2px" }} />
           <h2 className="st5">Back “{md(goal.title)}”</h2>
-          <p>{gnot(goal.raisedUgnot)} of {gnot(goal.targetUgnot)} GNOT{left > 0 ? ` · ${gnot(left)} to go` : " · reached"} · until {until}</p>
+          <p>{gnot(goal.raisedUgnot)} of {gnot(goal.targetUgnot)} GNOT{left > 0 ? ` · ${gnot(left)} to go` : " · reached"} · until about {until}</p>
+          <div className="plain">
+            <b>All or nothing.</b> The hub, public code on gno.land, holds your GNOT. If the goal reaches {gnot(goal.targetUgnot)} GNOT by about {until}, {first} receives it. If it is missed or cancelled, you take all of it back from this page.
+            {isTestnet() && " This is the gno.land testnet: GNOT here is test money."}
+          </div>
           <WalletBar wallet={wallet} what="Backing a goal" />
           {account && (
             <>

@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import { isSupporter } from "@/lib/chain";
 import { storage } from "@/lib/costs";
 import { gnot, LIMITS, unit as unitOf, decimalInput } from "@/lib/gno";
-import { md } from "@/lib/text";
+import { callName, md } from "@/lib/text";
 import { checkTip, QUANTITIES, tipCostUgnot, type TipChoice } from "@/lib/tips";
 import { tip } from "@/lib/tx";
 import type { HubPage } from "@/lib/views";
@@ -21,10 +21,11 @@ import { Icon } from "../Sprite";
 import { burstFrom } from "../Toast";
 
 import { Problem, SealPrompt, SendButton, SheetShell, TxLink, usePayment, WalletBar, type Wallet } from "./Sheet";
+import { isTestnet } from "@/lib/config";
 
+/** The page's name as used in a sentence (kept under this name for the other sheets). */
 export function firstName(name: string): string {
-  const word = name.split(" ")[0] || name;
-  return word.length > 16 ? "them" : word;
+  return callName(name);
 }
 
 export function TipSheet({ hub, name, wallet, onClose, onPaid }: { hub: HubPage; name: string; wallet: Wallet; onClose: () => void; onPaid: () => void }) {
@@ -73,6 +74,10 @@ export function TipSheet({ hub, name, wallet, onClose, onPaid }: { hub: HubPage;
           <Koban face={face} style={{ width: 80, display: "block", margin: "0 auto -2px" }} />
           <h2 className="st5">Buy {first} a {u.name}</h2>
           <p>Straight to their wallet · 0% Noren fee</p>
+          <p className="rules" style={{ marginTop: 6 }}>
+            1 {u.name} = {gnot(hub.priceUgnot)} GNOT, sent to {name} (<code className="mono">{hub.owner.slice(0, 8)}…{hub.owner.slice(-4)}</code>) the moment you approve. Nothing recurring. gno.land adds a network fee of about 0.03 GNOT.
+            {isTestnet() && " This is the gno.land testnet: GNOT here is test money."}
+          </p>
           <WalletBar wallet={wallet} what="Tipping" />
           {account && (
             <>
@@ -93,7 +98,7 @@ export function TipSheet({ hub, name, wallet, onClose, onPaid }: { hub: HubPage;
               {check && !check.ok && <Problem reason={check.reason} />}
               {check?.ok && (
                 <div className="plain">
-                  You send <b>{gnot(check.ugnot)} GNOT</b> to {name} now. Nothing recurring. Network fee and storage ≈ {gnot(tipCostUgnot(firstTime, msg))} GNOT{firstTime ? " (a first tip here stores your supporter record)" : ""}.
+                  You send <b>{gnot(check.ugnot)} GNOT</b> to {name} now. Nothing recurring. gno.land takes up to {gnot(tipCostUgnot(firstTime, msg))} GNOT on top: the network fee{firstTime ? " and a one-time deposit for your supporter record on this page" : ""}. <b>At most {gnot(check.ugnot + tipCostUgnot(firstTime, msg))} GNOT leaves your wallet.</b>
                 </div>
               )}
               <SendButton
@@ -102,7 +107,7 @@ export function TipSheet({ hub, name, wallet, onClose, onPaid }: { hub: HubPage;
                 label={check?.ok ? `Send ${gnot(check.ugnot)} GNOT` : "Send"}
                 onSend={() => check?.ok && account && void pay([tip(account.address, hub.owner, check.ugnot, msg)], { spendUgnot: check.ugnot, storageBytes: storage.tip(firstTime, msg), memo: "noren tip", precheck: () => pageTakesTips(hub.owner), shownUgnot: check.ugnot })}
               />
-              <div className="rules">You become a supporter and wear {first}&apos;s 応援 seal on your own page. Messages are public.</div>
+              <div className="rules">You become a supporter and wear {first}&apos;s <span lang="ja">応援</span> (ōen, &ldquo;cheering you on&rdquo;) seal on your own Noren page. Messages are public.</div>
             </>
           )}
         </div>

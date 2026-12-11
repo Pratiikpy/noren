@@ -19,7 +19,7 @@ async function StreetFromChain() {
 
 export default function DiscoverPage() {
   return (
-    <main className="view on">
+    <main className="view on" id="main" tabIndex={-1}>
       <section className="stage">
         <div className="in">
           <div className="head">

@@ -107,8 +107,9 @@ export function HeroScene() {
       <button type="button" className="cat koban-tap" aria-label="Koban the cat says hello" onClick={(e) => burstFrom(e.currentTarget, 10)} style={{ background: "none", border: 0, padding: 0 }}>
         <Koban track />
       </button>
-      <div className="say">いらっしゃい!<br />Come on in!</div>
-      <div className="seal">応援<br />中</div>
+      <div className="say"><span lang="ja">いらっしゃい!</span><br />Come on in!</div>
+      <div className="seal" aria-hidden="true">応援<br />中</div>
+      <span className="sample-tag" style={{ position: "absolute", right: "4%", top: "4%", zIndex: 6 }}>Example page</span>
     </div>
   );
 }
@@ -135,8 +136,8 @@ export function Gallery() {
         <div className="tp" key={t.theme}>
           <div className="phone"><div className="screen"><div className="notch" /><div className="scroll" inert><WhenNear minHeight={480}><PageCard data={t.data} /></WhenNear></div></div></div>
           <b>{t.label}</b>
-          <small>like {t.data.name}</small>
-          <Link className="btn sm" href={`/make?theme=${t.theme}`}>Use this curtain</Link>
+          <small>an example page, like {t.data.name}&apos;s</small>
+          <Link className="btn sm" href={`/make?theme=${t.theme}`} aria-label={`Use the ${t.label} curtain`}>Use this curtain</Link>
         </div>
       ))}
     </div>

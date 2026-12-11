@@ -61,7 +61,7 @@ function Gate({ state, onConnect }: { state: string; onConnect: () => void }) {
       ) : (
         <>
           <h1>Your page&apos;s studio</h1>
-          <span>Connect the wallet that owns your page. Studio only reads; nothing is signed.</span>
+          <span>Connect the wallet that owns your page. Looking at Studio signs nothing and moves no funds; alerts and quick edits ask for your approval when you change them.</span>
           <div style={{ marginTop: 14 }}><button className="btn b-shu" type="button" onClick={onConnect}>Connect Adena</button></div>
         </>
       )}

@@ -52,6 +52,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${round.variable} ${maru.variable} ${figtree.variable}`}>
       <body>
+        <a className="skip" href="#main">Skip to content</a>
         <Sprite />
         <Nav />
         {children}

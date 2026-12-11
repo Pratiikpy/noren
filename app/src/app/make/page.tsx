@@ -16,7 +16,7 @@ async function EditorFromLink({ searchParams }: Props) {
 
 export default function MakePage({ searchParams }: Props) {
   return (
-    <main className="view on">
+    <main className="view on" id="main" tabIndex={-1}>
       <Suspense fallback={<Editor />}>
         <EditorFromLink searchParams={searchParams} />
       </Suspense>

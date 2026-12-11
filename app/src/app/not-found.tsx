@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Page not found", robots: { index: fa
 /** Any address on the site that leads nowhere. */
 export default function NotFound() {
   return (
-    <main className="view on">
+    <main className="view on" id="main" tabIndex={-1}>
       <section className="stage public">
         <div className="empty">
           <Koban face="worried" style={{ width: 110, margin: "0 auto 8px" }} />

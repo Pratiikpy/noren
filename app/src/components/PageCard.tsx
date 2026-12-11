@@ -10,7 +10,7 @@ import { Fragment } from "react";
 import { avatarSrc, decodeLinks, gnot, groupLinks, REACTIONS, unit as unitOf, type Link } from "@/lib/gno";
 import { decodeHidden } from "@/lib/blocks";
 import { checkSocial, decodeSocials, layoutOf, socialKind, type LayoutKey } from "@/lib/social";
-import { md } from "@/lib/text";
+import { aboutBlocks, callName, md } from "@/lib/text";
 import type { Seal } from "@/lib/chain";
 import type { Ema, HubPage } from "@/lib/views";
 
@@ -126,10 +126,10 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
   // inside another page it sits one level below that page's heading.
   const NameTag = live ? "h1" : "h2";
   const BoxTag = live ? "h2" : "h3";
+  const GroupTag = live ? "h2" : "h4";
   const u = unitOf(hub?.unit ?? "matcha");
-  const firstWord = data.name.split(" ")[0] || data.name;
-  // An address or a long single word does not fit in a sentence or a button.
-  const first = firstWord.length > 16 ? "them" : firstWord;
+  // The page's whole name, or "them" when it is an address or too long for a button.
+  const first = callName(data.name);
   const layout = layoutOf(data.layout ?? "");
   const hidden = new Set<string>(decodeHidden(data.hidden ?? ""));
   const groups = groupLinks(decodeLinks(data.links).filter((l) => /^https?:\/\//i.test(l.url)));
@@ -148,8 +148,9 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
       </div>
       <div className="av">
         {avatarSrc(data.avatar) ? (
+          // The name follows as the heading, so the photo adds nothing for a screen reader.
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={avatarSrc(data.avatar)} alt={data.name} />
+          <img src={avatarSrc(data.avatar)} alt="" width={96} height={96} decoding="async" />
         ) : (
           <Koban track={live} />
         )}
@@ -170,7 +171,7 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
         </div>
       )}
       <div className="chips2">
-        {hub && hub.openedAt > 0 && <span className="chip"><Icon name="lantern" /> open since block {hub.openedAt.toLocaleString("en")}</span>}
+        {hub && hub.openedAt > 0 && data.height > hub.openedAt && <span className="chip" title={`Opened at block ${hub.openedAt.toLocaleString("en")}`}><Icon name="lantern" /> open for {aboutBlocks(data.height - hub.openedAt, data.blockSeconds)}</span>}
         {hub && hub.supporters > 0 && <span className="chip"><Icon name="people" /> {count(hub.supporters, "supporter")}</span>}
       </div>
       <div className="pgb">
@@ -179,7 +180,7 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
             <button className="tip" type="button" onClick={actions.onTip} disabled={!actions.onTip}>
               <Icon name={u.key} /> Buy {first} a {u.name}
             </button>
-            <div className="tipnote">1 {u.name} = {gnot(hub.priceUgnot)} GNOT · Adena wallet · 0% Noren fee</div>
+            <div className="tipnote">1 {u.name} = {gnot(hub.priceUgnot)} GNOT · paid with the Adena wallet · 0% Noren fee</div>
           </>
         ) : (
           <div className="tipnote">Tips open once this page is opened on the Noren hub.</div>
@@ -189,7 +190,7 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
           <div className={`lk lk-${layout}`}>
             {groups.map((g) => (
               <Fragment key={g.name || "_top"}>
-                {g.name && <h4 className="lgrp">{g.name}</h4>}
+                {g.name && <GroupTag className="lgrp">{g.name}</GroupTag>}
                 <div className="lkrows">{g.links.map((l, i) => <LinkRow key={`${l.label}-${i}`} link={l} layout={layout} delay={i * 60} />)}</div>
               </Fragment>
             ))}
@@ -209,7 +210,7 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
 
         {goal && !hidden.has("goal") && (
           <div className="box">
-            <BoxTag className="bh">{md(goal.title)} <span>all-or-nothing</span></BoxTag>
+            <BoxTag className="bh">{md(goal.title)} <span>all-or-nothing · refunded if missed</span></BoxTag>
             <span className="bar"><i style={{ width: `${pct}%` }} /></span>
             <small>
               <span><b>{gnot(goal.raisedUgnot)}</b> / {gnot(goal.targetUgnot)} GNOT</span>
@@ -234,7 +235,7 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
 
         {hub && hub.wishes.length > 0 && !hidden.has("wish") && (
           <div className="box">
-            <BoxTag className="bh">Wishlist <span>what your {u.name} buys</span></BoxTag>
+            <BoxTag className="bh">Wishlist <span>what tips go toward, top first</span></BoxTag>
             {hub.wishes.map((w, i) => (
               <div className="wish" key={`${w.name}-${i}`}>
                 <span className="we"><Icon name={w.icon} /></span>
@@ -247,7 +248,7 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
 
         {hub && !hidden.has("supporters") && (
           <div className="box">
-            <BoxTag className="bh">Recent supporters <span>{hub.supporters === 1 ? "1 person" : `${hub.supporters} people`}</span></BoxTag>
+            <BoxTag className="bh">Recent support <span>{count(hub.supporters, "supporter")} so far</span></BoxTag>
             <div className="sups">
               {hub.recent.length === 0 && <small style={{ display: "block", color: "var(--ink3)" }}>Be the first to buy {first} a {u.name}.</small>}
               {hub.recent.slice(0, 5).map((r, i) => (
@@ -284,7 +285,7 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
 
         {hub && !hidden.has("ema") && (
           <div className="box">
-            <BoxTag className="bh">Ema wall <span>絵馬 · wishes</span></BoxTag>
+            <BoxTag className="bh">Ema wall <span><span lang="ja">絵馬</span> · leave a short public wish</span></BoxTag>
             {actions.onEmaWall ? (
               <label className="alt wallset">
                 <input type="checkbox" checked={hub.emaSupportersOnly} disabled={!!actions.busy} onChange={(e) => actions.onEmaWall?.(e.target.checked)} />
@@ -315,11 +316,11 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
         )}
         {data.seals && data.seals.length > 0 && !hidden.has("seals") && (
           <div className="box">
-            <BoxTag className="bh">応援 seals <span>pages {data.name.split(" ")[0]} supports</span></BoxTag>
+            <BoxTag className="bh">Supporter seals <span><span lang="ja">応援</span> · pages {first === "them" ? "this wallet" : first} supports</span></BoxTag>
             <div className="stamps">
               {data.seals.map((seal) => (
                 <a key={seal.address} className="stamp" href={`/${seal.handle}`} title={`Supports ${seal.handle}`}>
-                  <div><b>応援</b>{sealLabel(seal.handle)}</div>
+                  <div><b lang="ja" aria-hidden="true">応援</b>{sealLabel(seal.handle)}</div>
                 </a>
               ))}
             </div>
@@ -328,7 +329,7 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
       </div>
       <div className="pgf">
         Lives at <code>gno.land/u/{data.handle}</code>
-        <br />its own realm · can&apos;t be shut down
+        <br />its own realm · Noren can&apos;t take it down
       </div>
     </div>
   );

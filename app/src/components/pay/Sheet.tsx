@@ -9,11 +9,12 @@ import { useEffect, useRef, useState } from "react";
 
 import { networkName, send, WalletError } from "@/lib/adena";
 import { balanceUgnot, resolvePage } from "@/lib/chain";
-import { config, txUrl } from "@/lib/config";
+import { config, isTestnet, txUrl } from "@/lib/config";
 import { gnot } from "@/lib/gno";
 import type { AdenaMessage } from "@/lib/tx";
 import type { useWallet } from "@/lib/use-wallet";
 
+import { Ext } from "../Ext";
 import type { Face } from "../Koban";
 import { Icon } from "../Sprite";
 import { toast } from "../Toast";
@@ -128,16 +129,24 @@ export function SheetShell({ label, busy, onClose, children }: { label: string; 
   );
 }
 
+/** What someone without the wallet does next: install it, get test GNOT, come back. */
+export function GetReady({ what }: { what: string }) {
+  return (
+    <div className="plain getready">
+      <b>{what} needs the Adena wallet.</b>
+      <ol>
+        <li><Ext href="https://adena.app">Install Adena</Ext>, the gno.land wallet: a browser extension, about 2 minutes.</li>
+        {isTestnet() && <li><Ext href={config.faucetUrl}>Get free test GNOT</Ext> from the faucet for your new address.</li>}
+        <li>Come back to this page and open this again.</li>
+      </ol>
+    </div>
+  );
+}
+
 export function WalletBar({ wallet, what }: { wallet: Wallet; what: string }) {
   const s = wallet.state;
   if (s.status === "checking") return <div className="plain" role="status">Looking for the Adena wallet…</div>;
-  if (s.status === "missing") {
-    return (
-      <div className="plain">
-        {what} needs Adena, the gno.land wallet. <a href="https://adena.app" target="_blank" rel="noopener noreferrer">Get Adena (2 minutes)<span aria-hidden="true"> ↗</span><span className="vh"> (opens in a new tab)</span></a>, then come back to this page.
-      </div>
-    );
-  }
+  if (s.status === "missing") return <GetReady what={what} />;
   if (s.status === "disconnected") {
     return (
       <button className="go" type="button" onClick={() => wallet.connect().catch((e: unknown) => toast(e instanceof Error ? e.message : "Adena didn't connect.", "worried"))}>
@@ -199,7 +208,7 @@ export function SealPrompt({ fanHasPage }: { fanHasPage: boolean }) {
   if (fanHasPage) return <p className="rules">The seal is on your page now.</p>;
   return (
     <div className="plain" style={{ textAlign: "center" }}>
-      <b>Your seal is waiting.</b> Open your own page to show it: your wallet is ready, it takes one signature.
+      <b>Your seal is waiting.</b> Open your own page to show it: one signature, about 1.3 to 1.6 GNOT for gno.land&apos;s network fee and storage deposit.
       <Link className="go" href="/make" style={{ display: "block", marginTop: 10, textDecoration: "none" }}>Open my page</Link>
     </div>
   );

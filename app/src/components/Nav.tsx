@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 
 import { Koban } from "./Koban";
+import { useModal } from "./useModal";
 import { Icon } from "./Sprite";
 
 type MenuItem = { href: string; icon: string; title: string; text: string; external?: boolean };
@@ -22,7 +23,7 @@ const LEARN: MenuItem[] = [
   { href: "/#l-how", icon: "lantern", title: "How it works", text: "Open your page in three steps" },
   { href: "/#l-gno", icon: "home", title: "Why it stays yours", text: "Your namespace, your realm" },
   { href: "/#l-faq", icon: "book", title: "FAQ", text: "Costs, privacy, safety" },
-  { href: "https://docs.gno.land", icon: "code", title: "gno.land docs ↗", text: "The chain under your page", external: true },
+  { href: "https://docs.gno.land", icon: "code", title: "gno.land docs", text: "The chain under your page", external: true },
 ];
 
 function MenuLink({ item, onPick }: { item: MenuItem; onPick: () => void }) {
@@ -33,29 +34,40 @@ function MenuLink({ item, onPick }: { item: MenuItem; onPick: () => void }) {
     </>
   );
   return item.external ? (
-    <a href={item.href} target="_blank" rel="noopener noreferrer" role="menuitem">{inner}</a>
+    <a href={item.href} target="_blank" rel="noopener noreferrer">
+      {inner}
+      <span className="vh"> (opens in a new tab)</span>
+    </a>
   ) : (
-    <Link href={item.href} role="menuitem" onClick={onPick}>{inner}</Link>
+    <Link href={item.href} onClick={onPick}>{inner}</Link>
   );
 }
 
 function Dropdown({ label, items, small, children }: { label: string; items: MenuItem[]; small?: boolean; children?: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const panelId = `nav-${label.toLowerCase()}`;
 
   useEffect(() => {
+    if (!open) return;
     const onDoc = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     };
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    // Escape closes the panel and puts focus back on its button.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setOpen(false);
+      if (ref.current?.contains(document.activeElement)) button.current?.focus();
+    };
     document.addEventListener("click", onDoc);
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("click", onDoc);
       document.removeEventListener("keydown", onKey);
     };
-  }, []);
+  }, [open]);
 
   const hover = (next: boolean) => {
     if (!window.matchMedia("(hover: hover)").matches) return;
@@ -65,11 +77,18 @@ function Dropdown({ label, items, small, children }: { label: string; items: Men
   };
 
   return (
-    <div ref={ref} className={`dd${open ? " open" : ""}`} onMouseEnter={() => hover(true)} onMouseLeave={() => hover(false)}>
-      <button className="ddb" type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+    <div
+      ref={ref}
+      className={`dd${open ? " open" : ""}`}
+      onMouseEnter={() => hover(true)}
+      onMouseLeave={() => hover(false)}
+      // Tabbing out of the panel closes it, so it never covers the page behind.
+      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setOpen(false)}
+    >
+      <button ref={button} className="ddb" type="button" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen((o) => !o)}>
         {label} <span aria-hidden="true">▾</span>
       </button>
-      <div className={`mega${small ? " sm" : ""}`} role="menu">
+      <div id={panelId} className={`mega${small ? " sm" : ""}`}>
         {items.map((it) => (
           <MenuLink key={it.title} item={it} onPick={() => setOpen(false)} />
         ))}
@@ -103,13 +122,6 @@ function NavView({ pathname }: { pathname: string }) {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  useEffect(() => {
-    if (!sheet) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setSheet(false);
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [sheet]);
-
   const current = (href: string) => (pathname === href ? "page" : undefined);
 
   return (
@@ -117,13 +129,13 @@ function NavView({ pathname }: { pathname: string }) {
       <nav className={`nav${scrolled ? " scrolled" : ""}`} aria-label="Main">
         <div className="nbar">
           <Link className="brand" href="/">
-            <span className="cat"><Koban /></span>Noren<small>暖簾</small>
+            <span className="cat"><Koban /></span>Noren<small lang="ja">暖簾</small>
           </Link>
           <div className="menu">
             <Dropdown label="Product" items={PRODUCT}>
               <div className="promo">
                 <Koban face="wink" style={{ width: 80, display: "block" }} />
-                <div><b>Open in 2 minutes</b><small>Free name, one signature, about 1.6 GNOT of network fee and storage deposit.</small></div>
+                <div><b>Open in 2 minutes</b><small>No name fee, one signature, about 1.6 GNOT of network fee and storage deposit.</small></div>
                 <Link className="btn b-shu sm" href="/make">Start your page</Link>
               </div>
             </Dropdown>
@@ -139,31 +151,38 @@ function NavView({ pathname }: { pathname: string }) {
           </div>
         </div>
       </nav>
-      {sheet && (
-        <div className="msheet" onClick={(e) => e.target === e.currentTarget && setSheet(false)}>
-          <div className="pnl" role="dialog" aria-modal="true" aria-label="Menu" onClick={(e) => (e.target as HTMLElement).closest("a") && setSheet(false)}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <Link className="brand" href="/"><span className="cat"><Koban face="happy" /></span>Noren</Link>
-              <button className="burger" type="button" aria-label="Close menu" style={{ display: "grid" }} onClick={() => setSheet(false)}>✕</button>
-            </div>
-            <h6>PAGES</h6>
-            <Link className="it" href="/">Home <span>→</span></Link>
-            <Link className="it" href="/nym-noren001">Example page <span>→</span></Link>
-            <Link className="it" href="/make">Make yours <span>→</span></Link>
-            <Link className="it" href="/discover">Discover pages <span>→</span></Link>
-            <Link className="it" href="/studio">Studio <span>→</span></Link>
-            <h6>LEARN</h6>
-            <Link className="it" href="/#l-how">How it works <span>→</span></Link>
-            <Link className="it" href="/#l-gno">Why it stays yours <span>→</span></Link>
-            <Link className="it" href="/#l-pricing">Pricing <span>→</span></Link>
-            <Link className="it" href="/#l-faq">FAQ <span>→</span></Link>
-            <div style={{ display: "grid", gap: 10, marginTop: 22 }}>
-              <Link className="btn b-shu" href="/make">Open my page</Link>
-              <Link className="btn" href="/studio">Studio</Link>
-            </div>
-          </div>
-        </div>
-      )}
+      {sheet && <MobileMenu onClose={() => setSheet(false)} />}
     </>
+  );
+}
+
+/** The phone menu: a modal that takes focus, keeps Tab inside, closes on Escape and gives focus back. */
+function MobileMenu({ onClose }: { onClose: () => void }) {
+  const panel = useRef<HTMLDivElement>(null);
+  useModal(panel, { onClose, canClose: true });
+  return (
+    <div className="msheet" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="pnl" role="dialog" aria-modal="true" aria-label="Menu" tabIndex={-1} ref={panel} onClick={(e) => (e.target as HTMLElement).closest("a") && onClose()}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <Link className="brand" href="/"><span className="cat"><Koban face="happy" /></span>Noren</Link>
+          <button className="burger" type="button" aria-label="Close menu" style={{ display: "grid" }} onClick={onClose}>✕</button>
+        </div>
+        <h2 className="mh">Pages</h2>
+        <Link className="it" href="/">Home <span aria-hidden="true">→</span></Link>
+        <Link className="it" href="/nym-noren001">Example page <span aria-hidden="true">→</span></Link>
+        <Link className="it" href="/make">Make yours <span aria-hidden="true">→</span></Link>
+        <Link className="it" href="/discover">Discover <span aria-hidden="true">→</span></Link>
+        <Link className="it" href="/studio">Studio <span aria-hidden="true">→</span></Link>
+        <h2 className="mh">Learn</h2>
+        <Link className="it" href="/#l-how">How it works <span aria-hidden="true">→</span></Link>
+        <Link className="it" href="/#l-gno">Why it stays yours <span aria-hidden="true">→</span></Link>
+        <Link className="it" href="/#l-pricing">Pricing <span aria-hidden="true">→</span></Link>
+        <Link className="it" href="/#l-faq">FAQ <span aria-hidden="true">→</span></Link>
+        <div style={{ display: "grid", gap: 10, marginTop: 22 }}>
+          <Link className="btn b-shu" href="/make">Open my page</Link>
+          <Link className="btn" href="/studio">Studio</Link>
+        </div>
+      </div>
+    </div>
   );
 }

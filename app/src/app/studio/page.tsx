@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 export default function StudioPage() {
   return (
-    <main className="view on">
+    <main className="view on" id="main" tabIndex={-1}>
       <section className="stage">
         <div className="in">
           <Studio />
