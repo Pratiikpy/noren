@@ -130,6 +130,15 @@ export async function status(page: unknown, link: unknown): Promise<{ ready: boo
   return { ready: true };
 }
 
+/**
+ * Which of a page's paid links this server can deliver, from its own store
+ * only (no chain read): the ids whose sealed address matches the on-chain hash.
+ */
+export function deliverableLinks(page: string, links: { id: string; secretHash: string }[]): string[] {
+  if (!unlockKey()) return [];
+  return links.filter((l) => findLink(page, l.id, l.secretHash) !== null).map((l) => l.id);
+}
+
 export async function reveal(proof: unknown): Promise<{ url: string }> {
   const key = need(unlockKey(), 503, "Paid links are not set up on this Noren server yet.");
   const { signer, page, link } = spend(proof, "reveal");

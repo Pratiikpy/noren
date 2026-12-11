@@ -23,7 +23,7 @@ describe.runIf(process.env.NOREN_TEST_RPC !== "off")("chain reads", () => {
     expect(page?.owner).toBe(TEST1);
     expect(page?.unit).toBe("matcha");
     expect(await chain.getHubPage("g1nobodyxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx")).toBeNull();
-  });
+  }, 20_000);
 
   it("reads Noren's own home realm", async (ctx) => {
     if (!up) return ctx.skip();
@@ -31,7 +31,7 @@ describe.runIf(process.env.NOREN_TEST_RPC !== "off")("chain reads", () => {
     const f = await chain.getHomeFields("gno.land/r/nym-noren001/home");
     expect(f?.name).toBe("Noren 暖簾");
     expect(await chain.getHomeFields("gno.land/r/nym-nothere001/home")).toBeNull();
-  });
+  }, 20_000);
 
   it("resolves a handle by address", async (ctx) => {
     if (!up) return ctx.skip();
@@ -41,5 +41,5 @@ describe.runIf(process.env.NOREN_TEST_RPC !== "off")("chain reads", () => {
     expect(r?.hub?.priceUgnot).toBe(1_000_000);
     expect(await chain.resolvePage("not a handle")).toBeNull();
     expect((await chain.getWholeStreet()).map((p) => p.owner)).toContain(TEST1);
-  });
+  }, 20_000);
 });

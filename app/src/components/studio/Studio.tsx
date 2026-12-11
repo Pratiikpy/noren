@@ -20,7 +20,7 @@ import { toast } from "../Toast";
 import { AlertsPanel } from "./AlertsPanel";
 import { ActivityList, Sources, Stats } from "./StudioPanels";
 
-type History = { activity: Activity[]; supporters: number; names: Record<string, string>; check: { ok: boolean; problems: string[] }; readAt: number };
+type History = { activity: Activity[]; supporters: number; onPage: number; names: Record<string, string>; check: { ok: boolean; problems: string[] }; readAt: number };
 
 type Load =
   | { kind: "loading" }
@@ -47,22 +47,40 @@ export function Studio() {
   return address ? <OwnerStudio key={address} address={address} /> : <Gate state={state.status} onConnect={() => connect().catch(() => toast("Adena didn't connect.", "worried"))} />;
 }
 
+/** What Studio shows, for someone who has not connected a wallet yet. */
+const STUDIO_HAS = [
+  "Supporters, the last 30 days and all-time, read from gno.land",
+  "Your goal's progress, and where your GNOT came from",
+  "Recent tips, pledges and unlocks, with a CSV export",
+  "Tip alerts on Telegram or Discord",
+  "Quick edits without a wallet window, and a share kit with a QR code",
+];
+
 function Gate({ state, onConnect }: { state: string; onConnect: () => void }) {
   return (
     <div className="empty" style={{ padding: "60px 20px" }}>
       <Koban face={state === "missing" ? "worried" : "normal"} style={{ width: 120, margin: "0 auto 10px" }} />
       {state === "checking" ? (
         <h1>Looking for Adena…</h1>
-      ) : state === "missing" ? (
-        <>
-          <h1>Studio needs Adena</h1>
-          <span>Install the gno.land wallet from <a href="https://adena.app" target="_blank" rel="noopener noreferrer">adena.app</a>, then come back.</span>
-        </>
       ) : (
         <>
-          <h1>Your page&apos;s studio</h1>
-          <span>Connect the wallet that owns your page. Looking at Studio signs nothing and moves no funds; alerts and quick edits ask for your approval when you change them.</span>
-          <div style={{ marginTop: 14 }}><button className="btn b-shu" type="button" onClick={onConnect}>Connect Adena</button></div>
+          <h1>{state === "missing" ? "Studio needs Adena" : "Your page's studio"}</h1>
+          <span>
+            {state === "missing"
+              ? "Studio opens with the wallet that owns your page. Adena is the gno.land wallet: a browser extension, about 2 minutes to set up."
+              : "Connect the wallet that owns your page. Looking at Studio signs nothing and moves no funds; alerts and quick edits ask for your approval when you change them."}
+          </span>
+          <ul className="studio-has">
+            {STUDIO_HAS.map((x) => <li key={x}>{x}</li>)}
+          </ul>
+          <div className="studio-gate-actions">
+            {state === "missing" ? (
+              <a className="btn b-shu" href="https://adena.app" target="_blank" rel="noopener noreferrer">Install Adena</a>
+            ) : (
+              <button className="btn b-shu" type="button" onClick={onConnect}>Connect Adena</button>
+            )}
+            <Link className="btn sm" href="/make">No page yet? Open one</Link>
+          </div>
         </>
       )}
     </div>
@@ -174,7 +192,7 @@ function OwnerStudio({ address }: { address: string }) {
           )}
         </div>
       )}
-      <Stats acts={history.activity} supporterCount={history.supporters} now={history.readAt} goal={goal} behind={!history.check.ok} />
+      <Stats acts={history.activity} supporterCount={history.supporters} onPage={history.onPage} now={history.readAt} goal={goal} behind={!history.check.ok} />
       <div className="cols">
         <Sources acts={history.activity} names={history.names} now={history.readAt} handle={handle} />
         <div className="pn">

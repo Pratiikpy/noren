@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { chainRead, ChainTimeout, isTransient, provider } from "./chain";
+import { chainRead, ChainTimeout, isTransient, provider, RpcPool } from "./chain";
 
 // chainRead wraps every chain read: a deadline, a hedge when slow, and retries
 // on gateway errors. The calls here never touch the network.
@@ -67,5 +67,26 @@ describe("chain reads", () => {
     expect(isTransient(new Error("fetch failed"))).toBe(true);
     expect(isTransient(new Error("name pg not declared"))).toBe(false);
     expect(isTransient(new Error("Bad status on response: 404"))).toBe(false);
+  });
+});
+
+describe("the RPC endpoint pool", () => {
+  it("takes turns, sets a failing endpoint aside for 30 s, then uses it again", () => {
+    let now = 0;
+    const pool = new RpcPool(["https://a", "https://b"], () => now);
+    expect([pool.pick(), pool.pick(), pool.pick()]).toEqual(["https://a", "https://b", "https://a"]);
+    pool.rest("https://a");
+    expect([pool.pick(), pool.pick()]).toEqual(["https://b", "https://b"]);
+    now = 30_001;
+    expect(new Set([pool.pick(), pool.pick()])).toEqual(new Set(["https://a", "https://b"]));
+  });
+  it("keeps using its only endpoint, and every endpoint when all are resting", () => {
+    const one = new RpcPool(["https://a"]);
+    one.rest("https://a");
+    expect(one.pick()).toBe("https://a");
+    const two = new RpcPool(["https://a", "https://b"], () => 0);
+    two.rest("https://a");
+    two.rest("https://b");
+    expect(new Set([two.pick(), two.pick()])).toEqual(new Set(["https://a", "https://b"]));
   });
 });

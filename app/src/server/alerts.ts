@@ -86,7 +86,10 @@ export async function saveAlerts(proof: unknown, kinds: unknown, discord: unknow
   if (before && webhook !== undefined && webhook !== before) {
     await sendDiscord(before, webhook === null
       ? "Noren alerts for this page were switched off for this channel. If you didn't do this, open Studio on Noren and connect the channel again."
-      : "Noren alerts for this page now go to another Discord channel. If you didn't do this, open Studio on Noren and connect this channel again.").catch(() => undefined);
+      : "Noren alerts for this page now go to another Discord channel. If you didn't do this, open Studio on Noren and connect this channel again.").catch((e: unknown) => {
+      // The old channel is the one that must hear about it: never lose that silently.
+      console.error("alerts: the change notice to the earlier Discord channel failed", page, e instanceof Error ? e.message : e);
+    });
   }
   return alertStatus(page);
 }
@@ -104,7 +107,9 @@ export async function telegramOff(proof: unknown): Promise<AlertStatus> {
   const before = getSettings(page)?.telegramChat ?? null;
   setTelegramChat(page, null, now());
   if (before) {
-    await sendTelegram(before, "Noren alerts for your page were switched off for this chat. If you didn't do this, open Studio on Noren and connect Telegram again.").catch(() => undefined);
+    await sendTelegram(before, "Noren alerts for your page were switched off for this chat. If you didn't do this, open Studio on Noren and connect Telegram again.").catch((e: unknown) => {
+      console.error("alerts: the change notice to the earlier Telegram chat failed", page, e instanceof Error ? e.message : e);
+    });
   }
   return alertStatus(page);
 }

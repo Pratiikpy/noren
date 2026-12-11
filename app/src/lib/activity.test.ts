@@ -70,3 +70,41 @@ describe("sums, supporters and CSV", () => {
     expect(first).toContain('"1"');
   });
 });
+
+describe("the words of each event", () => {
+  const call = (func: string, args: string[]) => ({ type: "/vm.m_call", value: { caller: FAN, func, args, pkg_path: HUB } });
+  const tx = (msg: ReturnType<typeof call>, type: string, attrs: Record<string, string>, h = 10) => ({
+    hash: "a".repeat(64), block_height: h, messages: [msg],
+    response: { events: [{ type, pkg_path: HUB, attrs: Object.entries(attrs).map(([key, value]) => ({ key, value })) }] },
+  });
+  it("takes a pledge's message from its last argument on hub v5 and later, and on earlier hubs", () => {
+    const v5 = toActivity([tx(call("Pledge", [PAGE, "2", "for the zine"]), "Pledge", { page: PAGE, fan: FAN, goal: "2", ugnot: "1000000" })] as unknown as IndexedTx[], HUB, PAGE);
+    expect(v5[0].message).toBe("for the zine");
+    const v4 = toActivity([tx(call("Pledge", [PAGE, "go!"]), "Pledge", { page: PAGE, fan: FAN, goal: "1", ugnot: "1000000" })] as unknown as IndexedTx[], HUB, PAGE);
+    expect(v4[0].message).toBe("go!");
+  });
+  it("keeps a goal's title from the owner's SetGoal call", () => {
+    const set = toActivity([tx(call("SetGoal", ["New tablet", "50000000", "1000"]), "GoalSet", { page: PAGE, goal: "3" })] as unknown as IndexedTx[], HUB, PAGE);
+    expect(set[0]).toMatchObject({ kind: "goal", goal: 3, message: "New tablet" });
+  });
+});
+
+describe("who counts as a supporter, by hub version", () => {
+  it("drops a fan whose pledges on hub v5 or later were all taken back, but keeps one from an earlier hub", () => {
+    const acts = [
+      act({ fan: "g1a", kind: "pledge", ugnot: 1_000_000, hub: 5, goal: 1 }),
+      act({ fan: "g1a", kind: "refund", ugnot: 1_000_000, hub: 5, goal: 1, height: 2 }),
+      act({ fan: "g1b", kind: "pledge", ugnot: 1_000_000, hub: 4, goal: 1 }),
+      act({ fan: "g1b", kind: "refund", ugnot: 1_000_000, hub: 4, goal: 1, height: 2 }),
+      act({ fan: "g1c", kind: "pledge", ugnot: 1_000_000, hub: 6, goal: 1 }),
+      act({ fan: "g1c", kind: "refund", ugnot: 1_000_000, hub: 6, goal: 1, height: 2 }),
+      act({ fan: "g1c", kind: "tip", ugnot: 100_000, hub: 6, height: 3 }),
+    ];
+    expect(supporters(acts).map((s) => s.fan).sort()).toEqual(["g1b", "g1c"]);
+  });
+  it("skips the supporter count check from hub v6, where counts carry across hubs", () => {
+    const acts = [act({ kind: "tip", ugnot: 1_000_000, hub: 6 })];
+    expect(reconcile(acts, { tippedUgnot: 1_000_000, supporters: 4, goals: [] }, 6).ok).toBe(true);
+    expect(reconcile(acts, { tippedUgnot: 1_000_000, supporters: 4, goals: [] }, 5).ok).toBe(false);
+  });
+});

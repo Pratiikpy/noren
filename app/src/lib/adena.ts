@@ -12,7 +12,8 @@
 
 import { config } from "./config";
 import { gnot } from "./gno";
-import { depositUgnot, feeUgnot, gasFor } from "./costs";
+import { depositUgnot, feeForGas, gasFor, STORAGE, worstDepositUgnot } from "./costs";
+import { liveGasPrice } from "./chain";
 import type { AdenaMessage } from "./tx";
 
 type AdenaResponse<T> = { status: "success" | "failure"; code: number; type: string; message: string; data: T };
@@ -130,8 +131,9 @@ export async function send(
     throw new WalletError("wrong-account", `Adena is on another account now. Switch Adena back to ${signer.slice(0, 8)}…${signer.slice(-4)} and try again.`);
   }
   const gasWanted = gasFor(messages);
-  const gasFee = feeUgnot(messages);
-  const needed = spendUgnot + gasFee + depositUgnot(storageBytes);
+  const gasFee = feeForGas(gasWanted, await liveGasPrice());
+  // The worst case, with room for the storage index to grow under this write.
+  const needed = spendUgnot + gasFee + worstDepositUgnot(storageBytes);
   if (acc.balanceUgnot < needed) {
     throw new WalletError(
       "insufficient",
@@ -157,9 +159,13 @@ function signerOf(m: AdenaMessage | undefined): string {
   return v.caller ?? v.creator ?? v.from_address ?? "";
 }
 
-/** The storage deposit cap per message: twice the estimate, and never under 0.5 GNOT. */
+/**
+ * The storage deposit cap per message: twice the estimate plus room for the
+ * storage index to grow (costs.ts indexGrowth). A cap only bounds the charge;
+ * the chain takes what the write really stores.
+ */
 export function maxDepositUgnot(storageBytes: number): number {
-  return Math.max(2 * depositUgnot(storageBytes), 500_000);
+  return depositUgnot(2 * storageBytes + STORAGE.indexGrowth);
 }
 
 /** Realm refusals in words a person can act on; anything else is passed on as the realm said it. */

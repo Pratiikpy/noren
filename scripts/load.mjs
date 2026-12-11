@@ -15,7 +15,7 @@ if (!page || !perKey || keys.length === 0) {
   console.error("usage: node scripts/load.mjs <page> <tips per key> <key>...");
   process.exit(2);
 }
-const HUB = process.env.NOREN_HUB ?? "gno.land/r/nym-noren001/hub/v4";
+const HUB = process.env.NOREN_HUB ?? "gno.land/r/nym-noren001/hub/v6";
 const INDEXER = "https://indexer.onyx.testnets.gno.land/graphql/query";
 
 const { tool, close } = await startGnomcp({ client: "noren-load" });

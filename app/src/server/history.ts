@@ -10,13 +10,13 @@ import "server-only";
 
 import { cacheLife } from "next/cache";
 
-import { reconcile, supporters, toActivity, type Activity, type ChainTotals } from "@/lib/activity";
+import { hubVersion, reconcile, supporters, toActivity, type Activity, type ChainTotals } from "@/lib/activity";
 import { getGoal, getHubPageAt, nameOf } from "@/lib/chain";
 import { config } from "@/lib/config";
 import { isAddress } from "@/lib/gno";
 
 import { ServiceError } from "./errors";
-import { blockTimes, hubTransactions } from "./indexer";
+import { blockTimes, hubTransactions, newestHubTransactions } from "./indexer";
 
 /** A hub's totals for page, or null when the page never opened on that hub. */
 async function chainTotals(hubPath: string, page: string): Promise<ChainTotals | null> {
@@ -25,11 +25,9 @@ async function chainTotals(hubPath: string, page: string): Promise<ChainTotals |
     throw e;
   });
   if (!hub) return null;
-  const goals = [];
-  for (let id = 1; id <= hub.goals; id++) {
-    const g = await getGoal(page, id, hubPath);
-    if (g) goals.push({ id, raisedUgnot: g.raisedUgnot, refundedUgnot: g.refundedUgnot });
-  }
+  // Every goal at once (PERF-18): the reads are independent.
+  const read = await Promise.all(Array.from({ length: hub.goals }, (_, i) => getGoal(page, i + 1, hubPath)));
+  const goals = read.flatMap((g, i) => (g ? [{ id: i + 1, raisedUgnot: g.raisedUgnot, refundedUgnot: g.refundedUgnot }] : []));
   return { tippedUgnot: hub.tippedUgnot, supporters: hub.supporters, goals };
 }
 
@@ -67,8 +65,14 @@ async function namesOf(addrs: string[]): Promise<Record<string, string>> {
 export type History = {
   page: string;
   activity: Activity[];
-  /** Distinct supporters across every hub the page has lived on. */
+  /** Distinct supporters across every hub the page has lived on, from the history itself. */
   supporters: number;
+  /**
+   * The count the page itself shows (its newest hub). Lower than supporters
+   * only for a page that moved from hubs before v6: each of those counted just
+   * its own supporters, and v6 started from the largest count (ADR-44).
+   */
+  onPage: number;
   /** The hub versions this history was read from, current first. */
   hubs: string[];
   names: Record<string, string>;
@@ -84,8 +88,17 @@ async function readHistory(page: string): Promise<History> {
     hubs.map(async (hubPath) => {
       const totals = await chainTotals(hubPath, page);
       if (!totals) return null;
-      const { txs, through } = await hubTransactions({ page, after: 0, hubPath });
-      return { hubPath, totals, through, acts: toActivity(txs, hubPath, page) };
+      const read = await hubTransactions({ page, after: 0, hubPath });
+      // Too long to read whole: keep the newest part too, so recent activity and
+      // the last 30 days are never what is missing (FEAT-11).
+      if (read.through !== Number.MAX_SAFE_INTEGER) {
+        const newest = await newestHubTransactions({ page, after: read.through, hubPath });
+        const seen = new Set(read.txs.map((t) => t.hash));
+        const txs = [...read.txs, ...newest.txs.filter((t) => !seen.has(t.hash))];
+        const gap = newest.from > read.through + 1 ? { from: read.through + 1, to: newest.from - 1 } : null;
+        return { hubPath, totals, through: gap ? read.through : Number.MAX_SAFE_INTEGER, gap, acts: toActivity(txs, hubPath, page) };
+      }
+      return { hubPath, totals, through: read.through, gap: null, acts: toActivity(read.txs, hubPath, page) };
     }),
   );
   const found = perHub.filter((h): h is NonNullable<typeof h> => h !== null);
@@ -95,9 +108,9 @@ async function readHistory(page: string): Promise<History> {
   let complete = true;
   for (const h of found) {
     const label = found.length > 1 ? `${h.hubPath.split("/").pop()}: ` : "";
-    const check = reconcile(h.acts, h.totals);
+    const check = reconcile(h.acts, h.totals, hubVersion(h.hubPath));
     problems.push(...check.problems.map((p) => label + p));
-    if (h.through !== Number.MAX_SAFE_INTEGER) problems.push(`${label}history read up to block ${h.through} only`);
+    if (h.gap) problems.push(`${label}history between blocks ${h.gap.from} and ${h.gap.to} was not read (too long); totals come from the chain`);
     complete = complete && check.ok && h.through === Number.MAX_SAFE_INTEGER;
   }
   const acts = found.flatMap((h) => h.acts).sort((a, b) => a.height - b.height || a.event - b.event);
@@ -105,8 +118,17 @@ async function readHistory(page: string): Promise<History> {
   const activity = acts.map((a) => ({ ...a, time: times.get(a.height) ?? null }));
   const fans = [...new Set(activity.map((a) => a.fan))];
   const names = await namesOf(fans);
+  // Everyone the history shows paying (and keeping it paid), across every hub.
+  // From hub/v6 the page's own count can start below that for a page that moved
+  // (ADR-44), never above it: a count above means the history is missing someone.
+  const union = supporters(activity).length;
+  const onPage = found[0].totals.supporters;
+  if (hubVersion(found[0].hubPath) >= 6 && onPage > union) {
+    problems.push(`supporters: the page counts ${onPage}, the history finds ${union}`);
+    complete = false;
+  }
   return {
-    page, activity, supporters: supporters(activity).length, hubs: found.map((h) => h.hubPath), names,
+    page, activity, supporters: complete ? union : Math.max(union, onPage), onPage, hubs: found.map((h) => h.hubPath), names,
     check: { ok: complete, problems }, readAt: Math.floor(Date.now() / 1000),
   };
 }

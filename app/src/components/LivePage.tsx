@@ -1,11 +1,12 @@
 "use client";
 
+import { refreshPage } from "@/app/actions";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { getEma, hasUnlocked } from "@/lib/chain";
-import type { Ema } from "@/lib/views";
+import type { Ema, Goal, HubPage } from "@/lib/views";
 
 import { config, webPath } from "@/lib/config";
 import { md } from "@/lib/text";
@@ -27,10 +28,12 @@ import { useCommunity } from "./useCommunity";
 /** The page on an earlier hub version (ADR-28): not moved yet, or a goal settling there. */
 export type EarlierHub = { hubPath: string; moved: boolean; goalTitle: string };
 
-export function LivePage({ initial, hasHome, earlier = null, unread = [] }: { initial: PageCardData; hasHome: boolean; earlier?: EarlierHub | null; unread?: string[] }) {
+export function LivePage({ initial, hasHome, earlier = null, unread = [], unavailable = [] }: { initial: PageCardData; hasHome: boolean; earlier?: EarlierHub | null; unread?: string[]; unavailable?: string[] }) {
   const router = useRouter();
   const wallet = useWallet();
   const [sheet, setSheet] = useState<"tip" | "pledge" | "refund" | null>(null);
+  /** The goal a refund sheet is for: the current goal or an earlier one still holding pledges. */
+  const [refundGoal, setRefundGoal] = useState<number | null>(null);
   const [chosenLink, setPaidLink] = useState<string | null>(null);
   // A visit from gnoweb's "Unlock on Noren" button carries ?unlock=<id> and
   // opens that link's sheet, where the site checks it before the buyer pays.
@@ -53,10 +56,14 @@ export function LivePage({ initial, hasHome, earlier = null, unread = [] }: { in
   // A node can answer a block behind right after a transaction, so the page is
   // read again at once and once more after the next block.
   const reread = () => {
-    router.refresh();
+    // The server keeps a page's reads for a few seconds: expire them first so the
+    // re-render shows this transaction (read-your-own-writes), then once more a
+    // block later, when every node has it.
+    const again = () => refreshPage(initial.handle, initial.address).catch(() => undefined).finally(() => router.refresh());
+    void again();
     setRecheck((n) => n + 1);
     window.setTimeout(() => {
-      router.refresh();
+      void again();
       setRecheck((n) => n + 1);
     }, Math.round(initial.blockSeconds * 1000) + 1_500);
   };
@@ -100,7 +107,7 @@ export function LivePage({ initial, hasHome, earlier = null, unread = [] }: { in
         <article className="pubcard" aria-label={`${initial.name}'s page`}>
           <PageCard
             data={data}
-            actions={hub ? { onTip: () => setSheet("tip"), onPledge: () => setSheet("pledge"), onRefund: () => setSheet("refund"), onUnlock: (id) => setPaidLink(id), onOpenPaid: (id) => setPaidLink(id), unlocked,
+            actions={hub ? { onTip: () => setSheet("tip"), onPledge: () => setSheet("pledge"), onRefund: (id) => { setRefundGoal(id); setSheet("refund"); }, onUnlock: (id) => setPaidLink(id), onOpenPaid: (id) => setPaidLink(id), unlocked, unavailable: new Set(unavailable),
               onReact: community.react, reacted: community.reacted, onHang: community.hang, busy: community.busy,
               ...(community.isOwner ? { onPin: community.pin, onHide: community.hide, onEmaWall: community.setWall } : {}) } : {}}
             live
@@ -127,9 +134,15 @@ export function LivePage({ initial, hasHome, earlier = null, unread = [] }: { in
       {paidLink && hub?.paidLinks.some((l) => l.id === paidLink) && (
         <UnlockSheet hub={hub} link={hub.paidLinks.find((l) => l.id === paidLink)!} name={initial.name} wallet={wallet} onClose={close} onPaid={reread} />
       )}
-      {sheet === "refund" && hub?.goal && <RefundSheet hub={hub} goal={hub.goal} wallet={wallet} onClose={close} onPaid={reread} />}
+      {sheet === "refund" && hub && refundTarget(hub, refundGoal) && <RefundSheet hub={hub} goal={refundTarget(hub, refundGoal)!} wallet={wallet} onClose={close} onPaid={reread} />}
     </section>
   );
+}
+
+/** The goal a refund is for: the current goal, or an earlier one the hub still lists. */
+function refundTarget(hub: HubPage, id: number | null): Goal | null {
+  if (hub.goal && (id === null || hub.goal.id === id)) return hub.goal;
+  return hub.settling.find((g) => g.id === id) ?? null;
 }
 
 function EarlierNote({ earlier, owner }: { earlier: EarlierHub; owner: string }) {

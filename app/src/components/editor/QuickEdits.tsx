@@ -74,7 +74,7 @@ export function QuickEdits({ owner, homePath, onChange }: { owner: string; homeP
   async function act(run: () => Promise<void>, done: string) {
     setBusy(true);
     try {
-      toast("Approve in Adena, then press Close there");
+      toast("Approve in Adena. You can close its window once it says the transaction was sent.");
       await run();
       toast(done);
     } catch (e) {

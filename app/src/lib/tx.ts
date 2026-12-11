@@ -35,7 +35,7 @@ export function hubCall(caller: string, func: string, args: string[], sendUgnot 
 export type PageSettings = { unit: string; priceUgnot: number; thanks: string; listed: boolean };
 
 /**
- * The claim: register the free gno.land name (when one is chosen), deploy the
+ * The claim: register the gno.land name (when one is chosen), deploy the
  * home realm with its first content, and open the page in the hub, all in one
  * signature.
  */
@@ -45,6 +45,8 @@ export function claimMessages(args: {
   namespace: string;
   /** True when the name is new and must be registered in the same signature. */
   register: boolean;
+  /** What r/sys/namereg charges for a name (registerPriceUgnot), sent with Register. */
+  registerPriceUgnot?: number;
   content: HomeContent;
   settings: PageSettings;
   /**
@@ -53,11 +55,11 @@ export function claimMessages(args: {
    */
   withSettings?: boolean;
 }): AdenaMessage[] {
-  const { owner, namespace, register, content, settings, withSettings = true } = args;
+  const { owner, namespace, register, content, settings, withSettings = true, registerPriceUgnot = 0 } = args;
   if (register && !/^nym-[a-z]{5,13}\d{3}$/.test(namespace)) throw new Error("only nym- names can be registered here");
   const { path, files } = homeFiles(namespace, owner, content);
   const msgs: AdenaMessage[] = [];
-  if (register) msgs.push(call(owner, config.nameRegistry, "Register", [namespace]));
+  if (register) msgs.push(call(owner, config.nameRegistry, "Register", [namespace], registerPriceUgnot));
   msgs.push({
     type: "/vm.m_addpkg",
     value: { creator: owner, package: { name: "home", path, files }, send: "", max_deposit: "" },
@@ -94,8 +96,9 @@ export function tip(fan: string, page: string, ugnot: number, message: string): 
   return hubCall(fan, "Tip", [page, message], ugnot);
 }
 
-export function pledge(fan: string, page: string, ugnot: number, message: string): AdenaMessage {
-  return hubCall(fan, "Pledge", [page, message], ugnot);
+/** A pledge names its goal, so it can never land on a goal the backer did not choose (hub/v5). */
+export function pledge(fan: string, page: string, goalId: number, ugnot: number, message: string): AdenaMessage {
+  return hubCall(fan, "Pledge", [page, String(goalId), message], ugnot);
 }
 
 export function refund(fan: string, page: string, goalId: number): AdenaMessage {

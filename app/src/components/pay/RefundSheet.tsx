@@ -71,7 +71,7 @@ export function RefundSheet({ hub, goal, wallet, onClose, onPaid }: { hub: HubPa
           )}
           {account && held !== null && canRefund(goal, held) && (
             <>
-              <div className="plain">The hub holds <b>{gnot(held)} GNOT</b> of yours for this goal. It comes back in full; you pay only the network fee. You keep your supporter seal.</div>
+              <div className="plain">The hub holds <b>{gnot(held)} GNOT</b> of yours for this goal. It comes back in full; you pay only the network fee. A pledge taken back no longer counts as support, so unless you also tipped this page or bought one of its links, its 応援 seal goes with it.</div>
               <SendButton
                 phase={phase}
                 ready

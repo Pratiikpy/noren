@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { depositUgnot, feeUgnot, gasFor, storage, STORAGE } from "./costs";
-import { claimMessages, pledge, tip } from "./tx";
+import { depositUgnot, feeForGas, feeUgnot, gasFor, storage, STORAGE } from "./costs";
+import { claimMessages, hangEma, openPage, pledge, refund, tip, unlock } from "./tx";
+
+const HASH = "ab".repeat(32);
 
 const OWNER = "g15xvy5ahp06k54q3acne7z4vlsee9h6ec2yf8ey";
 const content = { name: "Hana", bio: "", avatar: "", theme: "sakura", links: "", social: "", layout: "", hidden: "" };
@@ -11,9 +13,16 @@ const settings = { unit: "matcha", priceUgnot: 1_000_000, thanks: "", listed: tr
 describe("measured costs", () => {
   it("budgets gas above every measured transaction", () => {
     expect(gasFor([tip(OWNER, OWNER, 1, "")])).toBeGreaterThan(22_933_176);
-    expect(gasFor([pledge(OWNER, OWNER, 1, "")])).toBeGreaterThan(27_284_943);
+    expect(gasFor([pledge(OWNER, OWNER, 1, 1, "")])).toBeGreaterThan(27_284_943);
     const claim = claimMessages({ owner: OWNER, namespace: "nym-hanamori001", register: true, content, settings });
     expect(gasFor(claim)).toBeGreaterThan(52_201_338);
+    // Hub v6 (ADR-41): first-time support asks hub v5, v4 and v3; a moved page's OpenPage carries.
+    expect(gasFor([tip(OWNER, OWNER, 1, "")])).toBeGreaterThan(30_773_183 * 1.4);
+    expect(gasFor([pledge(OWNER, OWNER, 1, 1, "")])).toBeGreaterThan(38_374_568 * 1.4);
+    expect(gasFor([unlock(OWNER, OWNER, "id", HASH, 1)])).toBeGreaterThan(35_764_632 * 1.35);
+    expect(gasFor([hangEma(OWNER, OWNER, "a wish")])).toBeGreaterThan(28_907_260 * 1.4);
+    expect(gasFor([refund(OWNER, OWNER, 1)])).toBeGreaterThan(22_711_939 * 1.4);
+    expect(gasFor([openPage(OWNER, settings)])).toBeGreaterThan(37_102_691 * 1.4);
   });
 
   it("budgets storage above every measured transaction", () => {
@@ -37,7 +46,7 @@ describe("measured costs", () => {
 
   it("prices at the chain's rates", () => {
     expect(depositUgnot(1_000)).toBe(100_000);
-    expect(feeUgnot([tip(OWNER, OWNER, 1, "")])).toBe(32_000);
+    expect(feeUgnot([tip(OWNER, OWNER, 1, "")])).toBe(45_000);
   });
 
   it("counts user text by UTF-8 bytes, with room for every character to be escaped", () => {
@@ -49,5 +58,14 @@ describe("measured costs", () => {
   });
   it("counts a claim's content in its source, its state and its card", () => {
     expect(storage.claim(false, "abc", "ab") - storage.claim(false)).toBe(2 * 6 + 4);
+  });
+});
+
+describe("fees at the live gas price", () => {
+  it("pays the floor while the block price is at the floor, and 1.25 times the price above it", () => {
+    expect(feeForGas(45_000_000)).toBe(45_000);
+    expect(feeForGas(45_000_000, { amount: 1, gas: 1000 })).toBe(45_000);
+    expect(feeForGas(45_000_000, { amount: 3, gas: 1000 })).toBe(168_750);
+    expect(feeForGas(45_000_000, { amount: 0, gas: 1000 })).toBe(45_000);
   });
 });

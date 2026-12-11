@@ -1,9 +1,9 @@
-// The rules of a tip, as the hub enforces them (r/hub/v4 Tip): at least
+// The rules of a tip, as the hub enforces them (r/hub/v6 Tip): at least
 // 0.01 GNOT, a one-line public message of at most 120 characters, never to
 // your own page. Checking them here lets the sheet explain a problem before
 // Adena opens, instead of after the chain refuses.
 
-import { depositUgnot, feeUgnot, storage } from "./costs";
+import { depositUgnot, feeUgnot, storage, worstDepositUgnot } from "./costs";
 import { checkLine, gnot, HUB, LIMITS, parseGnot } from "./gno";
 import { tip } from "./tx";
 
@@ -22,9 +22,19 @@ export function tipDepositUgnot(firstTime: boolean, message: string): number {
   return depositUgnot(storage.tip(firstTime, message));
 }
 
-/** The network cost a fan pays on top of the tip: the fee and the deposit. */
-export function tipCostUgnot(firstTime: boolean, message = ""): number {
+/** The network fee for one tip, in ugnot (the gas budget at the floor price). */
+export function tipFeeUgnot(): number {
+  return feeUgnot([tip("", "", 0, "")]);
+}
+
+/** What a fan usually pays on top of the tip: the fee and the deposit. */
+export function tipUsualUgnot(firstTime: boolean, message = ""): number {
   return feeUgnot([tip("", "", 0, "")]) + tipDepositUgnot(firstTime, message);
+}
+
+/** The most a fan can pay on top of the tip, if the storage index grows under it. */
+export function tipCostUgnot(firstTime: boolean, message = ""): number {
+  return feeUgnot([tip("", "", 0, "")]) + worstDepositUgnot(storage.tip(firstTime, message));
 }
 
 export type TipCheck = { ok: true; ugnot: number } | { ok: false; reason: string };

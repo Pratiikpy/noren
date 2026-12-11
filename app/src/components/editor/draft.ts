@@ -1,5 +1,5 @@
 // The editor's draft of a page, its validation, and the chain values it maps
-// to. Validation mirrors the realms (gno/p/noren/v2, gno/r/hub/v4), so the
+// to. Validation mirrors the realms (gno/p/noren/v2, gno/r/hub/v6), so the
 // editor stops what the chain would refuse before anyone signs.
 
 import {

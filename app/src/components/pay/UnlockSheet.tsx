@@ -8,7 +8,7 @@ import { linkUnchanged } from "@/lib/prechecks";
 import { useEffect, useState } from "react";
 
 import { hasUnlocked, isSupporter } from "@/lib/chain";
-import { depositUgnot, feeUgnot, storage } from "@/lib/costs";
+import { feeUgnot, storage, worstDepositUgnot } from "@/lib/costs";
 import { gnot } from "@/lib/gno";
 import { openPaidLink, paidLinkStatus } from "@/lib/paid-links";
 import { md } from "@/lib/text";
@@ -48,6 +48,7 @@ export function UnlockSheet({ hub, link, name, wallet, onClose, onPaid }: { hub:
   const isOwner = account?.address === hub.owner;
   const access: Access = isOwner ? "owner" : fetched;
   const paid = access === "paid" || access === "owner" || phase.kind === "done";
+  const undeliverable = !!deliverable && !deliverable.ready && !isOwner;
 
   useEffect(() => {
     if (!account || isOwner) return;
@@ -79,7 +80,8 @@ export function UnlockSheet({ hub, link, name, wallet, onClose, onPaid }: { hub:
     }
   }
 
-  const cost = feeUgnot([unlock("", "", "", "", 0)]) + depositUgnot(storage.unlock(newSupporter));
+  // The most it can cost on top of the price, with room for the storage index to grow.
+  const cost = feeUgnot([unlock("", "", "", "", 0)]) + worstDepositUgnot(storage.unlock(newSupporter));
   const short = account ? account.balanceUgnot < link.priceUgnot + cost : false;
 
   return (
@@ -88,7 +90,8 @@ export function UnlockSheet({ hub, link, name, wallet, onClose, onPaid }: { hub:
         <Koban face={paid ? "happy" : face} style={{ width: 80, display: "block", margin: "0 auto -2px" }} />
         <h2 className="st5">{paid ? "Unlocked" : "Unlock"} “{md(link.label)}”</h2>
         <p>{gnot(link.priceUgnot)} GNOT, once · straight to {first}&apos;s wallet</p>
-        <WalletBar wallet={wallet} what="Unlocking a link" />
+        {/* A link the site cannot deliver says so first, before anyone is asked for a wallet. */}
+        {undeliverable ? <Problem reason={deliverable?.reason ?? "This link can't open right now. Don't pay for it now."} /> : <WalletBar wallet={wallet} what="Unlocking a link" />}
         {account && access === "unknown" && <div className="plain" role="status">Checking whether this wallet already unlocked it…</div>}
         {account && access === "unreadable" && (
           <div className="warnbox" role="alert">
@@ -97,7 +100,6 @@ export function UnlockSheet({ hub, link, name, wallet, onClose, onPaid }: { hub:
           </div>
         )}
         {account && access === "none" && phase.kind !== "done" && deliverable === null && <div className="plain" role="status">Checking that this link can open…</div>}
-        {account && access === "none" && phase.kind !== "done" && deliverable && !deliverable.ready && <Problem reason={deliverable.reason ?? "This link can't open right now. Don't pay for it now."} />}
         {account && access === "none" && phase.kind !== "done" && deliverable?.ready && (
           <>
             {short ? (

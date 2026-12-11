@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { results, type TypedValue } from "./typed";
 import {
-  EMA_FIELDS, GOAL_FIELDS, PAGE_FIELDS, PAID_LINK_FIELDS, RECENT_FIELDS, STREET_FIELDS, WISH_FIELDS, toHubPage,
+  EMA_FIELDS, GOAL_FIELDS, PAGE_FIELDS, PAID_LINK_FIELDS, RECENT_FIELDS, STREET_FIELDS, TOTALS_FIELDS, WISH_FIELDS, toHubPage,
 } from "./views";
 
 const fixture = (name: string) =>
@@ -22,7 +22,7 @@ function goFields(src: string, typeName: string): string[] {
 }
 
 describe("hub views", () => {
-  const src = readFileSync(join(__dirname, "..", "..", "..", "gno", "r", "hub", "v3", "reads.gno"), "utf8");
+  const src = readFileSync(join(__dirname, "..", "..", "..", "gno", "r", "hub", "v6", "reads.gno"), "utf8");
 
   it("field lists match the Go structs", () => {
     expect([...RECENT_FIELDS]).toEqual(goFields(src, "RecentView"));
@@ -32,6 +32,7 @@ describe("hub views", () => {
     expect([...EMA_FIELDS]).toEqual(goFields(src, "EmaView"));
     expect([...PAGE_FIELDS]).toEqual(goFields(src, "PageView"));
     expect([...STREET_FIELDS]).toEqual(goFields(src, "StreetView"));
+    expect([...TOTALS_FIELDS]).toEqual(goFields(src, "TotalsView"));
   });
 
   it("decodes a real GetPage response", () => {

@@ -75,7 +75,7 @@ export function WishPanel({ owner, hub, onChanged }: { owner: string; hub: HubPa
           </button>
         </>
       )}
-      {busy && <p className="hint" role="status">When Adena says the transaction was submitted, press Close there.</p>}
+      {busy && <p className="hint" role="status">Approve in Adena. You can close its window once it says the transaction was sent.</p>}
       {error && <p className="warnbox" role="alert">{error}</p>}
     </div>
   );

@@ -25,6 +25,8 @@ export type Activity = {
   event: number;
   /** What the fan wrote with a tip, pledge or wish. */
   message: string;
+  /** The hub version the event happened on (hub/v5 is 5), when known. */
+  hub?: number;
   goal?: number;
   link?: string;
   reaction?: string;
@@ -41,8 +43,17 @@ const EVENT_KIND: Record<string, ActivityKind> = {
   React: "react",
 };
 
-/** The hub call that carries a fan's words, by event: the message is its second argument. */
-const MESSAGE_FUNC: Partial<Record<ActivityKind, string>> = { tip: "Tip", pledge: "Pledge", ema: "HangEma" };
+/**
+ * The hub call that carries the words of an event: a fan's message is the
+ * call's last argument (Pledge gained a goal number before it in hub/v5), and
+ * a goal's title is SetGoal's first.
+ */
+const MESSAGE_FUNC: Partial<Record<ActivityKind, string>> = { tip: "Tip", pledge: "Pledge", ema: "HangEma", goal: "SetGoal" };
+
+function wordsOf(kind: ActivityKind, args: string[] | null | undefined): string {
+  if (!args?.length) return "";
+  return kind === "goal" ? args[0] : args[args.length - 1];
+}
 
 function hexHash(h: string): string {
   if (/^[0-9a-f]{64}$/i.test(h)) return h.toLowerCase();
@@ -53,9 +64,16 @@ function hexHash(h: string): string {
   }
 }
 
+/** The version number of a hub path, e.g. 5 for .../hub/v5 (0 when it has none). */
+export function hubVersion(hubPath: string): number {
+  const m = /\/hub\/v(\d+)$/.exec(hubPath);
+  return m ? Number(m[1]) : 0;
+}
+
 /** Turns indexer transactions into the page's activity, oldest first. */
 export function toActivity(txs: IndexedTx[], hubPath: string, page: string): Activity[] {
   const out: Activity[] = [];
+  const hub = hubVersion(hubPath);
   for (const tx of txs) {
     const calls = tx.messages.map((m) => m.value).filter((v) => v.func);
     for (const [event, e] of tx.response.events.entries()) {
@@ -65,7 +83,8 @@ export function toActivity(txs: IndexedTx[], hubPath: string, page: string): Act
       const a = Object.fromEntries((e.attrs ?? []).map((x) => [x.key, x.value]));
       if (a.page !== page) continue;
       const func = MESSAGE_FUNC[kind];
-      const call = func ? calls.find((c) => c.func === func && c.args?.[0] === page) : undefined;
+      // SetGoal is the owner's own call and names no page; the others name the page first.
+      const call = func ? calls.find((c) => c.func === func && (kind === "goal" || c.args?.[0] === page)) : undefined;
       out.push({
         kind,
         fan: a.fan ?? calls[0]?.caller ?? page,
@@ -74,7 +93,8 @@ export function toActivity(txs: IndexedTx[], hubPath: string, page: string): Act
         time: null,
         hash: hexHash(tx.hash),
         event,
-        message: call?.args?.[1] ?? "",
+        message: wordsOf(kind, call?.args),
+        ...(hub ? { hub } : {}),
         ...(a.goal ? { goal: Number(a.goal) } : {}),
         ...(a.link ? { link: a.link } : {}),
         ...(a.kind ? { reaction: a.kind } : {}),
@@ -131,6 +151,19 @@ export type Supporter = { fan: string; firstHeight: number; firstTime: number | 
 /** Everyone who paid the page, the way the hub counts supporters: a first tip, pledge or unlock. */
 export function supporters(acts: Activity[]): Supporter[] {
   const by = new Map<string, Supporter>();
+  // Since hub/v5 a pledge taken back stops counting as support (ADR-38): a fan
+  // whose only payments there were pledges, all taken back, is not a supporter.
+  // On earlier hubs any payment counted for good.
+  const lasting = new Set<string>();
+  const held = new Map<string, number>(); // fan|hub|goal -> pledge still held, hub v5+
+  for (const a of acts) {
+    if (a.kind === "tip" || a.kind === "unlock" || (a.kind === "pledge" && (a.hub ?? 0) < 5)) lasting.add(a.fan);
+    if ((a.kind === "pledge" || a.kind === "refund") && (a.hub ?? 0) >= 5) {
+      const k = `${a.fan}|${a.hub}|${a.goal ?? 0}`;
+      held.set(k, (held.get(k) ?? 0) + (a.kind === "pledge" ? a.ugnot : -a.ugnot));
+    }
+  }
+  for (const [k, v] of held) if (v > 0) lasting.add(k.split("|")[0]);
   for (const a of acts) {
     // A refund takes the pledge back, so the supporter's total is what stayed.
     if (a.kind === "refund") {
@@ -146,7 +179,7 @@ export function supporters(acts: Activity[]): Supporter[] {
     if (!s.kinds.includes(a.kind)) s.kinds.push(a.kind);
     by.set(a.fan, s);
   }
-  return [...by.values()].sort((x, y) => y.totalUgnot - x.totalUgnot || x.firstHeight - y.firstHeight);
+  return [...by.values()].filter((s) => lasting.has(s.fan)).sort((x, y) => y.totalUgnot - x.totalUgnot || x.firstHeight - y.firstHeight);
 }
 
 function csvCell(v: string | number): string {
@@ -179,12 +212,17 @@ export type ChainTotals = { tippedUgnot: number; supporters: number; goals: { id
  * difference means the indexer is behind (or missed something), and Studio
  * says so instead of showing numbers that disagree with the chain.
  */
-export function reconcile(acts: Activity[], chain: ChainTotals): { ok: boolean; problems: string[] } {
+export function reconcile(acts: Activity[], chain: ChainTotals, hub = 0): { ok: boolean; problems: string[] } {
   const problems: string[] = [];
   const tipped = acts.filter((a) => a.kind === "tip" || a.kind === "unlock").reduce((t, a) => t + a.ugnot, 0);
   if (tipped !== chain.tippedUgnot) problems.push(`tips and unlocks: indexer ${tipped}, chain ${chain.tippedUgnot}`);
-  const fans = supporters(acts).length;
-  if (fans !== chain.supporters) problems.push(`supporters: indexer ${fans}, chain ${chain.supporters}`);
+  // From hub/v6 a page's count carries supporters from earlier hubs and leaves
+  // out fans an earlier hub already counted (ADR-40), so one hub's events
+  // cannot account for it; the money checks below still hold.
+  if (hub < 6) {
+    const fans = supporters(acts).length;
+    if (fans !== chain.supporters) problems.push(`supporters: indexer ${fans}, chain ${chain.supporters}`);
+  }
   for (const g of chain.goals) {
     const raised = acts.filter((a) => a.kind === "pledge" && a.goal === g.id).reduce((t, a) => t + a.ugnot, 0);
     const refunded = acts.filter((a) => a.kind === "refund" && a.goal === g.id).reduce((t, a) => t + a.ugnot, 0);

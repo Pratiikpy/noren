@@ -6,7 +6,7 @@
 // outcome it must produce; the run fails if any differs.
 //
 // Usage: node scripts/hostile.mjs [profile]   (default: testnet)
-// Hub: NOREN_HUB, default gno.land/r/nym-noren001/hub/v4 (the admin, site and
+// Hub: NOREN_HUB, default gno.land/r/nym-noren001/hub/v6 (the admin, site and
 // card cases are v4's; earlier hubs are covered by this script's history).
 // Keys: gnomcp's "default" (owns Noren's page, hub admin), "fan", "fan2" (an
 // unlisted page with no goal) and "fan3" (no page).
@@ -16,7 +16,7 @@
 import { refusal, startGnomcp } from "./lib/gnomcp.mjs";
 
 const profile = process.argv[2] ?? "testnet";
-const HUB = process.env.NOREN_HUB ?? "gno.land/r/nym-noren001/hub/v4";
+const HUB = process.env.NOREN_HUB ?? "gno.land/r/nym-noren001/hub/v6";
 const FAN_TEST = "g15xvy5ahp06k54q3acne7z4vlsee9h6ec2yf8ey"; // a page with an open goal and a paid link
 const NOREN = "g176nfw8ucuyrv7kpdzjqugx4zvuj8g2f8dwud5d"; // Noren's page, owned by the default key
 const NO_PAGE = "g1fkehhutgkcl8mk3lzzjqmjp245jx6nnd23gjm3"; // fan3: a wallet with no page
@@ -50,7 +50,7 @@ const cases = [
   C("fan", "Tip", [FAN_TEST, "hi\n# fake heading"], "1000000ugnot", /line breaks or control characters/, "a message that breaks the markdown"),
   C("fan", "Tip", [FAN_TEST, "x".repeat(200)], "1000000ugnot", /too long/, "an overlong message"),
   // Goals.
-  C("fan", "Pledge", [NO_PAGE, ""], "1000000ugnot", /there is no Noren page for/, "a pledge to a wallet that has no page"),
+  C("fan", "Pledge", [NO_PAGE, "1", ""], "1000000ugnot", /there is no Noren page for/, "a pledge to a wallet that has no page"),
   C("fan", "Refund", [FAN_TEST, String(goalId)], "", /refunds open only when a goal is missed, cancelled or never withdrawn/, "a refund from a goal still running"),
   C("fan", "Refund", [FAN_TEST, "99"], "", /no such goal/, "a refund from a goal that never existed"),
   C("fan", "Withdraw", [], "", /there is no Noren page for/, "a withdraw by a wallet with no page"),

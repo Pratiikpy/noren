@@ -43,9 +43,11 @@ describe("checkTip", () => {
     expect(checkTip({ ...base, message: "x".repeat(121) }).ok).toBe(false);
     expect(checkTip({ ...base, message: "あ".repeat(120) }).ok).toBe(true);
   });
-  it("refuses when the wallet cannot cover the tip and the fee", () => {
+  it("refuses when the wallet cannot cover the tip, the fee and the worst-case deposit", () => {
+    // 3 GNOT tip + 0.045 fee + 1,200 bytes of supporter record + 7,000 bytes of
+    // room for the storage index to grow (costs.ts indexGrowth), at 100 ugnot a byte.
     const r = checkTip({ ...base, balanceUgnot: 3_000_000 });
     expect(r.ok).toBe(false);
-    expect(!r.ok && r.reason).toMatch(/needs 3\.152 GNOT/);
+    expect(!r.ok && r.reason).toMatch(/needs 3\.865 GNOT/);
   });
 });

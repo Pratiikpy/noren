@@ -1,10 +1,11 @@
 "use client";
 
+import { refreshPage } from "@/app/actions";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { send, WalletError, networkName } from "@/lib/adena";
-import { balanceUgnot, getHomeFields, getHomeSource, getHubPage, isRedeployPending } from "@/lib/chain";
+import { balanceUgnot, getHomeFields, getHomeSource, getHubPage, isRedeployPending, registerPriceUgnot } from "@/lib/chain";
 import { isCurrentTemplate } from "@/lib/home-source";
 import { config } from "@/lib/config";
 import { gnot } from "@/lib/gno";
@@ -47,7 +48,7 @@ function labelsFor(plan: PublishPlan, quick: boolean): string[] {
   if (quick) return ["Signing with your quick-edit key", "Saving on chain"];
   return [
     `Switch Adena to ${networkName()}`,
-    ...(plan.register ? [`Register ${plan.register} (free)`] : []),
+    ...(plan.register ? [`Register ${plan.register}`] : []),
     plan.mode === "claim" ? "Approve your page: one signature" : plan.mode === "upgrade" ? "Approve the update: one signature" : "Approve your changes: one signature",
     plan.mode === "edit" ? "Saving on chain" : "Going live: gno.land checks new code (about a minute)",
   ];
@@ -57,6 +58,9 @@ type StepState = "todo" | "now" | "ok" | "bad";
 
 /** How long to wait for onyx's package approver to enable a new page. */
 const LIVE_TIMEOUT_MS = 180_000;
+
+/** Each step's state in words, beside the CSS marks. */
+const STEP_STATE: Record<string, string> = { todo: ", waiting", now: ", in progress", ok: ", done", bad: ", stopped" };
 
 export function PublishDialog({ plan, onClose, onDone }: { plan: PublishPlan; onClose: (sent: boolean) => void; onDone: (p: PublishPlan, o: { cardBehind: boolean }) => void }) {
   // The quick-edit key reaches only the home realm (ADR-10), so the card on
@@ -117,13 +121,17 @@ export function PublishDialog({ plan, onClose, onDone }: { plan: PublishPlan; on
         }
       } else {
         const carried = plan.carry ? carryMessages(plan.owner, plan.carry) : [];
+        // Registering a name costs what r/sys/namereg says now (free today; governance can change it).
+        const registers = plan.mode !== "edit" && !!plan.register && !resendCode;
+        const namePrice = registers ? await registerPriceUgnot() : 0;
         const messages = [
           ...(plan.mode !== "edit"
             ? claimMessages({
                 owner: plan.owner,
                 namespace: plan.namespace,
                 // A parked code is re-sent alone: the name and the hub page already exist on chain.
-                register: !!plan.register && !resendCode,
+                register: registers,
+                registerPriceUgnot: namePrice,
                 content,
                 settings,
                 withSettings: !resendCode && (plan.mode === "claim" || plan.settingsChanged),
@@ -140,7 +148,7 @@ export function PublishDialog({ plan, onClose, onDone }: { plan: PublishPlan; on
         const cardText = cardTextOf(content);
         // A claim or a move counts the card in its estimate; an edit adds its change.
         const cardBytes = plan.mode === "edit" && plan.cardChanged ? storage.card(false, cardText) : 0;
-        hash = await send(messages, { storageBytes: baseBytes + carriedBytes + cardBytes, memo: "noren publish" });
+        hash = await send(messages, { spendUgnot: namePrice, storageBytes: baseBytes + carriedBytes + cardBytes, memo: "noren publish" });
       }
       setTx(hash);
       mark(approveIndex, "ok");
@@ -155,6 +163,8 @@ export function PublishDialog({ plan, onClose, onDone }: { plan: PublishPlan; on
       setFace("happy");
       setQr(await (await import("qrcode")).toDataURL(gnowebUrl, { margin: 1, width: 168, color: { dark: "#2a2440", light: "#ffffff" } }));
       burstFrom(cat.current, 22);
+      // The page's reads are cached for a few seconds on the server: expire them so "See my page" shows this publish.
+      void refreshPage(plan.namespace, plan.owner).catch(() => undefined);
       onDone(plan, { cardBehind: useQuick && plan.cardChanged });
     } catch (e) {
       setFace("worried");
@@ -181,13 +191,17 @@ export function PublishDialog({ plan, onClose, onDone }: { plan: PublishPlan; on
         <h3 id="pubm-h">{live ? "できた! Done!" : error ? (tx ? "Sent, but not live yet" : "Nothing was sent") : plan.mode === "claim" ? "Opening your page…" : "Publishing…"}</h3>
         <ol className="steps2">
           {labels.map((l, i) => (
-            <li key={l} className={steps[i] === "todo" ? "" : steps[i]}>{l}</li>
+            <li key={l} className={steps[i] === "todo" ? "" : steps[i]} aria-current={steps[i] === "now" ? "step" : undefined}>
+              {l}
+              {/* The tick, spinner and cross are drawn in CSS; say the same in words for screen readers. */}
+              <span className="vh">{STEP_STATE[steps[i]]}</span>
+            </li>
           ))}
         </ol>
         {notice && !live && <p className="pnote" role="status"><b>{notice}</b></p>}
         {!live && !error && !tx && (
           <p className="pnote" role="status">
-            {quick ? "No wallet window this time: your quick-edit key signs this edit to your page." : "Approve in the Adena window. When it says the transaction was submitted, press Close there and your page goes live here."}
+            {quick ? "No wallet window this time: your quick-edit key signs this edit to your page." : "Approve in the Adena window. Once it says the transaction was sent, you can close it; your page goes live here."}
           </p>
         )}
         {error && (

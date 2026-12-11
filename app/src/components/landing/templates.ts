@@ -31,7 +31,7 @@ function hubOf(s: Sample): HubPage {
   return {
     owner: "", unit: s.unit, priceUgnot: GNOT, thanks: "", listed: true, openedAt: 0,
     supporters: s.supporters, tippedUgnot: 0, withdrawnUgnot: 0, reactions: s.reactions,
-    recent: [], goals: s.goal ? 1 : 0, paidLinks: [], emaCount: 0, height: NOW, emaSupportersOnly: false,
+    recent: [], goals: s.goal ? 1 : 0, paidLinks: [], emaCount: 0, height: NOW, emaSupportersOnly: false, settling: [],
     goal: s.goal
       ? {
           id: 1, title: s.goal.title, targetUgnot: s.goal.target * GNOT, raisedUgnot: s.goal.raised * GNOT,

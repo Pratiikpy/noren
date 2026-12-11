@@ -94,3 +94,47 @@ describe("history across hub versions", () => {
     await expect(history(PAGE)).rejects.toMatchObject({ status: 404 });
   });
 });
+
+// From hub/v6 a page's count starts from what earlier hubs counted (ADR-40).
+// Hubs before v6 each counted only their own supporters, so for a page that
+// moved through several, the page can show fewer than the history finds
+// (ADR-44): Studio counts the history and says what the page shows.
+describe("supporters on hub v6", () => {
+  const V6 = "gno.land/r/nym-noren001/hub/v6";
+  const V5 = "gno.land/r/nym-noren001/hub/v5";
+  const C = "g1srtfvnn0huukrnkpdsmpkp6mwesj6upds4c7tz";
+
+  beforeEach(() => {
+    process.env.NEXT_PUBLIC_HUB_PATH = V6;
+    process.env.NEXT_PUBLIC_PREVIOUS_HUB_PATHS = `${V5},${V3}`;
+    totals[V2] = null;
+  });
+
+  it("counts everyone the history finds when the page started from a smaller count", async () => {
+    txs[V3] = [tip(V3, A, 1_000_000, 100), tip(V3, B, 1_000_000, 110)];
+    txs[V5] = [tip(V5, C, 1_000_000, 200)];
+    txs[V6] = [];
+    totals[V3] = { tipped: 2_000_000, supporters: 2 };
+    totals[V5] = { tipped: 1_000_000, supporters: 1 };
+    totals[V6] = { tipped: 0, supporters: 2 }; // carried the larger earlier count
+    const { history } = await import("./history");
+    const h = await history(PAGE);
+    expect(h.supporters).toBe(3);
+    expect(h.onPage).toBe(2);
+    expect(h.check).toEqual({ ok: true, problems: [] });
+  });
+
+  it("flags a page that counts more supporters than the history holds", async () => {
+    txs[V3] = [tip(V3, A, 1_000_000, 100)];
+    txs[V5] = [];
+    txs[V6] = [];
+    totals[V3] = { tipped: 1_000_000, supporters: 1 };
+    totals[V5] = { tipped: 0, supporters: 0 };
+    totals[V6] = { tipped: 0, supporters: 2 };
+    const { history } = await import("./history");
+    const h = await history(PAGE);
+    expect(h.check.ok).toBe(false);
+    expect(h.check.problems).toContain("supporters: the page counts 2, the history finds 1");
+    expect(h.supporters).toBe(2);
+  });
+});

@@ -17,24 +17,41 @@ export const UGNOT_PER_BYTE = 100;
 export const UGNOT_PER_KILOGAS = 1;
 
 /**
- * Gas per message, the highest measured value × about 1.4. Measured: Tip
- * 12.7–22.9M, Pledge 23.9–27.3M, SetGoal 9.4M, OpenPage 10.4–10.7M,
- * Publish + OpenPage 19.7–21.0M, Register + home AddPackage + OpenPage 52.2M.
+ * Gas per message, the highest measured value × about 1.4. Measured on hub
+ * v4: Tip 12.7–22.9M, Pledge 23.9–27.3M, Publish + OpenPage 19.7–21.0M,
+ * Register + home AddPackage + OpenPage 52.2M. On hub v5 (2026-12-11): SetGoal
+ * 11.5–12.4M, OpenPage 11.9M, Tip 15.7–17.7M, Pledge 11.1–19.8M, Refund 20.6M,
+ * Unlock 15.8M, HangEma 15.9–18.3M, SetWishes 11.1M, SetPaidLink 10.8M,
+ * SetCard 10.5M, React 9.5M, CancelGoal 6.8M. On hub v6 (2026-12-11), which
+ * asks hub v5, v4 and v3 whether a new supporter was already one: a first tip
+ * 30.8M, a first pledge with a message 38.4M, a first unlock 35.8M, a
+ * visitor's wish 28.9M, a refund 22.7M, OpenPage carrying a moved page 37.1M,
+ * SetGoal 11.6M, Withdraw 8.7M (hub v5).
  */
 const GAS_PER_MESSAGE: Record<string, number> = {
-  Tip: 32_000_000,
-  Pledge: 38_000_000,
-  Refund: 30_000_000,
+  Tip: 45_000_000,
+  Pledge: 55_000_000,
+  Refund: 32_000_000,
   Withdraw: 30_000_000,
-  SetGoal: 14_000_000,
+  SetGoal: 18_000_000,
   CancelGoal: 14_000_000,
-  OpenPage: 16_000_000,
+  OpenPage: 55_000_000,
   Publish: 16_000_000,
   Register: 25_000_000,
   SetPaidLink: 20_000_000,
   RemovePaidLink: 20_000_000,
-  Unlock: 32_000_000,
+  Unlock: 50_000_000,
   SetWishes: 16_000_000,
+  HangEma: 42_000_000,
+  // Owner and community calls with no supporter lookup: React 9.5M, SetCard
+  // 10.5M, HideEma 10.7M measured on hub v5; PinEma, SetEmaWall and the home
+  // realm's SetBlocks do about as much work.
+  React: 16_000_000,
+  SetCard: 16_000_000,
+  PinEma: 16_000_000,
+  HideEma: 16_000_000,
+  SetEmaWall: 16_000_000,
+  SetBlocks: 16_000_000,
   addpkg: 35_000_000,
   /** Creating or revoking a session (auth module, no VM). */
   session: 3_000_000,
@@ -52,9 +69,26 @@ export function gasFor(messages: AdenaMessage[]): number {
   return messages.reduce((g, m) => g + (GAS_PER_MESSAGE[messageKey(m)] ?? GAS_DEFAULT), 0);
 }
 
-/** The network fee for messages, in ugnot. */
+/** The network fee for messages at the floor price, in ugnot (what Noren shows before signing). */
 export function feeUgnot(messages: AdenaMessage[]): number {
   return Math.ceil((gasFor(messages) / 1000) * UGNOT_PER_KILOGAS);
+}
+
+/** The chain's gas price: amount ugnot per gas units (auth/gasprice). */
+export type GasPrice = { amount: number; gas: number };
+
+/**
+ * The fee to offer for gasWanted. The chain admits a transaction only if its
+ * fee covers the live block price, which rises when blocks are busy, and it
+ * keeps the whole fee offered. So: the floor while the block price is at the
+ * floor, and 1.25 times the block price when it is above, which leaves room for
+ * it to rise again before the next block.
+ */
+export function feeForGas(gasWanted: number, live?: GasPrice | null): number {
+  const floor = (gasWanted / 1000) * UGNOT_PER_KILOGAS;
+  if (!live || live.gas <= 0 || live.amount <= 0) return Math.ceil(floor);
+  const atLive = (gasWanted * live.amount) / live.gas;
+  return Math.ceil(atLive > floor ? atLive * 1.25 : floor);
 }
 
 /**
@@ -67,14 +101,19 @@ export function textBytes(s: string): number {
 
 /**
  * Storage bytes each action adds, the highest measured value plus headroom.
- * Measured: a new name 2,342; a home plus its hub page 3,147–3,206; a first tip
- * 627–1,105 (both the page's and the fan's records new: 1,105); a repeat tip
- * 62–89; a goal 1,487; a supporter's first pledge to a goal 581 (the goal's
- * pledge bucket new), a later backer 125; a publish 48–67.
+ * Measured on hub v4: a new name 2,342; a home plus its hub page 3,147–3,206;
+ * a first tip 627–1,105 (both the page's and the fan's records new: 1,105); a
+ * repeat tip 62–89; a supporter's first pledge to a goal 581 (the goal's
+ * pledge bucket new), a later backer 125; a publish 48–67. On hub v5
+ * (2026-12-11, txs in DECISIONS.md ADR-39): OpenPage 3,534; a goal 1,935; a
+ * first tip 628, a repeat 62; a first reaction 491; a later wallet's wish 150;
+ * a second pledge 104, a backer's first pledge 576; SetWishes (2) 1,370;
+ * SetPaidLink 1,061; Unlock 694; the first SetCard 1,055; a refund frees 166.
+ * Any of them can also grow the storage index (indexGrowth below).
  */
 export const STORAGE = {
   register: 2_500,
-  page: 3_400,
+  page: 3_800,
   /**
    * The home realm's code. gno.land charges it to the page owner when its
    * approver enables the code, a moment after the signature, and Adena does
@@ -85,7 +124,7 @@ export const STORAGE = {
   publish: 120,
   tipFirst: 1_200,
   tipRepeat: 120,
-  goal: 1_600,
+  goal: 2_100,
   /**
    * Ema wall (hub v2 packs each chunk of 20 wishes into one string, ADR-18):
    * a wish that opens a chunk adds a tree entry; others add only their line
@@ -106,6 +145,16 @@ export const STORAGE = {
    */
   cardFirst: 1_050,
   cardRepeat: 20,
+  /**
+   * Room for gno.land's storage index growing under a write. The hub keeps its
+   * records in B+ trees, and now and then an insert starts a new tree node,
+   * which stores several KB at once. Measured on hub v5: a page's first goal
+   * stored 6,229 bytes (1,935 otherwise), a first pledge to a goal 6,113 (576),
+   * a page's first wish 5,523 (150). Every deposit cap, balance check and
+   * "at most" figure includes this, so such a write is never refused for lack
+   * of deposit and never costs more than Noren said it could.
+   */
+  indexGrowth: 7_000,
 } as const;
 
 export const storage = {
@@ -130,6 +179,8 @@ export const storage = {
   goal: (title: string) => STORAGE.goal + textBytes(title),
   /** Hanging a wish; emaCount is how many the page has had, so every 20th opens a chunk. */
   ema: (emaCount: number, text: string) => (emaCount % 20 === 0 ? STORAGE.emaNewChunk : STORAGE.emaLine) + textBytes(text),
+  /** A new wall chunk's tree entry, without its lines (a moved page's carried wishes). */
+  emaChunk: STORAGE.emaNewChunk,
   react: (firstOnPage: boolean) => (firstOnPage ? STORAGE.reactFirst : STORAGE.reactRepeat),
   /** Measured: a first list of 2 wishes stored 1,385 bytes (one struct per wish). */
   wishes: (count: number, encoded: string) => 200 + count * 600 + textBytes(encoded),
@@ -142,4 +193,9 @@ export const storage = {
 /** The deposit for a number of bytes, in ugnot. */
 export function depositUgnot(bytes: number): number {
   return bytes * UGNOT_PER_BYTE;
+}
+
+/** The most a write can lock: its estimate plus room for the storage index to grow. */
+export function worstDepositUgnot(bytes: number): number {
+  return depositUgnot(bytes + STORAGE.indexGrowth);
 }

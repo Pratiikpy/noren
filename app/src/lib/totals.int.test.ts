@@ -11,8 +11,7 @@ describe.runIf(process.env.NOREN_ONYX === "1")("hub totals on onyx", () => {
     const listed = await getWholeStreet();
     const pages = await Promise.all(listed.map((p) => getHubPage(p.owner)));
     const tippedListed = pages.reduce((s, p) => s + (p?.tippedUgnot ?? 0), 0);
-    expect(t.tippedUgnot).toBeGreaterThanOrEqual(tippedListed);
-    expect(t.supports).toBeGreaterThanOrEqual(pages.reduce((s, p) => s + (p?.supporters ?? 0), 0));
-    expect(Number.isInteger(t.pledgedUgnot) && Number.isInteger(t.wishes)).toBe(true);
+    expect(t.sentUgnot).toBeGreaterThanOrEqual(tippedListed);
+    expect(Number.isInteger(t.heldUgnot) && Number.isInteger(t.wishes)).toBe(true);
   });
 });

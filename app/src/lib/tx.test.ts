@@ -14,7 +14,7 @@ describe("claimMessages", () => {
     expect(m[1].type === "/vm.m_addpkg" && m[1].value.package.path).toBe("gno.land/r/nym-hanamori001/home");
     expect(m[2].value).toMatchObject({ func: "OpenPage", args: ["matcha", "1000000", "", "true"] });
     // The card other realms show, from the same content (hub v4).
-    expect(m[3].value).toMatchObject({ pkg_path: "gno.land/r/nym-noren001/hub/v4", func: "SetCard", args: ["Hana", "", "", "sakura", ""] });
+    expect(m[3].value).toMatchObject({ pkg_path: "gno.land/r/nym-noren001/hub/v6", func: "SetCard", args: ["Hana", "", "", "sakura", ""] });
   });
 
   it("deploys under an owned name without registering again", () => {

@@ -132,8 +132,11 @@ export default function Home() {
         </div>
         <div className="vis" style={{ minHeight: 360 }}>
           <span className="sample-tag" style={{ position: "absolute", left: "2%", top: 0, zIndex: 3 }}>Example</span>
-          <div aria-hidden="true"><GoalDemo raised={62} target={100} backers={23} days={12} /></div>
-          <div className="tagp" aria-hidden="true" style={{ right: "4%", bottom: "12%" }}><Icon name="check" />Missed? Everyone can claim a refund</div>
+          {/* The refund pill hangs off the goal card itself, so it stays on it at every width. */}
+          <div className="goal-anchor" aria-hidden="true">
+            <GoalDemo raised={62} target={100} backers={23} days={12} />
+            <div className="tagp"><Icon name="check" />Missed? Everyone can claim a refund</div>
+          </div>
         </div>
       </div></section>
 
@@ -204,7 +207,7 @@ export default function Home() {
               <span>Register a nym name</span><b>no fee</b>
               <span>Open your page with a new name (network fee + storage deposit, the name&apos;s included)</span><b>from ≈ 1.6 GNOT</b>
               <span>…or with a gno.land name you already have</span><b>from ≈ 1.3 GNOT</b>
-              <span>A tip, a wall wish or a reaction (network fee)</span><b>≈ 0.03 GNOT</b>
+              <span>A tip, a wall wish or a reaction (network fee)</span><b>up to ≈ 0.05 GNOT</b>
             </div>
             <p style={{ marginTop: 12 }}>A longer bio or more links add a little storage. Visitors pay the network fee for their own tips and wishes; a fan&apos;s first tip on a page also stores their supporter record, a one-time deposit of about 0.12 GNOT. These are upper estimates measured on the gno.land testnet; the wallet charges only what is used.</p>
           </div>

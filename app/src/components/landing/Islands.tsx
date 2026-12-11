@@ -137,7 +137,7 @@ export function Gallery() {
           <div className="phone"><div className="screen"><div className="notch" /><div className="scroll" inert><WhenNear minHeight={480}><PageCard data={t.data} /></WhenNear></div></div></div>
           <b>{t.label}</b>
           <small>an example page, like {t.data.name}&apos;s</small>
-          <Link className="btn sm" href={`/make?theme=${t.theme}`} aria-label={`Use the ${t.label} curtain`}>Use this curtain</Link>
+          <Link className="btn sm" href={`/make?theme=${t.theme}`} aria-label={`Use this curtain: ${t.label}`}>Use this curtain</Link>
         </div>
       ))}
     </div>

@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from "react";
 import { isSupporter, pledgeOf } from "@/lib/chain";
 import { storage } from "@/lib/costs";
 import { gnot, LIMITS, decimalInput } from "@/lib/gno";
-import { checkPledge, pledgeCostUgnot } from "@/lib/goals";
+import { checkPledge, pledgeCostUgnot, pledgeUsualUgnot } from "@/lib/goals";
 import { md } from "@/lib/text";
 import { pledge } from "@/lib/tx";
 import type { Goal, HubPage } from "@/lib/views";
@@ -106,16 +106,16 @@ export function PledgeSheet({
               {check && !check.ok && <Problem reason={check.reason} />}
               {check?.ok && (
                 <div className="plain">
-                  The hub holds <b>{gnot(check.ugnot)} GNOT</b> for this goal. All or nothing: reached, it goes to {name}; missed or cancelled, you take it back. Network fee and storage ≈ {gnot(pledgeCostUgnot(known.newSupporter, known.firstPledge, msg))} GNOT.
+                  The hub holds <b>{gnot(check.ugnot)} GNOT</b> for this goal. All or nothing: reached, it goes to {name}; missed or cancelled, you take it back. Network fee and storage usually about {gnot(pledgeUsualUgnot(known.newSupporter, known.firstPledge, msg))} GNOT; at most {gnot(check.ugnot + pledgeCostUgnot(known.newSupporter, known.firstPledge, msg))} GNOT leaves your wallet in all.
                 </div>
               )}
               <SendButton
                 phase={phase}
                 ready={!!check?.ok}
                 label={check?.ok ? `Pledge ${gnot(check.ugnot)} GNOT` : "Pledge"}
-                onSend={() => check?.ok && account && void pay([pledge(account.address, hub.owner, check.ugnot, msg)], { spendUgnot: check.ugnot, storageBytes: storage.pledge(known.newSupporter, known.firstPledge, msg), memo: "noren pledge", precheck: () => goalTakesPledges(hub.owner, goal.id), shownUgnot: check.ugnot })}
+                onSend={() => check?.ok && account && void pay([pledge(account.address, hub.owner, goal.id, check.ugnot, msg)], { spendUgnot: check.ugnot, storageBytes: storage.pledge(known.newSupporter, known.firstPledge, msg), memo: "noren pledge", precheck: () => goalTakesPledges(hub.owner, goal.id), shownUgnot: check.ugnot })}
               />
-              <div className="rules">Backers wear {first}&apos;s 応援 seal too. The goal shows its number of backers and its largest pledge, so everyone sees how it was funded.</div>
+              <div className="rules">Backers wear {first}&apos;s 応援 seal while their pledge stands. The goal shows its number of backers and its largest pledge, so everyone sees how it was funded.</div>
             </>
           )}
         </div>

@@ -19,8 +19,8 @@
 import type { SessionAccountInfo } from "@gnolang/gno-js-client";
 import type { Tx } from "@gnolang/tm2-js-client";
 
-import { chainRead, provider } from "./chain";
-import { depositUgnot, UGNOT_PER_KILOGAS } from "./costs";
+import { chainRead, liveGasPrice, provider } from "./chain";
+import { depositUgnot, feeForGas } from "./costs";
 import { clearSlot, promotePending, readSlot, sealPending, unseal, type StoredSession } from "./session-store";
 
 /**
@@ -135,12 +135,36 @@ export function budgetOf(s: Pick<SessionAccountInfo, "spend_limit" | "spend_used
   return { spent, left: Math.max(0, limit - spent), resetsAt: fresh ? nowSeconds + period : reset + period };
 }
 
-/** The latest block's time, which is what expiry and the spend period are measured in. */
+/**
+ * The latest block's time, which is what expiry and the spend period are
+ * measured in. Never this computer's clock: a wrong clock would mark a live
+ * key expired, or an expired one live.
+ */
 async function chainNow(): Promise<number> {
   const st = await chainRead((p) => p.getStatus());
   const t = Date.parse(st.sync_info.latest_block_time);
-  return Number.isFinite(t) ? Math.floor(t / 1000) : Math.floor(Date.now() / 1000);
+  if (!Number.isFinite(t)) throw new Error("gno.land did not say what time it is");
+  return Math.floor(t / 1000);
 }
+
+/**
+ * The chain's record of this browser's session, read twice before deciding it
+ * is gone: a node a block behind can answer without a session that exists, and
+ * forgetting the key then would make the owner approve quick edits again.
+ */
+async function liveSession(master: string, address: string): Promise<{ list: SessionAccountInfo[]; now: number; live: SessionAccountInfo | undefined }> {
+  let [list, now] = await Promise.all([chainRead((p) => p.getSessions(master)), chainNow()]);
+  let live = list.find((s) => s.address === address);
+  if (!live) {
+    await new Promise((r) => setTimeout(r, 1_500));
+    [list, now] = await Promise.all([chainRead((p) => p.getSessions(master)), chainNow()]);
+    live = list.find((s) => s.address === address);
+  }
+  return { list, now, live };
+}
+
+/** Said when a network error leaves it unknown whether an edit reached the chain. */
+const UNKNOWN_OUTCOME = "Noren couldn't confirm whether this edit reached gno.land. Reload the page to see if it changed before trying again.";
 
 /** The session_key value for a session listed by the chain (its JSON pubkey is the raw key). */
 function pubKeyOf(s: SessionAccountInfo): string {
@@ -179,8 +203,7 @@ function stale(row: StoredSession, live: SessionAccountInfo | undefined, homePat
 export async function sessionStatus(master: string, homePath: string): Promise<SessionStatus> {
   const row = await readSlot(master);
   if (!row) return { kind: "off" };
-  const [list, now] = await Promise.all([chainRead((p) => p.getSessions(master)), chainNow()]);
-  const live = list.find((s) => s.address === row.address);
+  const { now, live } = await liveSession(master, row.address);
   if (stale(row, live, homePath, now) || !live) {
     await clearSlot(master);
     return { kind: "gone" };
@@ -297,14 +320,13 @@ export async function sendWithSession(
 ): Promise<string> {
   const row = await readSlot(master);
   if (!row) throw new SessionError("gone", "Quick edits aren't on in this browser, so this edit goes through Adena.");
-  let list: SessionAccountInfo[];
   let now: number;
+  let live: SessionAccountInfo | undefined;
   try {
-    [list, now] = await Promise.all([chainRead((p) => p.getSessions(master)), chainNow()]);
+    ({ now, live } = await liveSession(master, row.address));
   } catch {
-    throw new SessionError("failed", "Couldn't reach gno.land. Nothing was saved; try again in a moment.");
+    throw new SessionError("failed", "Couldn't reach gno.land. Nothing was sent; try again in a moment.");
   }
-  const live = list.find((s) => s.address === row.address);
   const why = stale(row, live, homePath, now);
   if (why || !live) {
     await clearSlot(master);
@@ -328,12 +350,13 @@ export async function sendWithSession(
     wallet.connect(prov);
     const signOpts = { accountNumber: String(live.account_number ?? "0"), sequence: String(live.sequence ?? "0") };
     const deposit = depositUgnot(opts.storageBytes);
+    const price = await liveGasPrice();
     const build = (gas: number): Tx => ({
       messages: calls.map((c) => ({
         type_url: "/vm.m_call",
         value: MsgCall.encode({ caller: master, send: "", max_deposit: deposit > 0 ? `${deposit}ugnot` : "", pkg_path: homePath, func: c.func, args: c.args }).finish(),
       })),
-      fee: { gas_wanted: BigInt(gas), gas_fee: `${Math.ceil((gas / 1000) * UGNOT_PER_KILOGAS)}ugnot` },
+      fee: { gas_wanted: BigInt(gas), gas_fee: `${feeForGas(gas, price)}ugnot` },
       memo: opts.memo ?? "noren quick edit",
       signatures: [],
     });
@@ -349,7 +372,7 @@ export async function sendWithSession(
     } catch (e) {
       throw await settle(master, classify(e, tm2));
     }
-    const fee = Math.ceil((gas / 1000) * UGNOT_PER_KILOGAS);
+    const fee = feeForGas(gas, price);
     if (fee + deposit > budgetOf(live, now).left) {
       throw new SessionError("budget", "Today's quick-edit budget is used up, so this edit goes through Adena.");
     }
@@ -360,7 +383,11 @@ export async function sendWithSession(
     } catch (e) {
       // A network error after the node took the transaction: check the chain
       // before saying nothing was saved, so a retry does not publish twice.
-      if (!(e instanceof tm2.TM2Error) && opts.landed && (await opts.landed().catch(() => false))) return txHash(tx, tm2, sha256);
+      if (!(e instanceof tm2.TM2Error)) {
+        if (opts.landed && (await opts.landed().catch(() => false))) return txHash(tx, tm2, sha256);
+        // The node may have taken it: never say nothing was saved when that isn't known.
+        throw new SessionError("failed", UNKNOWN_OUTCOME);
+      }
       throw await settle(master, classify(e, tm2));
     }
   } finally {

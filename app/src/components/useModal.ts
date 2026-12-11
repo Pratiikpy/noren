@@ -46,7 +46,17 @@ export function useModal(box: RefObject<HTMLElement | null>, opts: { onClose: ()
       }
     };
     document.addEventListener("keydown", onKey);
+    // When the control that had focus disappears (Connect turns into the
+    // wallet line, Send into the receipt, an error replaces a form), browsers
+    // drop focus to the page body without an event. Bring it back to the
+    // dialog, which announces its name, instead of losing the reader's place.
+    const keep = new MutationObserver(() => {
+      const el = box.current;
+      if (el && el.isConnected && (document.activeElement === document.body || document.activeElement === null)) el.focus({ preventScroll: true });
+    });
+    if (box.current) keep.observe(box.current, { childList: true, subtree: true });
     return () => {
+      keep.disconnect();
       document.removeEventListener("keydown", onKey);
       if (opener && document.contains(opener)) opener.focus();
     };

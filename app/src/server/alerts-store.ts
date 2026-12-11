@@ -53,14 +53,19 @@ function parseKinds(raw: string): AlertKind[] {
 
 function fromRow(r: Row): AlertSettings {
   let discord: string | null = null;
+  let problem = r.problem;
   if (r.d_iv && r.d_ciphertext && r.d_tag) {
     try {
       discord = open(key(), { iv: r.d_iv, ciphertext: r.d_ciphertext, tag: r.d_tag }, aad(r.page));
-    } catch {
-      discord = null; // a changed server key: the owner adds the webhook again
+    } catch (e) {
+      // A changed server key: the webhook can't be opened, so Discord alerts
+      // stop. Say so in Studio instead of dropping it without a word.
+      console.error("alerts: a Discord webhook could not be opened", r.page, e instanceof Error ? e.message : e);
+      discord = null;
+      problem ??= "Your Discord channel can't be reached from this Noren server any more. Connect it again in Studio.";
     }
   }
-  return { page: r.page, kinds: parseKinds(r.kinds), discord, telegramChat: r.tg_chat, problem: r.problem };
+  return { page: r.page, kinds: parseKinds(r.kinds), discord, telegramChat: r.tg_chat, problem };
 }
 
 export function getSettings(page: string): AlertSettings | null {

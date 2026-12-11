@@ -8,7 +8,7 @@ import { config } from "./config";
 import { isAddress, isNymName, REACTIONS } from "./gno";
 import { homePath } from "./home-source";
 import { results, type Decoded, type TypedValue } from "./typed";
-import { toEma, toGoal, toHubPage, toStreetPage, type Ema, type Goal, type HubPage, type StreetPage } from "./views";
+import { toEma, toGoal, toHubPage, toStreetPage, toTotals, type Ema, type Goal, type HubPage, type StreetPage } from "./views";
 
 // The public RPC sometimes hangs a call for about 85 s before its gateway
 // answers 502, and answers 502 at once under bursts. The client library has no
@@ -65,21 +65,53 @@ type JsonRpcRequest = { jsonrpc: "2.0"; id: number | string; method: string; par
  * deadline (the library's own client has none), and no version handshake
  * first: the node's /status call is the one most often left hanging.
  */
+/** How long an endpoint that failed is left out when others are available. */
+const REST_MS = 30_000;
+
+/**
+ * The RPC endpoints reads may use. Requests take turns among the endpoints
+ * that are not resting, so a hedged second send goes to another one when
+ * there is another; an endpoint that times out or answers with a gateway error
+ * rests for REST_MS. With one endpoint nothing changes. (On onyx today, both
+ * public names resolve to the same load balancer, so a second name adds no
+ * independence; a mainnet operator can list a second provider.)
+ */
+export class RpcPool {
+  private turn = 0;
+  private readonly restUntil = new Map<string, number>();
+  constructor(readonly urls: string[], private readonly now: () => number = Date.now) {
+    if (urls.length === 0) throw new Error("no RPC endpoint configured");
+  }
+  pick(): string {
+    const t = this.now();
+    const ready = this.urls.filter((u) => (this.restUntil.get(u) ?? 0) <= t);
+    const from = ready.length ? ready : this.urls;
+    return from[this.turn++ % from.length];
+  }
+  rest(url: string): void {
+    if (this.urls.length > 1) this.restUntil.set(url, this.now() + REST_MS);
+  }
+}
+
+const pool = new RpcPool(config.rpcUrls);
+
 class BoundedHttpClient {
-  constructor(private readonly url: string) {}
   async execute(request: JsonRpcRequest): Promise<unknown> {
+    const url = pool.pick();
     let res: Response;
     try {
-      res = await fetch(this.url, {
+      res = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(request),
         signal: AbortSignal.timeout(READ_TIMEOUT_MS),
       });
     } catch (e) {
+      pool.rest(url);
       if (e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError")) throw new ChainTimeout();
       throw e;
     }
+    if (res.status >= 500) pool.rest(url);
     if (res.status >= 400) throw new Error(`Bad status on response: ${res.status}`);
     const body = (await res.json()) as { error?: unknown };
     if (body.error) throw new Error(JSON.stringify(body.error));
@@ -96,7 +128,7 @@ export function provider(): Promise<GnoJSONRPCProvider> {
     // so a page that never reads the chain from the browser never downloads it.
     const created = Promise.all([import("@gnolang/gno-js-client"), import("@gnolang/tm2-js-client")]).then(
       async ([{ GnoJSONRPCProvider }, { Tm2Client }]) => {
-        const client = await Tm2Client.create(new BoundedHttpClient(config.rpcUrl) as unknown as Parameters<typeof Tm2Client.create>[0]);
+        const client = await Tm2Client.create(new BoundedHttpClient() as unknown as Parameters<typeof Tm2Client.create>[0]);
         return new (GnoJSONRPCProvider as unknown as new (c: typeof client) => GnoJSONRPCProvider)(client);
       },
     );
@@ -163,6 +195,20 @@ export async function chainRead<T>(call: (p: GnoJSONRPCProvider) => Promise<T>):
   }
 }
 
+/**
+ * The chain's live block gas price in ugnot, or null when it cannot be read
+ * (the caller then pays the floor price, which every live chain accepts while
+ * blocks are not busy).
+ */
+export async function liveGasPrice(): Promise<{ amount: number; gas: number } | null> {
+  try {
+    const p = await chainRead((c) => c.getGasPrice());
+    return p && p.denom === "ugnot" ? { amount: p.amount, gas: p.gas } : null;
+  } catch {
+    return null;
+  }
+}
+
 async function evalJSON(pkg: string, expr: string): Promise<Decoded[]> {
   const raw = await chainRead((p) => p.evaluateExpressionJSON(pkg, expr));
   return results(raw as unknown as { results?: TypedValue[] });
@@ -215,7 +261,12 @@ export async function getPreviousHubPages(owner: string): Promise<{ hubPath: str
 }
 
 export async function getEma(owner: string, count = 30): Promise<Ema[]> {
-  const [list] = await evalJSON(config.hubPath, `Ema(${arg(owner)}, ${Math.max(1, Math.min(100, count))})`);
+  return getEmaAt(config.hubPath, owner, count);
+}
+
+/** A page's wall on one particular hub version. */
+export async function getEmaAt(hubPath: string, owner: string, count = 30): Promise<Ema[]> {
+  const [list] = await evalJSON(hubPath, `Ema(${arg(owner)}, ${Math.max(1, Math.min(100, count))})`);
   return Array.isArray(list) ? list.map(toEma) : [];
 }
 
@@ -271,6 +322,18 @@ export function nameOf(addr: string): Promise<string> {
 /** Drops a cached name, after a transaction that registered one. */
 export function forgetName(addr: string): void {
   names.delete(addr);
+}
+
+/**
+ * What registering a gno.land name costs, in ugnot. r/sys/namereg keeps it in
+ * an unexported variable that gno.land's governance can change (0 today);
+ * Register refuses any other amount, so the claim sends exactly this.
+ */
+export async function registerPriceUgnot(): Promise<number> {
+  const [price] = await evalJSON(config.nameRegistry, "registerPrice");
+  const n = typeof price === "number" ? price : Number(price);
+  if (!Number.isSafeInteger(n) || n < 0) throw new Error("unexpected name price");
+  return n;
 }
 
 /**
@@ -486,21 +549,77 @@ export async function getGoal(page: string, id: number, hubPath = config.hubPath
   return ok === true ? toGoal(view) : null;
 }
 
-export type HubTotals = { pages: number; tippedUgnot: number; supports: number; pledgedUgnot: number; wishes: number };
+export type HubTotals = { pages: number; sentUgnot: number; heldUgnot: number; wishes: number };
+
+/** Owners checked against the current hub per read, so one query stays small. */
+const OWNER_CHUNK = 150;
+
+/** An earlier hub's page owners, comma-joined (every hub version keeps the same pages tree). */
+const OWNERS_EXPR =
+  'func() string { owners := ""; st.pages.Iterate("", "", func(k string, _ any) bool { if owners != "" { owners += "," }; owners += k; return false }); return owners }()';
+
+/** Sums for hubs before v5, which keep no running totals: forwarded, held for goals, wishes. */
+const LEGACY_SUMS_EXPR =
+  "func() []int64 { var sent, held, wishes int64; " +
+  'st.pages.Iterate("", "", func(_ string, v any) bool { p := v.(*page); sent += p.tipped + p.withdrawn; wishes += int64(p.emaSeq); ' +
+  "for _, g := range p.goals { if g.state != goalWithdrawn { held += g.raised - g.refunded } }; return false }); " +
+  "return []int64{sent, held, wishes} }()";
 
 /**
- * Hub-wide totals, summed on chain by a read-only evaluation of the hub's own
- * state (no hub function exports them yet; a query's gas limit bounds how
- * many pages this can sum, so a later hub version should keep running totals).
- * supports counts each wallet once per page it supported.
+ * What an earlier hub holds: its page owners, the GNOT it forwarded (tips,
+ * paid links and withdrawn goals), the pledges it still holds, and its
+ * wishes. hub/v5 and later report running totals; older hubs are summed in
+ * one read-only evaluation, and they stop growing once their owners move.
+ */
+async function earlierHubTotals(hubPath: string): Promise<{ owners: string[]; sent: number; held: number; wishes: number }> {
+  let ownerList: Decoded;
+  try {
+    [ownerList] = await evalJSON(hubPath, OWNERS_EXPR);
+  } catch (e) {
+    if (isMissingPackage(e)) return { owners: [], sent: 0, held: 0, wishes: 0 };
+    throw e;
+  }
+  const owners = typeof ownerList === "string" && ownerList ? ownerList.split(",") : [];
+  if (owners.some((o) => !isAddress(o))) throw new Error(`unexpected owners from ${hubPath}`);
+  try {
+    const [t] = await evalJSON(hubPath, "Totals()");
+    const v = toTotals(t);
+    return { owners, sent: v.sentUgnot, held: v.heldUgnot, wishes: v.wishes };
+  } catch (e) {
+    if (!isNotDeclared(e)) throw e;
+  }
+  const [sums] = await evalJSON(hubPath, LEGACY_SUMS_EXPR);
+  const n = Array.isArray(sums) ? sums.map((x) => (typeof x === "number" ? x : Number(x))) : [];
+  if (n.length !== 3 || n.some((x) => !Number.isFinite(x))) throw new Error(`unexpected totals from ${hubPath}`);
+  return { owners, sent: n[0], held: n[1], wishes: n[2] };
+}
+
+/** How many of owners have no page on the current hub. */
+async function notOnCurrentHub(owners: string[]): Promise<number> {
+  let count = 0;
+  for (let i = 0; i < owners.length; i += OWNER_CHUNK) {
+    const chunk = owners.slice(i, i + OWNER_CHUNK).map((o) => `"${o}"`).join(", ");
+    const [n] = await evalJSON(config.hubPath, `func() int { n := 0; for _, o := range []string{${chunk}} { if getPage(o) == nil { n++ } }; return n }()`);
+    if (typeof n !== "number") throw new Error("unexpected owner check");
+    count += n;
+  }
+  return count;
+}
+
+/**
+ * Totals across every Noren hub version: pages open (each owner once, on
+ * whichever hub), GNOT forwarded to owners, pledges held for goals now, and
+ * wishes hung. The current hub reports its own running totals (Totals).
  */
 export async function getHubTotals(): Promise<HubTotals> {
-  const expr =
-    "func() []int64 { var pages, tipped, supporters, raised, wishes int64; " +
-    "st.pages.Iterate(\"\", \"\", func(_ string, v any) bool { p := v.(*page); pages++; tipped += p.tipped; supporters += int64(p.supporters); wishes += int64(p.emaSeq); for _, g := range p.goals { raised += g.raised - g.refunded }; return false }); " +
-    "return []int64{pages, tipped, supporters, raised, wishes} }()";
-  const [list] = await evalJSON(config.hubPath, expr);
-  const n = Array.isArray(list) ? list.map((x) => (typeof x === "number" ? x : Number(x))) : [];
-  if (n.length !== 5 || n.some((x) => !Number.isFinite(x))) throw new Error("unexpected hub totals");
-  return { pages: n[0], tippedUgnot: n[1], supports: n[2], pledgedUgnot: n[3], wishes: n[4] };
+  const [[cur], earlier] = await Promise.all([evalJSON(config.hubPath, "Totals()"), Promise.all(config.previousHubPaths.map(earlierHubTotals))]);
+  const t = toTotals(cur);
+  const owners = [...new Set(earlier.flatMap((h) => h.owners))];
+  const elsewhere = owners.length ? await notOnCurrentHub(owners) : 0;
+  return {
+    pages: t.pages + elsewhere,
+    sentUgnot: t.sentUgnot + earlier.reduce((s, h) => s + h.sent, 0),
+    heldUgnot: t.heldUgnot + earlier.reduce((s, h) => s + h.held, 0),
+    wishes: t.wishes + earlier.reduce((s, h) => s + h.wishes, 0),
+  };
 }

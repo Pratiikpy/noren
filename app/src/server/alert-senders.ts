@@ -1,6 +1,7 @@
 import "server-only";
 
 import { DISCORD_WEBHOOK } from "@/lib/discord";
+import { ServiceError } from "./errors";
 
 // Delivering an alert to Discord (an owner's own channel webhook) or Telegram
 // (the Noren bot, NOREN_TELEGRAM_BOT_TOKEN). Each answer is sorted into: sent,
@@ -78,11 +79,16 @@ export async function sendTelegram(chat: string, text: string): Promise<SendResu
 
 let botName: string | null = null;
 
-/** The bot's @username, for the t.me link; null when Telegram isn't set up. */
+/**
+ * The bot's @username, for the t.me link; null when Telegram isn't set up on
+ * this server. A Telegram that doesn't answer throws instead, so a passing
+ * outage is never shown to the owner as "not set up".
+ */
 export async function telegramBotName(): Promise<string | null> {
   if (!telegramReady()) return null;
   if (botName) return botName;
-  const a = await telegram<{ username?: string }>("getMe", {}).catch(() => null);
-  botName = a?.ok && a.result?.username ? a.result.username : null;
+  const a = await telegram<{ username?: string }>("getMe", {});
+  if (!a?.ok || !a.result?.username) throw new ServiceError(502, "Telegram didn't answer just now. Try again in a moment.");
+  botName = a.result.username;
   return botName;
 }

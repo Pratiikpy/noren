@@ -10,8 +10,8 @@ import { useEffect, useState } from "react";
 
 import { send, WalletError } from "@/lib/adena";
 import { chainHeight, getEma, isSupporter, reactedKinds } from "@/lib/chain";
-import { storage } from "@/lib/costs";
-import { checkLine, LIMITS } from "@/lib/gno";
+import { depositUgnot, feeUgnot, storage } from "@/lib/costs";
+import { checkLine, gnot, LIMITS } from "@/lib/gno";
 import { hangEma, hideEma, pinEma, react, setEmaWall, type AdenaMessage } from "@/lib/tx";
 import type { useWallet } from "@/lib/use-wallet";
 import type { HubPage } from "@/lib/views";
@@ -57,7 +57,7 @@ export function useCommunity(hub: HubPage | null, wallet: Wallet, reread: () => 
   async function who(): Promise<string | null> {
     if (wallet.state.status === "connected") return wallet.state.account.address;
     if (wallet.state.status === "missing") {
-      toast("This needs Adena, the gno.land wallet: adena.app", "worried");
+      toast("Reactions and wishes are signed with Adena, the gno.land wallet.", "worried", { href: "https://adena.app", label: "Get Adena" });
       return null;
     }
     try {
@@ -85,7 +85,9 @@ export function useCommunity(hub: HubPage | null, wallet: Wallet, reread: () => 
       return false;
     }
     setBusy(key);
-    toast("Approve in Adena, then press Close there");
+    // Each is a small transaction: say what it costs before Adena opens.
+    const cost = feeUgnot(plan.messages) + depositUgnot(plan.storageBytes);
+    toast(`Approve in Adena: about ${gnot(cost)} GNOT to gno.land for the network fee and storage. You can close Adena once it says the transaction was sent.`);
     try {
       await send(plan.messages, { storageBytes: plan.storageBytes, memo: "noren" });
       toast(done);

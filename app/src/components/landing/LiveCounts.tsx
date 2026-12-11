@@ -1,5 +1,5 @@
-// The landing's live numbers (F23): read from the Noren hub on chain, summed
-// by the hub's own state (getHubTotals), refreshed every few minutes. A failed
+// The landing's live numbers (F23): the Noren hub's own running totals on
+// chain, plus what earlier hub versions hold (getHubTotals), refreshed every few minutes. A failed
 // read is not cached and the band says so, rather than showing made-up
 // numbers or vanishing without a trace. The figures are read per visit, never
 // while building, so a slow chain cannot fail a build.
@@ -37,8 +37,8 @@ function Band({ children }: { children: React.ReactNode }) {
 
 const CARDS = [
   { label: "Pages open", note: "each in its owner's own realm" },
-  { label: "Sent to creators", note: "tips and paid links, 0% taken", acc: "#4a6fa8" },
-  { label: "Pledged to goals", note: "held for goals, after refunds", acc: "#5f8a4a" },
+  { label: "Sent to creators", note: "tips, paid links and funded goals, 0% taken", acc: "#4a6fa8" },
+  { label: "Held for goals", note: "pledges waiting on their goals", acc: "#5f8a4a" },
   { label: "Wishes hung", note: "on ema walls", acc: "var(--kin)" },
 ];
 
@@ -72,9 +72,9 @@ export async function LiveCounts() {
     <Band>
       <div className="stats">
         <div className="stat"><small>Pages open</small><b>{t.pages}</b><em>each in its owner&apos;s own realm</em></div>
-        <div className="stat" style={{ ["--acc" as string]: "#4a6fa8" }}><small>Sent to creators</small><b>{gnot(t.tippedUgnot)} <span className="u">GNOT</span></b><em>tips and paid links, 0% taken</em></div>
-        <div className="stat" style={{ ["--acc" as string]: "#5f8a4a" }}><small>Pledged to goals</small><b>{gnot(t.pledgedUgnot)} <span className="u">GNOT</span></b><em>held for goals, after refunds</em></div>
-        <div className="stat" style={{ ["--acc" as string]: "var(--kin)" }}><small>Wishes hung</small><b>{t.wishes}</b><em>{t.supports} supporter seal{t.supports === 1 ? "" : "s"} given</em></div>
+        <div className="stat" style={{ ["--acc" as string]: "#4a6fa8" }}><small>Sent to creators</small><b>{gnot(t.sentUgnot)} <span className="u">GNOT</span></b><em>tips, paid links and funded goals, 0% taken</em></div>
+        <div className="stat" style={{ ["--acc" as string]: "#5f8a4a" }}><small>Held for goals</small><b>{gnot(t.heldUgnot)} <span className="u">GNOT</span></b><em>pledges waiting on their goals</em></div>
+        <div className="stat" style={{ ["--acc" as string]: "var(--kin)" }}><small>Wishes hung</small><b>{t.wishes}</b><em>on ema walls</em></div>
       </div>
     </Band>
   );

@@ -59,6 +59,8 @@ export type PageCardActions = {
   /** An action in flight, e.g. "react:sakura" or "hide:4", to disable its button. */
   busy?: string | null;
   unlocked?: Set<string>;
+  /** Paid links this Noren site cannot deliver yet (its server holds no address for them). */
+  unavailable?: Set<string>;
   reacted?: Set<string>;
 };
 
@@ -199,11 +201,12 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
 
         {hub?.paidLinks.map((l) => {
           const open = actions.unlocked?.has(l.id);
+          const off = !open && actions.unavailable?.has(l.id);
           return (
-            <button key={l.id} className="row" type="button" onClick={() => (open ? actions.onOpenPaid?.(l.id) : actions.onUnlock?.(l.id))}>
+            <button key={l.id} className={`row${off ? " off" : ""}`} type="button" onClick={() => (open ? actions.onOpenPaid?.(l.id) : actions.onUnlock?.(l.id))}>
               <span className="tl"><Icon name={open ? "unlock" : "lock"} /></span>
               <span className="t">{md(l.label)}</span>
-              {open ? <span className="tag ok">unlocked</span> : <span className="tag"><Icon name="lock" />{gnot(l.priceUgnot)} GNOT</span>}
+              {open ? <span className="tag ok">unlocked</span> : off ? <span className="tag">not available yet</span> : <span className="tag"><Icon name="lock" />{gnot(l.priceUgnot)} GNOT</span>}
             </button>
           );
         })}
@@ -233,6 +236,23 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
           </div>
         )}
 
+        {/* Earlier goals whose backers have not taken their pledges back yet (hub/v5). */}
+        {hub && !hidden.has("goal") && hub.settling.map((g) => (
+          <div className="box" key={`settling-${g.id}`}>
+            <BoxTag className="bh">{md(g.title)} <span>earlier goal</span></BoxTag>
+            <span className="bar"><i style={{ width: `${Math.min(100, Math.round((g.raisedUgnot / Math.max(1, g.targetUgnot)) * 100))}%` }} /></span>
+            <small>
+              <span><b>{gnot(g.raisedUgnot)}</b> / {gnot(g.targetUgnot)} GNOT</span>
+              <span className={`gst ${g.status}`}>{goalState(g, data.height, data.blockSeconds)}</span>
+            </small>
+            {actions.onRefund && (
+              <button className="go alt" type="button" style={{ marginTop: 10, padding: 9, fontSize: 14 }} onClick={() => actions.onRefund?.(g.id)}>
+                Backed this one? Take your pledge back
+              </button>
+            )}
+          </div>
+        ))}
+
         {hub && hub.wishes.length > 0 && !hidden.has("wish") && (
           <div className="box">
             <BoxTag className="bh">Wishlist <span>what tips go toward, top first</span></BoxTag>
@@ -250,7 +270,8 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
           <div className="box">
             <BoxTag className="bh">Recent support <span>{count(hub.supporters, "supporter")} so far</span></BoxTag>
             <div className="sups">
-              {hub.recent.length === 0 && <small style={{ display: "block", color: "var(--ink3)" }}>Be the first to buy {first} a {u.name}.</small>}
+              {hub.recent.length === 0 && hub.supporters === 0 && <small style={{ display: "block", color: "var(--ink3)" }}>Be the first to buy {first} a {u.name}.</small>}
+              {hub.recent.length === 0 && hub.supporters > 0 && <small style={{ display: "block", color: "var(--ink3)" }}>New support shows here as it arrives.</small>}
               {hub.recent.slice(0, 5).map((r, i) => (
                 <div className="sup" key={`${r.fan}-${r.height}-${i}`}>
                   <Hanko seed={data.names?.[r.fan] ?? r.fan} />

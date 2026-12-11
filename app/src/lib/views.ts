@@ -1,4 +1,4 @@
-// Typed views of the Noren hub's getters (gno/r/hub/v4/reads.gno). The field
+// Typed views of the Noren hub's getters (gno/r/hub/v6/reads.gno). The field
 // lists must match the Go structs' field order exactly; views.test.ts checks
 // them against the Go source.
 
@@ -11,8 +11,9 @@ export const PAID_LINK_FIELDS = ["ID", "Label", "PriceUgnot", "SecretHash", "Unl
 export const EMA_FIELDS = ["ID", "Fan", "Text", "Height", "Hidden", "Pinned"] as const;
 export const PAGE_FIELDS = [
   "Owner", "Unit", "PriceUgnot", "Thanks", "Listed", "OpenedAt", "Supporters", "TippedUgnot", "WithdrawnUgnot",
-  "Reactions", "Recent", "Goal", "Goals", "Wishes", "PaidLinks", "EmaCount", "Height", "EmaSupportersOnly",
+  "Reactions", "Recent", "Goal", "Goals", "Wishes", "PaidLinks", "EmaCount", "Height", "EmaSupportersOnly", "Settling",
 ] as const;
+export const TOTALS_FIELDS = ["Pages", "SentUgnot", "HeldUgnot", "Supports", "Wishes"] as const;
 
 export type Recent = { fan: string; ugnot: number; message: string; height: number; kind: string };
 export type Goal = {
@@ -28,7 +29,12 @@ export type HubPage = {
   supporters: number; tippedUgnot: number; withdrawnUgnot: number; reactions: number[];
   recent: Recent[]; goal: Goal | null; goals: number; wishes: Wish[]; paidLinks: PaidLink[];
   emaCount: number; height: number; emaSupportersOnly: boolean;
+  /** Earlier goals whose backers still have pledges to take back (hub/v5; empty on older hubs). */
+  settling: Goal[];
 };
+
+/** The hub's running totals (hub/v5 Totals). */
+export type Totals = { pages: number; sentUgnot: number; heldUgnot: number; supports: number; wishes: number };
 
 const s = (v: Decoded) => (typeof v === "string" ? v : "");
 const n = (v: Decoded) => (typeof v === "number" ? v : 0);
@@ -66,7 +72,14 @@ export function toEma(v: Decoded): Ema {
   return { id: n(f.ID), fan: s(f.Fan), text: s(f.Text), height: n(f.Height), hidden: b(f.Hidden), pinned: b(f.Pinned) };
 }
 
+/** Fields every hub version's PageView has (hub/v2 to Height); later versions add more after them. */
+const PAGE_FIELDS_ALWAYS = PAGE_FIELDS.indexOf("Height") + 1;
+
 export function toHubPage(v: Decoded): HubPage {
+  // A malformed answer must not turn into a page of zeros: check the shape first.
+  if (!Array.isArray(v) || v.length < PAGE_FIELDS_ALWAYS || typeof v[0] !== "string" || !v[0] || typeof v[1] !== "string" || typeof v[2] !== "number") {
+    throw new Error("unexpected page view from the hub");
+  }
   const f = struct(v, PAGE_FIELDS);
   return {
     owner: s(f.Owner), unit: s(f.Unit), priceUgnot: n(f.PriceUgnot), thanks: s(f.Thanks), listed: b(f.Listed),
@@ -75,7 +88,13 @@ export function toHubPage(v: Decoded): HubPage {
     recent: list(f.Recent).map(toRecent), goal: toGoal(f.Goal), goals: n(f.Goals),
     wishes: list(f.Wishes).map(toWish), paidLinks: list(f.PaidLinks).map(toPaidLink),
     emaCount: n(f.EmaCount), height: n(f.Height), emaSupportersOnly: b(f.EmaSupportersOnly),
+    settling: list(f.Settling).map(toGoal).filter((g): g is Goal => g !== null),
   };
+}
+
+export function toTotals(v: Decoded): Totals {
+  const f = struct(v, TOTALS_FIELDS);
+  return { pages: n(f.Pages), sentUgnot: n(f.SentUgnot), heldUgnot: n(f.HeldUgnot), supports: n(f.Supports), wishes: n(f.Wishes) };
 }
 
 export const STREET_FIELDS = ["Owner", "Unit", "PriceUgnot", "Supporters", "TippedUgnot", "Reactions", "OpenedAt", "HasGoal"] as const;

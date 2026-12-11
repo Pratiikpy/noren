@@ -2,13 +2,13 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { carryFrom, carryStorageBytes, type Carry } from "@/lib/carry";
-import { forgetName, getHomeSource, getPreviousHubPage, isNameTaken, nameOf, resolvePage } from "@/lib/chain";
+import { carriedBytes, carriedSupporters, carryFrom, carryStorageBytes, type Carry } from "@/lib/carry";
+import { forgetName, getEmaAt, getHomeSource, getPreviousHubPages, isNameTaken, nameOf, registerPriceUgnot, resolvePage } from "@/lib/chain";
 import { config, isTestnet, webPath } from "@/lib/config";
 import { checkLine, checkUrl, decodeLinks, encodeLinks, gnot, LIMITS, parseGnot, shortAddress, THEMES, UNITS, withScheme, type Link } from "@/lib/gno";
 import { BLOCKS, decodeHidden, INTENTS, LINKS_ONLY, type BlockKey } from "@/lib/blocks";
 import { checkSocial, decodeSocials, encodeSocials, guessKind, layoutOf, LAYOUTS, SOCIAL_KINDS, socialKind } from "@/lib/social";
-import { depositUgnot, feeUgnot, storage } from "@/lib/costs";
+import { depositUgnot, feeUgnot, storage, worstDepositUgnot } from "@/lib/costs";
 import { homePath, isCurrentTemplate } from "@/lib/home-source";
 import type { HomeContent } from "@/lib/home-source";
 import { cardDiffers, claimMessages } from "@/lib/tx";
@@ -54,13 +54,13 @@ function claimCostUgnot(registersName: boolean, content: HomeContent): number {
     settings: { unit: "matcha", priceUgnot: 1_000_000, thanks: "", listed: true },
   });
   const t = contentText(content);
-  return feeUgnot(sample) + depositUgnot(storage.claim(registersName, t.all, t.card));
+  return feeUgnot(sample) + worstDepositUgnot(storage.claim(registersName, t.all, t.card));
 }
 
 /** The most moving this page onto the current template can cost. */
 function upgradeCostUgnot(content: HomeContent): number {
   const t = contentText(content);
-  return claimCostUgnot(false, content) - depositUgnot(storage.claim(false, t.all, t.card)) + depositUgnot(storage.upgrade(t.all, t.card));
+  return claimCostUgnot(false, content) - worstDepositUgnot(storage.claim(false, t.all, t.card)) + worstDepositUgnot(storage.upgrade(t.all, t.card));
 }
 
 /** What the landing page hands the editor: a name stem and a curtain. */
@@ -95,6 +95,15 @@ function PageEditor({ start }: { start: EditorStart }) {
   const [ownedName, setOwnedName] = useState("");
   const [otherHome, setOtherHome] = useState(false);
   const [nameCheck, setNameCheck] = useState<{ name: string; state: "free" | "taken" | "error" } | null>(null);
+  /** What r/sys/namereg charges for a name (null until read; free today). */
+  const [namePrice, setNamePrice] = useState<number | null>(null);
+  useEffect(() => {
+    let gone = false;
+    registerPriceUgnot().then((p) => !gone && setNamePrice(p), () => undefined);
+    return () => {
+      gone = true;
+    };
+  }, []);
   const [label, setLabel] = useState("");
   const [url, setUrl] = useState("");
   const [bulk, setBulk] = useState("");
@@ -154,9 +163,18 @@ function PageEditor({ start }: { start: EditorStart }) {
         if (gone) return;
         // Not on the current hub yet (with or without a home realm): read the
         // page's settings from the earlier hub it lives on, to carry them over.
-        const previous = page?.hub ? null : await getPreviousHubPage(address);
+        const earlier = page?.hub ? [] : await getPreviousHubPages(address);
         if (gone) return;
-        setCarry(previous ? carryFrom(previous.hubPath, previous.page) : null);
+        const previous = earlier[0] ?? null;
+        // What the hub carries comes from the two hubs before it (hub/v6 carry.gno).
+        const sources = earlier.filter((e) => config.previousHubPaths.slice(0, 2).includes(e.hubPath));
+        const walls = previous ? await Promise.all(sources.map((e) => getEmaAt(e.hubPath, address, 100).catch(() => []))) : [];
+        if (gone) return;
+        setCarry(previous ? {
+          ...carryFrom(previous.hubPath, previous.page),
+          supporters: carriedSupporters(earlier),
+          extraBytes: carriedBytes(sources.flatMap((e) => e.page.recent), walls.flat()),
+        } : null);
         const settingsFrom = page?.hub ?? previous?.page ?? null;
         // Typed before the wallet connected, on a wallet that already has a
         // page: keep it as a draft to restore instead of overwriting it silently.
@@ -293,7 +311,7 @@ function PageEditor({ start }: { start: EditorStart }) {
       tippedUgnot: existing?.hub?.tippedUgnot ?? 0, withdrawnUgnot: 0, reactions: existing?.hub?.reactions ?? [0, 0, 0, 0],
       recent: existing?.hub?.recent ?? [], goal: existing?.hub?.goal ?? null, goals: existing?.hub?.goals ?? 0,
       wishes: existing?.hub?.wishes ?? [], paidLinks: existing?.hub?.paidLinks ?? [], emaCount: 0, height: 0,
-      emaSupportersOnly: existing?.hub?.emaSupportersOnly ?? false,
+      emaSupportersOnly: existing?.hub?.emaSupportersOnly ?? false, settling: existing?.hub?.settling ?? [],
     };
     return {
       // Hana's example fills the preview only until the creator starts; after
@@ -409,7 +427,7 @@ function PageEditor({ start }: { start: EditorStart }) {
       return;
     }
     if (!existing && !nameReady) {
-      toast(nameState === "taken" ? "That name is taken. Try other letters or digits." : "Choose your gno.land name first.", "worried");
+      toast(nameState === "taken" ? "That name is taken, or reads like one that is. Try other letters or digits." : "Choose your gno.land name first.", "worried");
       return;
     }
     const ns = existing ? existing.homePath.replace(/^gno\.land\/r\//, "").replace(/\/home$/, "") : nameLocked ? ownedName : draft.useAddress ? acc.address : candidate;
@@ -442,7 +460,16 @@ function PageEditor({ start }: { start: EditorStart }) {
         <div className="panel">
           <span className="k"><b>作る</b> {existing ? "edit" : "make"}</span>
           <h1 className="H2">{existing ? "Your page" : "Open your page"}</h1>
-          <WalletLine wallet={wallet} onConnect={() => connect().catch(() => toast("Adena didn't connect.", "worried"))} />
+          <WalletLine
+            wallet={wallet}
+            onConnect={() =>
+              connect().then(
+                // The button is gone once connected: keep the keyboard user's place on the wallet line.
+                () => requestAnimationFrame(() => document.getElementById("mk-wallet")?.focus({ preventScroll: true })),
+                () => toast("Adena didn't connect.", "worried"),
+              )
+            }
+          />
           {kept && (
             <div className="carry" role="status">
               <b>You have changes you did not publish</b>, kept in this browser {ago(kept.savedAt)}.
@@ -481,7 +508,8 @@ function PageEditor({ start }: { start: EditorStart }) {
 
           <div className="fs" id="mk-type">
             <h2><em className="ok">✓</em>What will your page do?<small>店</small></h2>
-            <div className="pills intent" role="group" aria-label="What the page does">
+            <p className="hint" id="mk-type-hint">These choose which blocks your page shows. You set the goal, the wishlist and paid links further down, and can change them any time after opening.</p>
+            <div className="pills intent" role="group" aria-label="What the page does" aria-describedby="mk-type-hint">
               {INTENTS.map((it) => {
                 const on = it.shows.every((k) => !draft.hidden.includes(k));
                 return (
@@ -518,7 +546,7 @@ function PageEditor({ start }: { start: EditorStart }) {
                 <div className="namestate"><span className="chip on"><Icon name="check" /> {existing?.name || ownedName || shortAddress(address)}</span><span>Your page lives at gno.land/u/{existing?.name || ownedName || address}</span></div>
                 {otherHome && (
                   <p className="warnbox" style={{ marginTop: 10 }}>
-                    gno.land/u/{ownedName} already shows a home realm of your own. Opening your Noren page replaces it, which gno.land allows only if you deployed it as a private realm from this wallet. If not, Adena will show an error and nothing changes.
+                    gno.land/u/{ownedName} already shows a page you made yourself. Opening Noren there replaces it. That works only if this wallet created that page as a private realm; if not, Adena shows an error and nothing changes.
                   </p>
                 )}
               </>
@@ -526,12 +554,12 @@ function PageEditor({ start }: { start: EditorStart }) {
               <>
                 <div className="nym" style={{ opacity: draft.useAddress ? 0.45 : 1 }}>
                   <span>nym-</span>
-                  <input className="stem" value={draft.nymStem} maxLength={13} placeholder="hanamori" aria-label="Name letters (5 to 13 lowercase letters)" disabled={draft.useAddress}
+                  <input className="stem" value={draft.nymStem} maxLength={13} placeholder="hanamori" aria-label="nym- name: 5 to 13 lowercase letters" aria-invalid={!!(errors.nym && draft.nymStem)} aria-describedby="mk-name-state" disabled={draft.useAddress}
                     onChange={(e) => set("name", "nymStem", e.target.value.toLowerCase().replace(/[^a-z]/g, ""))} />
-                  <input className="dig" value={draft.nymDigits} maxLength={3} inputMode="numeric" aria-label="Three digits" disabled={draft.useAddress}
+                  <input className="dig" value={draft.nymDigits} maxLength={3} inputMode="numeric" aria-label="nym- name: three digits" aria-describedby="mk-name-state" disabled={draft.useAddress}
                     onChange={(e) => set("name", "nymDigits", e.target.value.replace(/\D/g, ""))} />
                 </div>
-                <div className="namestate" aria-live="polite">
+                <div className="namestate" id="mk-name-state" aria-live="polite">
                   {draft.useAddress ? (
                     <><span className="chip on"><Icon name="check" /> Using your address</span><span>Your page will be at gno.land/u/{address ? shortAddress(address) : "your-address"}</span></>
                   ) : errors.nym ? (
@@ -539,9 +567,9 @@ function PageEditor({ start }: { start: EditorStart }) {
                   ) : nameState === "checking" ? (
                     <span className="chip">Checking {candidate}…</span>
                   ) : nameState === "taken" ? (
-                    <span className="chip bad"><Icon name="x" /> {candidate} is taken (or looks like a taken name). Try other digits.</span>
+                    <span className="chip bad"><Icon name="x" /> {candidate} is taken, or reads like a name someone already has (gno.land treats look-alikes such as l and 1 as the same). Try other digits.</span>
                   ) : nameState === "free" ? (
-                    <><span className="chip on"><Icon name="check" /> {candidate} is free</span><span>Registered for free in the same signature.</span></>
+                    <><span className="chip on"><Icon name="check" /> {candidate} is free</span><span>{namePrice === null || namePrice === 0 ? "Registered in the same signature, with no name fee." : `Registering it costs ${gnot(namePrice)} GNOT, set by gno.land's governance, paid in the same signature.`}</span></>
                   ) : nameState === "error" ? (
 <><span className="chip warn">Couldn&apos;t reach gno.land to check {candidate}.</span> <button type="button" className="linkish" onClick={() => setNameRetry((n) => n + 1)}>Check again</button><span>You can still open the page: if the name is taken, the chain refuses it and nothing is registered.</span></>
                   ) : null}
@@ -578,12 +606,12 @@ function PageEditor({ start }: { start: EditorStart }) {
               </span>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <label className="f" style={{ marginBottom: 4 }}>Photo link (optional)
-                  <input className="inp" value={draft.avatar} placeholder="ipfs://…, or a GitHub or imgur image" onChange={(e) => set("look", "avatar", e.target.value.trim())} />
+                  <input className="inp" value={draft.avatar} placeholder="ipfs://…, or a GitHub or imgur image" aria-invalid={!!errors.avatar} aria-describedby="mk-avatar-note" onChange={(e) => set("look", "avatar", e.target.value.trim())} />
                 </label>
                 {errors.avatar ? (
-                  <small role="alert" style={{ color: "#9b2a22", fontWeight: 600 }}>{errors.avatar}</small>
+                  <small id="mk-avatar-note" role="alert" style={{ color: "#9b2a22", fontWeight: 600 }}>{errors.avatar}</small>
                 ) : (
-                  <small>Leave it empty and Koban the cat smiles on your page. gno.land shows ipfs://, GitHub and imgur images.</small>
+                  <small id="mk-avatar-note">Leave it empty and Koban the cat smiles on your page. gno.land shows ipfs://, GitHub and imgur images.</small>
                 )}
               </div>
             </div>
@@ -591,8 +619,8 @@ function PageEditor({ start }: { start: EditorStart }) {
 
           <div className="fs" id="mk-about">
             <h2><em className={touched.has("about") || existing ? "ok" : ""}>{touched.has("about") || existing ? "✓" : "3"}</em>About you<small>紹介</small></h2>
-            <label className="f">Display name<input className="inp" value={draft.name} maxLength={40} placeholder={`e.g. ${EXAMPLE_DRAFT.name}`} onChange={(e) => set("about", "name", e.target.value)} /></label>
-            {touched.has("about") && errors.name && <p className="hint" role="alert">{errors.name}</p>}
+            <label className="f">Display name<input className="inp" value={draft.name} maxLength={40} placeholder={`e.g. ${EXAMPLE_DRAFT.name}`} required aria-invalid={touched.has("about") && !!errors.name} aria-describedby={touched.has("about") && errors.name ? "mk-name-err" : undefined} onChange={(e) => set("about", "name", e.target.value)} /></label>
+            {touched.has("about") && errors.name && <p className="hint" id="mk-name-err" role="alert">{errors.name}</p>}
             <label className="f">Bio<textarea className="inp" rows={2} maxLength={160} value={draft.bio} placeholder={`e.g. ${EXAMPLE_DRAFT.bio}`} onChange={(e) => set("about", "bio", e.target.value.replace(/\n/g, " "))} /></label>
             <div className="f" role="group" aria-label="Social links">
               Social links <small style={{ color: "var(--ink3)", fontWeight: 600 }}>shown as logos under your name, up to {LIMITS.socials}</small>
@@ -631,10 +659,10 @@ function PageEditor({ start }: { start: EditorStart }) {
               ))}
             </div>
             <div className="r2" style={{ marginTop: 10 }}>
-              <label className="f">Price of one (GNOT)<input className="inp" inputMode="decimal" value={draft.price} onChange={(e) => set("tips", "price", e.target.value)} /></label>
+              <label className="f">Price of one (GNOT)<input className="inp" inputMode="decimal" value={draft.price} required aria-invalid={!!errors.price} aria-describedby={errors.price ? "mk-price-err" : undefined} onChange={(e) => set("tips", "price", e.target.value)} /></label>
               <label className="f">Thank-you note fans see<input className="inp" maxLength={120} value={draft.thanks} placeholder={`e.g. ${EXAMPLE_DRAFT.thanks}`} onChange={(e) => set("tips", "thanks", e.target.value)} /></label>
             </div>
-            {errors.price && <p className="hint" role="alert">{errors.price}</p>}
+            {errors.price && <p className="hint" id="mk-price-err" role="alert">{errors.price}</p>}
             <label className="alt"><input type="checkbox" checked={draft.listed} onChange={(e) => set("tips", "listed", e.target.checked)} /> List my page in Discover (the Noren street)</label>
             <p className="hint">Lets new fans find you. Your page is public on gno.land either way.</p>
           </div>
@@ -678,7 +706,7 @@ function PageEditor({ start }: { start: EditorStart }) {
             </div>
             <details className="drawer">
               <summary>Moving from Linktree or Bento? Paste your links</summary>
-              <textarea className="inp" rows={3} style={{ marginTop: 8 }} value={bulk} onChange={(e) => setBulk(e.target.value)} placeholder={"One per line, like:\nMy shop - https://shop.example\nhttps://youtube.com/@me"} />
+              <textarea className="inp" rows={3} style={{ marginTop: 8 }} aria-label="Links to bring over, one per line" value={bulk} onChange={(e) => setBulk(e.target.value)} placeholder={"One per line, like:\nMy shop - https://shop.example\nhttps://youtube.com/@me"} />
               <button className="btn sm" type="button" style={{ marginTop: 8 }} onClick={() => {
                 const { links, skipped } = parseBulk(bulk);
                 if (!links.length) { toast("No http(s) links found", "worried"); return; }
@@ -724,15 +752,15 @@ function PageEditor({ start }: { start: EditorStart }) {
               <div>
                 <b style={{ fontFamily: "var(--round)" }}>{existing ? "Publish your changes" : "Ready to open?"}</b>
                 <small style={{ display: "block" }}>
-                  {existing?.home === "outdated" ? `One signature in Adena · moves your page to the newest Noren template, keeping your content · up to ${gnot(upgradeCostUgnot(toContent(draft)) + depositUgnot(carry ? carryStorageBytes(carry) : 0))} GNOT of network fee and storage` : existing?.home === "current" ? (quickOn ? "Quick edits are on · content publishes with no wallet window; price, thanks or listing changes ask Adena once" : "One signature in Adena · a small network fee") : `One signature in Adena · up to ${gnot(claimCostUgnot(!nameLocked && !draft.useAddress, toContent(draft)) + depositUgnot(carry ? carryStorageBytes(carry) : 0))} GNOT of network fee and storage deposit, paid to gno.land, not Noren. Part of it is taken when gno.land switches on your page a moment later, so Adena shows less; it charges only what is used.`}
+                  {existing?.home === "outdated" ? `One signature in Adena · moves your page to the newest Noren template, keeping your content · up to ${gnot(upgradeCostUgnot(toContent(draft)) + depositUgnot(carry ? carryStorageBytes(carry) : 0))} GNOT of network fee and storage` : existing?.home === "current" ? (quickOn ? "Quick edits are on · content publishes with no wallet window; price, thanks or listing changes ask Adena once" : "One signature in Adena · a small network fee") : `One signature in Adena · up to ${gnot((claimCostUgnot(!nameLocked && !draft.useAddress, toContent(draft)) + (!nameLocked && !draft.useAddress ? namePrice ?? 0 : 0)) + depositUgnot(carry ? carryStorageBytes(carry) : 0))} GNOT, paid to gno.land, not Noren: the network fee and a storage deposit for your page. Adena may show a smaller figure, because gno.land charges for your page's code a moment after you sign. Only what is used is charged.`}
                 </small>
               </div>
             </div>
             {carry && <CarryNote carry={carry} owner={address} />}
             {wallet.status === "missing" && <GetReady what="Opening a page" />}
-            {!existing && wallet.status === "connected" && wallet.account.balanceKnown && wallet.account.balanceUgnot < claimCostUgnot(!nameLocked && !draft.useAddress, toContent(draft)) && (
+            {!existing && wallet.status === "connected" && wallet.account.balanceKnown && wallet.account.balanceUgnot < (claimCostUgnot(!nameLocked && !draft.useAddress, toContent(draft)) + (!nameLocked && !draft.useAddress ? namePrice ?? 0 : 0)) && (
               <p className="warnbox" role="status">
-                Your wallet holds {gnot(wallet.account.balanceUgnot)} GNOT and opening needs up to {gnot(claimCostUgnot(!nameLocked && !draft.useAddress, toContent(draft)))}.
+                Your wallet holds {gnot(wallet.account.balanceUgnot)} GNOT and opening needs up to {gnot((claimCostUgnot(!nameLocked && !draft.useAddress, toContent(draft)) + (!nameLocked && !draft.useAddress ? namePrice ?? 0 : 0)))}.
                 {isTestnet() && <> <a href={config.faucetUrl} target="_blank" rel="noopener noreferrer">Get free test GNOT from the faucet</a>, then come back: your draft is kept in this browser.</>}
               </p>
             )}
@@ -796,7 +824,8 @@ function WalletLine({ wallet, onConnect }: { wallet: ReturnType<typeof useWallet
     );
   }
   return (
-    <div className="example"><Koban face="happy" style={{ width: 40, display: "block", flex: "none" }} />
+    // Focusable so the editor can move focus here once Connect now has gone.
+    <div className="example" id="mk-wallet" tabIndex={-1}><Koban face="happy" style={{ width: 40, display: "block", flex: "none" }} />
       <span>Connected as <b>{shortAddress(wallet.account.address)}</b>{!wallet.rightNetwork && " · Adena will ask to switch to the gno.land testnet"}</span>
     </div>
   );
@@ -812,7 +841,7 @@ function CarryNote({ carry, owner }: { carry: Carry; owner: string }) {
   return (
     <div className="carry" role="note">
       <b>Your page moves to the new Noren hub.</b> Coming along in the same signature: {moving.join(", ")}.
-      {carry.supporters > 0 && <> Your {carry.supporters} supporter{carry.supporters === 1 ? "" : "s"} so far keep their seals and still count as your supporters; the totals on your page start again from new support.</>}
+      {carry.supporters > 0 && <> Your {carry.supporters} supporter{carry.supporters === 1 ? "" : "s"} come{carry.supporters === 1 ? "s" : ""} along with their seals, and so do your recent support and the wishes on your wall. Reactions start again.</>}
       {carry.goal && (
         <>
           {" "}Your goal &ldquo;{md(carry.goal.title)}&rdquo; settles where it was pledged:{" "}

@@ -94,7 +94,7 @@ export function GoalPanel({ owner, hub, onChanged }: { owner: string; hub: HubPa
           <p className="hint">All or nothing. Reach the target and you withdraw it; miss it and every backer takes their pledge back, enforced by the hub&apos;s public code.</p>
         </>
       )}
-      {busy && <p className="hint" role="status">When Adena says the transaction was submitted, press Close there.</p>}
+      {busy && <p className="hint" role="status">Approve in Adena. You can close its window once it says the transaction was sent.</p>}
       {error && <p className="warnbox" role="alert">{error}</p>}
     </div>
   );

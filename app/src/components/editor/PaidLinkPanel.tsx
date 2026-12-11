@@ -102,7 +102,7 @@ export function PaidLinkPanel({ owner, hub, onChanged }: { owner: string; hub: H
           <p className="hint">Two approvals: a signature that proves you own this page, so Noren stores the link&apos;s address privately; then the transaction that lists it. The address never goes on chain, and each fan pays once.</p>
         </>
       )}
-      {step === "send" || step === "remove" ? <p className="hint" role="status">When Adena says the transaction was submitted, press Close there.</p> : null}
+      {step === "send" || step === "remove" ? <p className="hint" role="status">Approve in Adena. You can close its window once it says the transaction was sent.</p> : null}
       {error && <p className="warnbox" role="alert">{error}</p>}
     </div>
   );

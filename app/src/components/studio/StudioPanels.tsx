@@ -35,8 +35,8 @@ function ago(t: number | null, now: number): string {
   return `${Math.round(s / DAY)} days ago`;
 }
 
-export function Stats(props: { acts: Activity[]; supporterCount: number; now: number; goal: { pct: number; left: string; title: string } | null; behind?: boolean }) {
-  const { acts, supporterCount, now, goal, behind = false } = props;
+export function Stats(props: { acts: Activity[]; supporterCount: number; onPage?: number; now: number; goal: { pct: number; left: string; title: string } | null; behind?: boolean }) {
+  const { acts, supporterCount, onPage = supporterCount, now, goal, behind = false } = props;
   // While the index is behind, these sums can be short: they say so.
   const soFar = behind ? " so far" : "";
   const month = sources(acts, now - 30 * DAY);
@@ -52,7 +52,11 @@ export function Stats(props: { acts: Activity[]; supporterCount: number; now: nu
   ].filter(Boolean);
   return (
     <div className="stats">
-      <div className="stat"><small>Supporters</small><b>{supporterCount}</b><em>{fresh ? `+${fresh} new this month` : "none new this month"}{soFar && " · index catching up"}</em></div>
+      <div className="stat">
+        <small>Supporters</small><b>{supporterCount}</b>
+        <em>{fresh ? `+${fresh} new this month` : "none new this month"}{soFar && " · index catching up"}</em>
+        {onPage < supporterCount && <em>Your page shows {onPage}: it started from an older Noren version, which counted supporters per version.</em>}
+      </div>
       <div className="stat" style={{ ["--acc" as string]: "#4a6fa8" }}><small>Last 30 days</small><b>{gnot(monthTotal)} <span className="u">GNOT</span></b><em>{parts.length ? parts.join(" · ") : "nothing yet"}{soFar}</em></div>
       <div className="stat" style={{ ["--acc" as string]: "#5f8a4a" }}><small>All-time</small><b>{gnot(allTotal)} <span className="u">GNOT</span></b><em>0% taken by Noren{all.refunded ? ` · after ${gnot(all.refunded)} GNOT refunded` : ""}</em></div>
       <div className="stat" style={{ ["--acc" as string]: "var(--kin)" }}>
@@ -96,14 +100,14 @@ export function Sources({ acts, names, now, handle }: { acts: Activity[]; names:
 
   return (
     <div className="pn">
-      <h2>
-        Where it came from
+      <div className="pnh">
+        <h2>Where it came from</h2>
         <span className="rng" role="group" aria-label="Range">
           {RANGES.map((r) => (
             <button key={r.key} type="button" aria-pressed={range === r.key} onClick={() => setRange(r.key)}>{r.label}</button>
           ))}
         </span>
-      </h2>
+      </div>
       <div className="src">
         {rows.map((r) => (
           <div className="sr" key={r.label}>
@@ -122,21 +126,23 @@ export function Sources({ acts, names, now, handle }: { acts: Activity[]; names:
   );
 }
 
-function describe(a: Activity, names: Record<string, string>, unit: string): { title: string; note: string; amount: string } {
+function describe(a: Activity, names: Record<string, string>, unit: string, goals: Map<number, string>): { title: string; note: string; amount: string } {
   const who = nameFor(a.fan, names);
+  // A goal by its title when the history holds the call that set it, else by its number.
+  const goal = a.goal === undefined ? "a goal" : goals.has(a.goal) ? `“${goals.get(a.goal)}”` : `goal ${a.goal}`;
   switch (a.kind) {
     case "tip":
       return { title: `${who} sent a ${unit}`, note: (a.message ? `“${a.message}”` : ""), amount: `+${gnot(a.ugnot)}` };
     case "pledge":
-      return { title: `${who} pledged to goal ${a.goal ?? ""}`.trim(), note: a.message ? `“${a.message}”` : "Refundable if the goal is missed", amount: `+${gnot(a.ugnot)}` };
+      return { title: `${who} pledged to ${goal}`, note: a.message ? `“${a.message}”` : "", amount: `+${gnot(a.ugnot)}` };
     case "unlock":
       return { title: `${who} unlocked a paid link`, note: a.link ?? "", amount: `+${gnot(a.ugnot)}` };
     case "refund":
-      return { title: `${who} took a pledge back`, note: `Goal ${a.goal ?? ""}`.trim(), amount: `−${gnot(a.ugnot)}` };
+      return { title: `${who} took back a pledge to ${goal}`, note: "", amount: `−${gnot(a.ugnot)}` };
     case "withdraw":
-      return { title: `You collected goal ${a.goal ?? ""}`.trim(), note: "Sent to your wallet", amount: `${gnot(a.ugnot)}` };
+      return { title: `You collected ${goal}`, note: "Sent to your wallet", amount: `${gnot(a.ugnot)}` };
     case "goal":
-      return { title: `You set goal ${a.goal ?? ""}`.trim(), note: "", amount: "" };
+      return { title: `You set ${a.message ? `the goal “${a.message}”` : goal}`, note: "", amount: "" };
     case "ema":
       return { title: `${who} hung a wish`, note: (a.message ? `“${a.message}”` : ""), amount: "" };
     case "react": {
@@ -147,6 +153,8 @@ function describe(a: Activity, names: Record<string, string>, unit: string): { t
 }
 
 export function ActivityList({ acts, names, now, unit }: { acts: Activity[]; names: Record<string, string>; now: number; unit: string }) {
+  // Goal titles from the calls that set them, so activity names goals, not numbers.
+  const goals = new Map(acts.filter((a) => a.kind === "goal" && a.goal !== undefined && a.message).map((a) => [a.goal as number, a.message]));
   const [shown, setShown] = useState(12);
   const recent = [...acts].reverse();
   return (
@@ -154,7 +162,7 @@ export function ActivityList({ acts, names, now, unit }: { acts: Activity[]; nam
       <h2>Recent activity <span className="chip on">from the chain</span></h2>
       {recent.length === 0 && <p className="hint" style={{ padding: "12px 18px" }}>Nothing yet. Share your page and the first tip lands here.</p>}
       {recent.slice(0, shown).map((a, i) => {
-        const d = describe(a, names, unit);
+        const d = describe(a, names, unit, goals);
         return (
           <a className="act" key={`${a.hash}-${i}`} href={txUrl(a.hash)} target="_blank" rel="noopener noreferrer" style={{ color: "inherit", textDecoration: "none" }}>
             <span className="hanko" style={{ background: hueOf(a.fan) }}>{(names[a.fan] || a.fan.slice(2))[0]?.toUpperCase()}</span>

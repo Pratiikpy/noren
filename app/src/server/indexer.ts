@@ -98,6 +98,55 @@ export async function hubTransactions(opts: { page?: string; after: number; upTo
   return { txs: out, through: h };
 }
 
+/** Pages of the newest transactions read when a history is too long to read whole. */
+const NEWEST_PAGES = 3;
+
+/**
+ * The newest successful transactions with a hub event naming page, above a
+ * height, newest first in up to NEWEST_PAGES pages and returned oldest first,
+ * in whole blocks only. from is the lowest height read completely (every
+ * transaction from it up to the chain's end is included); from > after means
+ * the blocks between after and from were not read.
+ */
+export async function newestHubTransactions(opts: { page: string; after: number; hubPath: string }): Promise<{ txs: IndexedTx[]; from: number }> {
+  if (!isAddress(opts.page)) throw new ServiceError(400, "Not a page address.");
+  const hub = opts.hubPath;
+  if (hub !== config.hubPath && !config.previousHubPaths.includes(hub)) throw new ServiceError(400, "Not a Noren hub.");
+  const event = `GnoEvent: { pkg_path: { eq: "${hub}" }, attrs: { key: { eq: "page" }, value: { eq: "${opts.page}" } } }`;
+  const query = (range: string, order: "ASC" | "DESC") =>
+    gql<{ getTransactions: Row[] | null }>(`{
+      getTransactions(
+        where: { _and: [{ success: { eq: true } }, { response: { events: { ${event} } } }, ${range}] },
+        order: { heightAndIndex: ${order} }, limit: ${PAGE}
+      ) { ${TX_FIELDS} }
+    }`).then((d) => d.getTransactions ?? []);
+  const after = Math.max(0, Math.trunc(opts.after));
+  const out: Row[] = [];
+  let below = Number.MAX_SAFE_INTEGER;
+  for (let pages = 0; pages < NEWEST_PAGES; pages++) {
+    const range = below === Number.MAX_SAFE_INTEGER ? `{ block_height: { gt: ${after} } }` : `{ block_height: { gt: ${after} } }, { block_height: { lt: ${below} } }`;
+    const batch = await query(range, "DESC");
+    if (batch.length < PAGE) {
+      out.push(...batch);
+      return { txs: out.reverse(), from: after + 1 };
+    }
+    // The page may have cut its oldest block: keep the whole blocks above it,
+    // then read that block alone, by index, so no block is split.
+    const L = batch[batch.length - 1].block_height;
+    out.push(...batch.filter((t) => t.block_height > L));
+    const block: Row[] = [];
+    let more: Row[];
+    do {
+      const next = block.length ? `, { index: { gt: ${block[block.length - 1].index} } }` : "";
+      more = await query(`{ block_height: { eq: ${L} } }${next}`, "ASC");
+      block.push(...more);
+    } while (more.length === PAGE);
+    out.push(...block.reverse());
+    below = L;
+  }
+  return { txs: out.reverse(), from: below };
+}
+
 /** Unix seconds for each height, asked in batches. */
 export async function blockTimes(heights: number[]): Promise<Map<number, number>> {
   const out = new Map<number, number>();

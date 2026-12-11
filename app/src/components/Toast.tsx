@@ -6,7 +6,10 @@ import { useSyncExternalStore } from "react";
 
 import { Koban, type Face } from "./Koban";
 
-type ToastState = { text: string; face: Face; id: number } | null;
+/** A link the toast offers, e.g. to install the wallet. */
+export type ToastLink = { href: string; label: string };
+
+type ToastState = { text: string; face: Face; id: number; link?: ToastLink } | null;
 
 let current: ToastState = null;
 let timer: ReturnType<typeof setTimeout> | null = null;
@@ -16,14 +19,15 @@ function emit() {
   listeners.forEach((l) => l());
 }
 
-export function toast(text: string, face: Face = "happy") {
-  current = { text, face, id: Date.now() };
+/** Shows a toast. One with a link stays longer, so there is time to follow it. */
+export function toast(text: string, face: Face = "happy", link?: ToastLink) {
+  current = { text, face, id: Date.now(), link };
   emit();
   if (timer) clearTimeout(timer);
   timer = setTimeout(() => {
     current = null;
     emit();
-  }, 3200);
+  }, link ? 9000 : 3200);
 }
 
 function subscribe(l: () => void) {
@@ -38,7 +42,15 @@ export function Toaster() {
       {t && (
         <>
           <span data-koban=""><Koban face={t.face} /></span>
-          <span>{t.text}</span>
+          <span>
+            {t.text}
+            {t.link && (
+              <>
+                {" "}
+                <a href={t.link.href} target="_blank" rel="noopener noreferrer">{t.link.label}</a>
+              </>
+            )}
+          </span>
         </>
       )}
     </div>

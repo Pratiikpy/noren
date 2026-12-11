@@ -1,4 +1,4 @@
-// The rules of an all-or-nothing goal, as the hub enforces them (r/hub/v4:
+// The rules of an all-or-nothing goal, as the hub enforces them (r/hub/v6:
 // SetGoal, Pledge, CancelGoal, Withdraw, Refund). Checking them here lets the
 // app explain a problem before Adena opens, instead of after the chain
 // refuses.
@@ -10,7 +10,7 @@
 //   cancelled  the owner closed it early: each backer refunds
 //   withdrawn  the owner took the money: the goal is finished
 
-import { depositUgnot, feeUgnot, storage } from "./costs";
+import { depositUgnot, feeUgnot, storage, worstDepositUgnot } from "./costs";
 import { checkLine, gnot, HUB, LIMITS, parseGnot } from "./gno";
 import { pledge } from "./tx";
 import type { Goal } from "./views";
@@ -102,7 +102,12 @@ export function checkPledge(args: {
   return { ok: true, ugnot };
 }
 
-/** The network fee and storage deposit a pledge costs on top of the pledge. */
+/** The network fee and storage deposit a pledge usually costs on top of the pledge. */
+export function pledgeUsualUgnot(newSupporter: boolean, firstPledge: boolean, message = ""): number {
+  return feeUgnot([pledge("", "", 1, 0, "")]) + depositUgnot(storage.pledge(newSupporter, firstPledge, message));
+}
+
+/** The most a pledge can cost on top of the pledge, if the storage index grows under it. */
 export function pledgeCostUgnot(newSupporter: boolean, firstPledge: boolean, message = ""): number {
-  return feeUgnot([pledge("", "", 0, "")]) + depositUgnot(storage.pledge(newSupporter, firstPledge, message));
+  return feeUgnot([pledge("", "", 1, 0, "")]) + worstDepositUgnot(storage.pledge(newSupporter, firstPledge, message));
 }
