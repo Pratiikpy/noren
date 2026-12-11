@@ -20,7 +20,7 @@ npm run typecheck
 npm run lint
 ```
 
-The integration suites (`*.int.test.ts`) skip unless a chain is running (`scripts/dev-chain.sh`) or `NOREN_ONYX=1` is set, so a green `npm test` alone does not mean they ran. Node 22.13 or newer is needed (the server uses `node:sqlite`).
+The integration suites (`*.int.test.ts`) skip unless a chain is running (`scripts/dev-chain.sh`) or `NOREN_ONYX=1` is set, so a green `npm test` alone does not mean they ran. Node 22.16 or later.13 or newer is needed (the server uses `node:sqlite`).
 
 ## Production
 
@@ -38,15 +38,17 @@ Every variable is described in [.env.example](.env.example). The ones that matte
 | Variable | Default | Meaning |
 |---|---|---|
 | `NEXT_PUBLIC_CHAIN_ID`, `NEXT_PUBLIC_RPC_URL`, `NEXT_PUBLIC_GNOWEB_URL` | Onyx | The chain the app reads and asks Adena to sign on |
-| `NEXT_PUBLIC_HUB_PATH` | `gno.land/r/nym-noren001/hub/v4` | The current hub |
-| `NEXT_PUBLIC_PREVIOUS_HUB_PATHS` | `gno.land/r/nym-noren001/hub/v3,gno.land/r/nym-noren001/hub/v2` | Earlier hubs whose pages, unlocks and history are carried forward. Set it empty on a fresh chain |
+| `NEXT_PUBLIC_RPC_URLS` | | More RPC endpoints for reads, comma-separated: one that times out or answers 5xx rests for 30 s while the others take over. On onyx both public names reach the same load balancer, so this matters where a second provider exists |
+| `NEXT_PUBLIC_HUB_PATH` | `gno.land/r/nym-noren001/hub/v6` | The current hub |
+| `NEXT_PUBLIC_PREVIOUS_HUB_PATHS` | `gno.land/r/nym-noren001/hub/v5,…/hub/v4,…/hub/v3,…/hub/v2` | Earlier hubs whose pages, unlocks and history are carried forward. Set it empty on a fresh chain |
 | `NEXT_PUBLIC_SITE_URL` | | The public https origin, baked into the sitemap, canonical links and share cards. A production build stops without it (`NOREN_LOCAL_BUILD=1` allows a local test build) |
 | `INDEXER_URL` | Onyx indexer | Studio history and alerts. Figures are checked against the chain before they are shown as final |
 | `NOREN_UNLOCK_KEY` | | 32 random bytes in base64. Seals paid-link URLs and Discord webhooks. Without it, paid links and alerts are off |
 | `NOREN_SITE_ORIGIN` | | The site's https origin. It is signed into every owner and buyer proof. Required in production |
 | `NOREN_TRUSTED_PROXY_HOPS` | `0` | Reverse proxies in front of the app, for per-client rate limits. Required (usually `1`) in production |
 | `NOREN_TELEGRAM_BOT_TOKEN` | | Turns on Telegram alerts |
-| `NOREN_DATA_DIR` | `app/.data` | Where the server keeps its SQLite file (sealed paid-link addresses, alert settings). Back it up: it is the only copy |
+| `NOREN_DATA_DIR` | `app/.data` | Where the server keeps its SQLite file (sealed paid-link addresses, alert settings). It is the only copy: set `NOREN_BACKUP_DIR` |
+| `NOREN_BACKUP_DIR` | | Where the server writes a consistent copy of that file every `NOREN_BACKUP_HOURS` (6), keeping the newest `NOREN_BACKUP_KEEP` (14). Sync it off the server. To restore: stop the server, copy one copy to `$NOREN_DATA_DIR/noren.db` (removing the `-wal` and `-shm` files) and start it with the same `NOREN_UNLOCK_KEY` (`src/server/backup.ts`) |
 | `NOREN_ALERTS` | | `off` stops the alert worker on a server that should not send (a second instance, a preview) |
 
 In production the server refuses to start when the origin, the proxy hops or the key are missing or malformed (`src/server/env-check.ts`).

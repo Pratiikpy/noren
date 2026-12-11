@@ -71,7 +71,7 @@ Requirements:
 
 - Go, and the `gno` and `gnodev` binaries built from [gnolang/gno](https://github.com/gnolang/gno) at tag `v1.8.0-rc.1` (the release Onyx runs). Keep that checkout beside this repository as `../gno`, or point `GNO_CHECKOUT` at it.
 - `gnomcp` from [gnoverse/gno-mcp](https://github.com/gnoverse/gno-mcp), which the seed and deploy scripts use to sign (set `GNOMCP_BIN` if it is not on your PATH).
-- Node 22.13 or newer (24 is what the project is tested on), Python 3.11+ available as `python`, and Bash.
+- Node 22.16 or newer (24 is what the project is tested on), Python 3.11+ available as `python`, and Bash.
 - The [Adena](https://adena.app) extension.
 
 ```sh
