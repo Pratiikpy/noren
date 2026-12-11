@@ -1,14 +1,13 @@
 // The browser side of paid links: a signed owner or buyer proof (noren-api.ts)
 // goes with each request. See src/server/unlock.ts for what the server checks.
 
-import { sha256Hex } from "./alerts-binding";
 import { checkLine, checkUrl, gnot, HUB, LIMITS, parseGnot } from "./gno";
 import { post, prove } from "./noren-api";
 
 /** The owner stores a link's URL; returns the hash for SetPaidLink. */
 export async function storePaidLink(owner: string, link: string, url: string): Promise<string> {
-  // The signature covers this exact address (its SHA-256), so it can store no other.
-  const proof = await prove("set-link", owner, owner, link, await sha256Hex(url));
+  // The signature covers this exact address, shown in Adena, so it can store no other.
+  const proof = await prove("set-link", owner, owner, link, url);
   const { secretHash } = await post<{ secretHash: string }>("/api/paid-links", { proof, url });
   return secretHash;
 }

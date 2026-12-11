@@ -39,6 +39,10 @@ const PURPOSE_TEXT: Record<Purpose, string> = {
 
 const now = () => Math.floor(Date.now() / 1000);
 
+/** How a set-link challenge is kept: its SHA-256, so the secret address is never stored unsealed. */
+const DIGEST = "sha256:";
+const digestOf = (text: string) => DIGEST + createHash("sha256").update(text, "utf8").digest("hex");
+
 function need<T>(v: T | null | undefined | false, status: number, message: string): T {
   if (v === null || v === undefined || v === false) throw new ServiceError(status, message);
   return v as T;
@@ -52,13 +56,16 @@ function checkTarget(page: unknown, link: unknown): { page: string; link: string
 
 /**
  * site is the origin the app is served from, shown inside the signed text.
- * For "set-link", urlHash is the SHA-256 (hex) of the address being stored:
- * it is signed with the rest, so a proof stores that address and no other.
+ * For "set-link", url is the address being stored. It is part of the text the
+ * wallet shows and signs, so the owner sees exactly which address fans will be
+ * sent to, and a proof stores that address and no other (S-25): a look-alike
+ * site relaying this challenge cannot slip in its own address unseen. The
+ * server keeps only a hash of a set-link challenge, never the address in the clear.
  */
-export function challenge(purpose: unknown, page: unknown, link: unknown, site: string, urlHash?: unknown): { text: string; exp: number } {
+export function challenge(purpose: unknown, page: unknown, link: unknown, site: string, url?: unknown): { text: string; exp: number } {
   need(purpose === "set-link" || purpose === "reveal" || purpose === "alerts", 400, "Unknown purpose.");
   const t = checkTarget(page, link);
-  if (purpose === "set-link") need(typeof urlHash === "string" && /^[0-9a-f]{64}$/.test(urlHash), 400, "Send the address's SHA-256 with a set-link request.");
+  if (purpose === "set-link") need(typeof url === "string" && checkUrl(url) === null, 400, "Paid links must be http:// or https:// addresses.");
   const exp = now() + CHALLENGE_SECONDS;
   const nonce = randomUUID();
   // The wallet shows this text before signing, so it reads as a sentence.
@@ -66,9 +73,9 @@ export function challenge(purpose: unknown, page: unknown, link: unknown, site: 
     noren: PURPOSE_TEXT[purpose as Purpose],
     site,
     warning: `Only sign this on ${site}`,
-    purpose, page: t.page, link: t.link, ...(purpose === "set-link" ? { url: urlHash } : {}), nonce, exp, chain: config.chainId,
+    purpose, page: t.page, link: t.link, ...(purpose === "set-link" ? { "fans who pay are sent to": url } : {}), nonce, exp, chain: config.chainId,
   });
-  saveChallenge({ nonce, text, purpose: purpose as string, page: t.page, link: t.link, exp }, now());
+  saveChallenge({ nonce, text: purpose === "set-link" ? digestOf(text) : text, purpose: purpose as string, page: t.page, link: t.link, exp }, now());
   return { text, exp };
 }
 
@@ -84,14 +91,15 @@ export function spend(proof: unknown, purpose: Purpose) {
     throw new ServiceError(400, "That is not a Noren challenge.");
   }
   const c = need(spendChallenge(nonce, now()), 401, "This request expired or was already used. Try again.");
-  need(c.text === v.data && c.purpose === purpose, 401, "That is not the challenge this server issued.");
+  const issued = c.text.startsWith(DIGEST) ? c.text === digestOf(v.data) : c.text === v.data;
+  need(issued && c.purpose === purpose, 401, "That is not the challenge this server issued.");
   // A wallet that records the requesting website in the signature (newer
   // Adena) proves where it was signed: it must be this site, which stops a
   // look-alike site relaying our challenge to a victim's wallet (S-25).
   if (v.origin !== undefined) {
-    need(v.origin === (JSON.parse(c.text) as { site?: unknown }).site, 401, "This was signed on another website. Sign it on Noren itself.");
+    need(v.origin === (JSON.parse(v.data) as { site?: unknown }).site, 401, "This was signed on another website. Sign it on Noren itself.");
   }
-  return { signer: v.signer, page: c.page, link: c.link, text: c.text };
+  return { signer: v.signer, page: c.page, link: c.link, text: v.data };
 }
 
 export async function setLink(proof: unknown, url: unknown): Promise<{ secretHash: string }> {
@@ -99,8 +107,8 @@ export async function setLink(proof: unknown, url: unknown): Promise<{ secretHas
   const { signer, page, link, text } = spend(proof, "set-link");
   need(signer === page, 403, "Only the page's owner can store its paid links.");
   need(typeof url === "string" && checkUrl(url) === null, 400, "Paid links must be http:// or https:// addresses.");
-  const signedHash = (JSON.parse(text) as { url?: unknown }).url;
-  need(signedHash === createHash("sha256").update(url as string, "utf8").digest("hex"), 403, "This signature was for a different address. Add the link again.");
+  const signedUrl = (JSON.parse(text) as Record<string, unknown>)["fans who pay are sent to"];
+  need(signedUrl === url, 403, "This signature was for a different address. Add the link again.");
   const hub = need(await getHubPage(page), 404, "Open your Noren page before adding paid links.");
   const salt = newSalt();
   const hash = secretHash(salt, link, url as string);

@@ -9,5 +9,5 @@ function site(req: Request): string {
 /** Issues the exact text a wallet signs to store or open a paid link. */
 export async function POST(req: Request) {
   // A fan opening a paid link draws on the unlock budget, an owner on the signed one.
-  return handle(req, (b) => challenge(b.purpose, b.page, b.link, site(req), b.urlHash), (b) => (b.purpose === "reveal" ? "unlock" : "sign"));
+  return handle(req, (b) => challenge(b.purpose, b.page, b.link, site(req), b.url), (b) => (b.purpose === "reveal" ? "unlock" : "sign"));
 }

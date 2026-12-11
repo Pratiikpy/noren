@@ -21,8 +21,8 @@ const WHY: Record<ProofPurpose, string> = {
 };
 
 /** A signed Noren challenge for purpose, from signer, about page and link. */
-export async function prove(purpose: ProofPurpose, signer: string, page: string, link: string, urlHash?: string) {
-  const { text } = await post<{ text: string }>("/api/challenge", { purpose, page, link, ...(urlHash ? { urlHash } : {}) });
+export async function prove(purpose: ProofPurpose, signer: string, page: string, link: string, url?: string) {
+  const { text } = await post<{ text: string }>("/api/challenge", { purpose, page, link, ...(url ? { url } : {}) });
   try {
     return await signProof(signer, text, WHY[purpose]);
   } catch (e) {

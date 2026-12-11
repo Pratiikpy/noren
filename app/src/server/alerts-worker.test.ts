@@ -17,15 +17,17 @@ const WEBHOOK = "https://discord.com/api/webhooks/123456789012345678/abcdefghijk
 
 let hubHeight = 1_736_700;
 const goalDeadline = 1_736_640 + 14 * 19_636;
-vi.mock("@/lib/chain", () => ({
-  nameOf: async (a: string) => (a === PAGE ? "nym-norenfan001" : ""),
-  getHubPage: async (page: string) =>
+const hubPage = async (page: string) =>
     page === PAGE
       ? ({
           owner: PAGE, unit: "matcha", height: hubHeight, supporters: 1,
           goal: { id: 1, title: "New brushes for the zine", targetUgnot: 3_000_000, raisedUgnot: 300_000, refundedUgnot: 0, deadline: goalDeadline, status: "open" },
         } as unknown as HubPage)
-      : null,
+      : null;
+vi.mock("@/lib/chain", () => ({
+  nameOf: async (a: string) => (a === PAGE ? "nym-norenfan001" : ""),
+  getHubPage: hubPage,
+  getHubPageAt: async (_hub: string, page: string) => hubPage(page),
 }));
 
 const dir = mkdtempSync(join(tmpdir(), "noren-alerts-"));
@@ -39,6 +41,8 @@ beforeAll(async () => {
   process.env.NOREN_DATA_DIR = dir;
   // The fixture records real transactions to hub v2, so the worker reads them as v2's.
   process.env.NEXT_PUBLIC_HUB_PATH = "gno.land/r/nym-noren001/hub/v2";
+  // One hub in these tests; reading several hubs is covered by its own test below.
+  process.env.NEXT_PUBLIC_PREVIOUS_HUB_PATHS = "";
   process.env.NOREN_UNLOCK_KEY = Buffer.from(Array.from({ length: 32 }, (_, i) => (i * 53 + 7) % 256)).toString("base64");
   process.env.NEXT_PUBLIC_BLOCK_SECONDS = "4.4";
   vi.stubGlobal("fetch", async (url: string, init: { body: string }) => {
@@ -111,7 +115,7 @@ describe("alert worker", () => {
     vi.useRealTimers();
     const reminders = discord.filter((d) => d.body.content.startsWith("⏳"));
     expect(reminders).toHaveLength(1);
-    expect(reminders[0].body.content).toContain("About 48 hours left on “New brushes for the zine”: 10% of 3 GNOT");
+    expect(reminders[0].body.content).toContain("About 40 hours left on “New brushes for the zine”: 10% of 3 GNOT");
     expect(db.prepare("SELECT COUNT(*) AS n FROM alert_outbox").get()).toEqual({ n: 0 });
   });
 

@@ -29,4 +29,14 @@ describe("rate limits", () => {
     // A client rewriting the first entry is still the same client to us.
     expect(overLimit("read", "9.9.9.9, 203.0.113.7")).toBe(true);
   });
+
+  it("keys clients by a real address only, and an IPv6 client by its /64", async () => {
+    const { clientOf } = await import("./http");
+    expect(clientOf("203.0.113.9", 1)).toBe("203.0.113.9");
+    expect(clientOf("anything-a-client-typed", 1)).toBeNull();
+    expect(clientOf("2001:db8:1:2:aaaa:bbbb:cccc:dddd", 1)).toBe("2001:db8:1:2::/64");
+    expect(clientOf("2001:db8:1:2::1", 1)).toBe(clientOf("2001:db8:1:2:ffff::9", 1));
+    expect(clientOf("198.51.100.1, 203.0.113.9", 1)).toBe("203.0.113.9");
+    expect(clientOf("203.0.113.9", 0)).toBeNull();
+  });
 });

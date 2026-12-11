@@ -220,6 +220,10 @@ export function photoCacheSize(): { entries: number; bytes: number } {
   return { entries: cache.size, bytes: cachedBytes };
 }
 
+/** Photo downloads running now, and the most allowed at once. */
+let inFlight = 0;
+const MAX_FETCHES = 16;
+
 /** The photo as a data URL, or null when it can't be fetched safely. */
 export function fetchPhoto(raw: string): Promise<string | null> {
   let url: URL;
@@ -238,7 +242,12 @@ export function fetchPhoto(raw: string): Promise<string | null> {
   if (hit && now - hit.at < CACHE_MS) return hit.value;
   forget(key);
   makeRoom(now);
-  const value = fetchOnce(url);
+  // Each download can hold a few megabytes until it finishes; only so many run at once.
+  if (inFlight >= MAX_FETCHES) return Promise.resolve(null);
+  inFlight++;
+  const value = fetchOnce(url).finally(() => {
+    inFlight--;
+  });
   const entry: Cached = { at: now, value, bytes: 0 };
   cache.set(key, entry);
   // Count the photo's size once it arrives, if it is still the cached one.

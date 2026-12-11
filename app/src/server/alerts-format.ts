@@ -89,9 +89,9 @@ export function alertFor(a: Activity, c: AlertContext): AlertText | null {
 }
 
 /** The goal reminder, at 48 and 8 hours before the deadline. */
-export function reminderFor(title: string, hoursLeft: 48 | 8, raisedUgnot: number, targetUgnot: number, pageUrl: string): AlertText {
+export function reminderFor(title: string, hoursLeft: number, raisedUgnot: number, targetUgnot: number, pageUrl: string): AlertText {
   const pct = Math.min(100, Math.round((raisedUgnot / Math.max(1, targetUgnot)) * 100));
-  const line = `⏳ About ${hoursLeft} hours left on “${clip(title, 60)}”: ${pct}% of ${gnot(targetUgnot)} GNOT so far.`;
+  const line = `⏳ About ${hoursLeft} hour${hoursLeft === 1 ? "" : "s"} left on “${clip(title, 60)}”: ${pct}% of ${gnot(targetUgnot)} GNOT so far.`;
   return both([line, pct < 100 ? "A nudge to your fans now could get it over the line." : "It is already reached.", pageUrl]);
 }
 

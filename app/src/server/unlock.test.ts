@@ -2,7 +2,6 @@
 // over Adena-shaped sign documents, a real SQLite file in a temporary folder,
 // and the two chain reads (getHubPage, hasUnlocked) replaced by a fake hub.
 
-import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -39,10 +38,9 @@ const owner = wallet();
 const fan = wallet();
 const stranger = wallet();
 
-const urlHash = (url: string) => createHash("sha256").update(url, "utf8").digest("hex");
 
 async function store(w: Wallet, page: string, link: string, url: string) {
-  const { text } = svc.challenge("set-link", page, link, SITE, urlHash(url));
+  const { text } = svc.challenge("set-link", page, link, SITE, url);
   return svc.setLink(sign(w, text), url);
 }
 
@@ -112,9 +110,10 @@ describe("unlock service", () => {
 
   it("refuses malformed requests with a client error, never a crash", async () => {
     expect(() => svc.challenge("steal", owner.address, "zine", SITE)).toThrow(svc.ServiceError);
-    // A set-link challenge must carry the address's hash, and a proof stores only that address.
+    // A set-link challenge must carry the address, shown to the signer, and a proof stores only that address.
     expect(() => svc.challenge("set-link", owner.address, "zine", SITE)).toThrow(svc.ServiceError);
-    const c = svc.challenge("set-link", owner.address, "zine", SITE, urlHash("https://example.com/real"));
+    const c = svc.challenge("set-link", owner.address, "zine", SITE, "https://example.com/real");
+    expect(c.text).toContain("https://example.com/real");
     await expect(svc.setLink(sign(owner, c.text), "https://evil.example/phish")).rejects.toMatchObject({ status: 403 });
     expect(() => svc.challenge("reveal", "nope", "zine", SITE)).toThrow(svc.ServiceError);
     expect(() => svc.challenge("reveal", owner.address, "Bad Id", SITE)).toThrow(svc.ServiceError);

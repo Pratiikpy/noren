@@ -7,7 +7,7 @@ import "server-only";
 // kept out of git). Nothing here is needed to read a page or move money;
 // losing it only means owners re-enter their paid-link URLs.
 
-import { chmodSync, existsSync, mkdirSync } from "node:fs";
+import { chmodSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
@@ -21,13 +21,19 @@ export function database(): DatabaseSync {
   const dir = process.env.NOREN_DATA_DIR || join(process.cwd(), ".data");
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const file = join(dir, "noren.db");
-  const fresh = !existsSync(file);
-  db = new DatabaseSync(file);
-  if (fresh) {
+  // Everything the database writes (its WAL and SHM files too) is for this
+  // user only: sealed URLs, webhooks and which wallet asked for alerts.
+  const umask = process.umask(0o077);
+  try {
+    db = new DatabaseSync(file);
+  } finally {
+    process.umask(umask);
+  }
+  for (const f of [dir, file, `${file}-wal`, `${file}-shm`]) {
     try {
-      chmodSync(file, 0o600); // the sealed URLs and webhooks: owner only
+      chmodSync(f, f === dir ? 0o700 : 0o600);
     } catch {
-      /* not supported on every file system; the key still protects the URLs */
+      /* the file may not exist yet, or the file system has no modes; the key still protects the URLs */
     }
   }
   db.exec(`
@@ -100,7 +106,8 @@ export type Challenge = { nonce: string; text: string; purpose: string; page: st
  */
 export function saveChallenge(c: Challenge, now: number): void {
   const d = database();
-  d.prepare("DELETE FROM challenges WHERE exp < ?").run(now - 3600);
+  // Expired and spent challenges are of no further use; only live ones are kept.
+  d.prepare("DELETE FROM challenges WHERE exp < ? OR used = 1").run(now);
   d.prepare("INSERT INTO challenges (nonce, text, purpose, page, link, exp) VALUES (?, ?, ?, ?, ?, ?)").run(c.nonce, c.text, c.purpose, c.page, c.link, c.exp);
 }
 
