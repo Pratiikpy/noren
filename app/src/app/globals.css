@@ -714,8 +714,10 @@ main > .sec, main > .band, main > .cta{content-visibility:auto;contain-intrinsic
 #petals{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:1}
 @media(max-width:960px){#petals .fall:nth-child(n+4){display:none}}
 @media(max-width:560px){
-  .scene{max-width:340px;margin-inline:auto}
-  .scene .seal{width:54px;height:54px;font-size:14px;right:1%;bottom:2%}
+  /* The mock phone keeps its natural size and is scaled down whole, so its page never spills out of the frame. */
+  .scene{max-width:340px;margin-inline:auto;aspect-ratio:1/1.14}
+  .scene .ph{width:290px;left:22%;top:15%;transform:rotate(-3deg) scale(.6);transform-origin:top left}
+  .scene .seal{width:54px;height:54px;font-size:14px;right:0;bottom:2%}
   .ticks{gap:8px 14px;font-size:13.5px;justify-content:center}
 }
 /* Touch targets on the page a fan uses. */
@@ -734,3 +736,5 @@ main:focus{outline:none}
 .hub details.dev summary{cursor:pointer;font-weight:700;color:var(--ink2)}
 
 .getready ol{margin:8px 0 0;padding-left:20px;display:grid;gap:4px}
+.shop .top b.cr{display:grid;place-items:center}
+.shop .top b.cr::after{content:"";width:11px;height:11px;border-radius:50%;border:2px solid var(--kin-l)}

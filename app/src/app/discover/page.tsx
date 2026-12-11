@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { Koban } from "@/components/Koban";
-import { Street } from "@/components/Street";
+import { Street, StreetUnread } from "@/components/Street";
 import { getStreetCards } from "@/lib/street-server";
 
 export const metadata: Metadata = {
@@ -14,7 +14,13 @@ export const metadata: Metadata = {
 /** Read per visit (from the cached street), never while building: a slow chain must not fail a build. */
 async function StreetFromChain() {
   await connection();
-  return <Street cards={await getStreetCards()} />;
+  let cards: Awaited<ReturnType<typeof getStreetCards>>;
+  try {
+    cards = await getStreetCards();
+  } catch {
+    return <StreetUnread />;
+  }
+  return <Street cards={cards} />;
 }
 
 export default function DiscoverPage() {

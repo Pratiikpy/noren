@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { cache } from "react";
 
+import { ErrorView } from "@/components/ErrorView";
 import { LivePage } from "@/components/LivePage";
 import { goalStillHolds } from "@/lib/carry";
 import { chainHeight, getEma, getPreviousHubPages, getSeals, nameOf, resolvePage } from "@/lib/chain";
@@ -45,7 +46,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function HandlePage({ params }: Props) {
   await connection();
   const { handle } = await params;
-  const page = await resolveOnce(decodeURIComponent(handle));
+  let page: Awaited<ReturnType<typeof resolvePage>>;
+  try {
+    page = await resolveOnce(decodeURIComponent(handle));
+  } catch {
+    // gno.land did not answer: say so, with a way to try again and a way to the page on gno.land.
+    return <ErrorView what="this page" gnowebPath={`/u/${decodeURIComponent(handle)}`} />;
+  }
   if (!page) notFound();
   // The page itself is the only read that may fail the render; the wall, the
   // seals and the earlier hubs are extras, each shown as missing if its read fails.

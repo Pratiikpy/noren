@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 
+import { ErrorView } from "@/components/ErrorView";
 import { resolvePage } from "@/lib/chain";
 import { config } from "@/lib/config";
 import { isAddress, isNymName } from "@/lib/gno";
@@ -51,8 +52,13 @@ export default async function SharePage({ params }: Props) {
   await connection();
   const handle = handleOf((await params).handle);
   if (!handle) notFound();
-  // A failed read throws to the error screen; only a confirmed "no page" is a 404.
-  const page = await resolvePage(handle);
+  // Only a confirmed "no page" is a 404; a failed read says gno.land is not answering.
+  let page: Awaited<ReturnType<typeof resolvePage>>;
+  try {
+    page = await resolvePage(handle);
+  } catch {
+    return <ErrorView what="this page" gnowebPath={`/u/${handle}`} />;
+  }
   if (!page) notFound();
   const target = `/${page.name || page.address}`;
   const gnoweb = `${config.gnowebUrl}/u/${handle}`;

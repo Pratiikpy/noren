@@ -63,7 +63,7 @@ export async function LiveCounts() {
   if (!t) {
     return (
       <Band>
-        <p className="hint" role="status">gno.land didn&apos;t answer just now, so the live numbers aren&apos;t shown. They&apos;re back on the next visit.</p>
+        <p className="hint" role="status" style={{ textAlign: "center" }}>gno.land didn&apos;t answer just now, so the live numbers aren&apos;t shown. They&apos;re back on the next visit.</p>
       </Band>
     );
   }

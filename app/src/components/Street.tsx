@@ -4,6 +4,7 @@
 // in the browser over what the server read from the chain.
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
 import { avatarSrc, gnot, THEMES } from "@/lib/gno";
@@ -16,7 +17,7 @@ type Sort = "loved" | "new" | "goal";
 const SORTS: { key: Sort; label: string }[] = [
   { key: "loved", label: "Most loved" },
   { key: "new", label: "Newest" },
-  { key: "goal", label: "Almost at goal" },
+  { key: "goal", label: "Goals running" },
 ];
 
 function score(c: StreetCard, by: Sort): number {
@@ -57,9 +58,25 @@ export function Street({ cards }: { cards: StreetCard[] }) {
         {list.length === 0 && (
           <div className="empty" style={{ gridColumn: "1/-1" }}>
             <Koban face="worried" style={{ width: 110, margin: "0 auto 8px" }} />
-            <b>{cards.length === 0 ? "The street is quiet tonight" : by === "goal" && !query ? "No goals running right now" : "No page by that name yet"}</b>
-            <span>Maybe it&apos;s yours to open?</span>
-            <div style={{ marginTop: 12 }}><Link className="btn b-shu sm" href="/make">Open my page</Link></div>
+            {cards.length === 0 ? (
+              <>
+                <b>The street is quiet tonight</b>
+                <span>No page is listed yet. Maybe the first is yours?</span>
+                <div style={{ marginTop: 12 }}><Link className="btn b-shu sm" href="/make">Open my page</Link></div>
+              </>
+            ) : query ? (
+              <>
+                <b>No pages match &ldquo;{query.trim()}&rdquo;</b>
+                <span>Try another word, or see every page.</span>
+                <div style={{ marginTop: 12 }}><button className="btn sm" type="button" onClick={() => setQuery("")}>Clear the search</button></div>
+              </>
+            ) : (
+              <>
+                <b>No goals running right now</b>
+                <span>Check back soon, or browse every page.</span>
+                <div style={{ marginTop: 12 }}><button className="btn sm" type="button" onClick={() => setBy("loved")}>See all pages</button></div>
+              </>
+            )}
           </div>
         )}
         {list.slice(0, shown).map((c, i) => {
@@ -67,11 +84,14 @@ export function Street({ cards }: { cards: StreetCard[] }) {
           return (
             <Link key={c.address} href={`/${c.handle}`} className="shop pg" data-p={c.theme} style={{ animationDelay: `${Math.min(i, 12) * 50}ms`, textDecoration: "none", color: "inherit" }}>
               <div className="top">
-                <span className="rod" /><b /><b /><b style={{ background: "#fff" }} /><b /><b />
+                <span className="rod" /><b /><b /><b className="cr" /><b /><b />
                 <span className="hanko" style={{ background: hue }}>
                   {avatarSrc(c.avatar) ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={avatarSrc(c.avatar)} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "inherit" }} />
+                    <img src={avatarSrc(c.avatar)} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "inherit" }} />
+                  ) : c.handle.startsWith("g1") && c.name.startsWith("Page ") ? (
+                    // A page with no name of its own gets the cat, not a letter from its address.
+                    <Koban style={{ width: "100%" }} />
                   ) : (
                     [...c.name.trim()][0]?.toUpperCase() ?? "?"
                   )}
@@ -79,7 +99,7 @@ export function Street({ cards }: { cards: StreetCard[] }) {
               </div>
               <div className="bd">
                 <h2>{c.name}</h2>
-                <div className="h">gno.land/u/{c.handle}</div>
+                <div className="h" title={`gno.land/u/${c.handle}`}>gno.land/u/{c.handle.startsWith("g1") ? `${c.handle.slice(0, 8)}…${c.handle.slice(-4)}` : c.handle}</div>
                 <p>{c.bio || "A little page on gno.land."}</p>
                 <div className="meta">
                   <span>{c.supporters} supporter{c.supporters === 1 ? "" : "s"}</span>
@@ -98,5 +118,18 @@ export function Street({ cards }: { cards: StreetCard[] }) {
         </div>
       )}
     </>
+  );
+}
+
+/** The street when gno.land did not answer: said plainly, with a way to try again. */
+export function StreetUnread() {
+  const router = useRouter();
+  return (
+    <div className="empty" role="alert">
+      <Koban face="worried" style={{ width: 110, margin: "0 auto 8px" }} />
+      <b>gno.land isn&apos;t answering right now</b>
+      <span>Noren couldn&apos;t read the street from the chain. The pages are safe on gno.land; try again in a moment.</span>
+      <div style={{ marginTop: 12 }}><button className="btn b-shu sm" type="button" onClick={() => router.refresh()}>Try again</button></div>
+    </div>
   );
 }

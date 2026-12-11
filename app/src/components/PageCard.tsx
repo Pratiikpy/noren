@@ -210,7 +210,7 @@ export function PageCard({ data, actions = {}, live = false }: { data: PageCardD
 
         {goal && !hidden.has("goal") && (
           <div className="box">
-            <BoxTag className="bh">{md(goal.title)} <span>all-or-nothing · refunded if missed</span></BoxTag>
+            <BoxTag className="bh">{md(goal.title)} {goal.status === "open" && <span>all-or-nothing · refunded if missed</span>}</BoxTag>
             <span className="bar"><i style={{ width: `${pct}%` }} /></span>
             <small>
               <span><b>{gnot(goal.raisedUgnot)}</b> / {gnot(goal.targetUgnot)} GNOT</span>
