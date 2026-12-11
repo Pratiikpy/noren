@@ -3,7 +3,7 @@
 // editor stops what the chain would refuse before anyone signs.
 
 import {
-  checkAvatar, checkLine, checkNymDigits, checkNymStem, checkUrl, encodeLinks, HUB, LIMITS, parseGnot,
+  checkAvatar, checkLine, checkNymDigits, checkNymStem, checkUrl, encodeLinks, HUB, LIMITS, parseGnot, withScheme,
   type Link, type ThemeKey, type UnitKey,
 } from "@/lib/gno";
 import type { HomeContent } from "@/lib/home-source";
@@ -109,16 +109,25 @@ export function parseBulk(text: string): { links: Link[]; skipped: number } {
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();
     if (!line) continue;
-    const m = /^(.*?)\s*[-–|]\s*(https?:\/\/\S+)$/.exec(line) ?? /^()(https?:\/\/\S+)$/.exec(line);
-    if (!m || checkUrl(m[2])) {
+    // "Label - link", "Label: link", "Label link" or a bare link; a link may come without https://.
+    const m = /^(.*?)\s*(?:[-–—|:]\s+|\s)(\S+\.\S+)$/.exec(line) ?? /^()(\S+\.\S+)$/.exec(line);
+    const url = m ? withScheme(m[2]) : "";
+    if (!m || checkUrl(url)) {
       skipped++;
       continue;
     }
-    const label = (m[1] || m[2].replace(/^https?:\/\/(www\.)?/, "").split(/[/?#]/)[0]).slice(0, LIMITS.label);
-    links.push({ label, url: m[2] });
+    const host = url.replace(/^https?:\/\/(www\.)?/, "").split(/[/?#]/)[0];
+    const label = (m[1].replace(/[-–—|:]\s*$/, "").trim() || SITE_NAMES[host.toLowerCase()] || host).slice(0, LIMITS.label);
+    links.push({ label, url });
   }
   return { links, skipped };
 }
+
+/** Names for links pasted without a label. */
+const SITE_NAMES: Record<string, string> = {
+  "youtube.com": "YouTube", "youtu.be": "YouTube", "instagram.com": "Instagram", "x.com": "X", "twitter.com": "X", "tiktok.com": "TikTok",
+  "github.com": "GitHub", "twitch.tv": "Twitch", "discord.gg": "Discord", "t.me": "Telegram", "bsky.app": "Bluesky", "ko-fi.com": "Ko-fi",
+};
 
 /** One thing a complete page has (PRD F7). */
 export type CheckItem = { key: "name" | "photo" | "bio" | "links" | "tips" | "fund"; label: string; done: boolean; anchor: string };
@@ -128,13 +137,15 @@ export type CheckItem = { key: "name" | "photo" | "bio" | "links" | "tips" | "fu
  * and from what is on chain, never from which sections were opened. A page
  * is complete when all six are done.
  */
-export function checklist(d: Draft, ctx: { nameReady: boolean; onHub: boolean; hasGoalOrWishes: boolean }): CheckItem[] {
+export function checklist(d: Draft, ctx: { nameReady: boolean; onHub: boolean; hasGoalOrWishes: boolean; beforeOpening?: boolean }): CheckItem[] {
   return [
     { key: "name", label: "A name for your page", done: ctx.nameReady, anchor: "mk-name" },
     { key: "photo", label: "A photo", done: d.avatar.trim() !== "", anchor: "mk-look" },
     { key: "bio", label: "A line about you", done: d.bio.trim() !== "", anchor: "mk-about" },
     { key: "links", label: "At least one link", done: d.links.some((l) => !l.archived), anchor: "mk-links" },
-    { key: "tips", label: "Open for tips", done: ctx.onHub, anchor: "mk-tips" },
-    { key: "fund", label: "A goal or a wishlist", done: ctx.hasGoalOrWishes, anchor: "mk-goal" },
+    // Before the page is open, a valid price is all tips need; a goal or a
+    // wishlist can only be set once it is open, so it is not asked for yet.
+    { key: "tips", label: "Open for tips", done: ctx.onHub || (ctx.beforeOpening === true && (parseGnot(d.price) ?? 0) >= HUB.minUgnot), anchor: "mk-tips" },
+    ...(ctx.beforeOpening ? [] : [{ key: "fund" as const, label: "A goal or a wishlist", done: ctx.hasGoalOrWishes, anchor: "mk-goal" }]),
   ];
 }

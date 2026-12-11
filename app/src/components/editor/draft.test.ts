@@ -30,10 +30,12 @@ describe("draft", () => {
   });
 
   it("imports pasted links", () => {
-    const { links, skipped } = parseBulk("My shop - https://shop.example\nhttps://www.youtube.com/@me\nnot a link\n");
+    const { links, skipped } = parseBulk("My shop - https://shop.example\nhttps://www.youtube.com/@me\nInstagram https://instagram.com/me\nZine: zine.example/latest\nnot a link\n");
     expect(links).toEqual([
       { label: "My shop", url: "https://shop.example" },
-      { label: "youtube.com", url: "https://www.youtube.com/@me" },
+      { label: "YouTube", url: "https://www.youtube.com/@me" },
+      { label: "Instagram", url: "https://instagram.com/me" },
+      { label: "Zine", url: "https://zine.example/latest" },
     ]);
     expect(skipped).toBe(1);
   });

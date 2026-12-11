@@ -4,8 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { carryFrom, carryStorageBytes, type Carry } from "@/lib/carry";
 import { forgetName, getHomeSource, getPreviousHubPage, isNameTaken, nameOf, resolvePage } from "@/lib/chain";
-import { config, webPath } from "@/lib/config";
-import { checkLine, checkUrl, decodeLinks, encodeLinks, gnot, LIMITS, parseGnot, shortAddress, THEMES, UNITS, type Link } from "@/lib/gno";
+import { config, isTestnet, webPath } from "@/lib/config";
+import { checkLine, checkUrl, decodeLinks, encodeLinks, gnot, LIMITS, parseGnot, shortAddress, THEMES, UNITS, withScheme, type Link } from "@/lib/gno";
 import { BLOCKS, decodeHidden, INTENTS, LINKS_ONLY, type BlockKey } from "@/lib/blocks";
 import { checkSocial, decodeSocials, encodeSocials, guessKind, layoutOf, LAYOUTS, SOCIAL_KINDS, socialKind } from "@/lib/social";
 import { depositUgnot, feeUgnot, storage } from "@/lib/costs";
@@ -18,6 +18,7 @@ import type { HubPage } from "@/lib/views";
 
 import { Koban } from "../Koban";
 import { PageCard } from "../PageCard";
+import { GetReady } from "../pay/Sheet";
 import { Icon } from "../Sprite";
 import { burstFrom, toast } from "../Toast";
 
@@ -277,6 +278,7 @@ function PageEditor({ start }: { start: EditorStart }) {
   const items = checklist(draft, {
     nameReady: !!existing || nameLocked || draft.useAddress || nameState === "free" || nameState === "error",
     onHub: !!existing?.hub,
+    beforeOpening: !existing,
     hasGoalOrWishes: !!existing?.hub && (existing.hub.goal?.status === "open" || existing.hub.wishes.length > 0),
   });
   const doneCount = items.filter((i) => i.done).length;
@@ -312,7 +314,8 @@ function PageEditor({ start }: { start: EditorStart }) {
   const nameReady = nameLocked || draft.useAddress || nameState === "free" || nameState === "error";
 
   function addLink() {
-    const l: Link = { label: label.trim(), url: url.trim(), ...(group.trim() ? { group: group.trim() } : {}) };
+    // shop.example.com is taken as https://shop.example.com.
+    const l: Link = { label: label.trim(), url: withScheme(url), ...(group.trim() ? { group: group.trim() } : {}) };
     const probe = validate({ ...draft, links: [l] }, true).links;
     if (probe) {
       toast(probe, "worried");
@@ -395,7 +398,14 @@ function PageEditor({ start }: { start: EditorStart }) {
       return;
     }
     if (blocking.length) {
+      // Show every problem beside its field, and take the person to the first one.
+      setTouched(new Set(["name", "look", "about", "tips", "links"]));
       toast(blocking[0] as string, "worried");
+      const first = (Object.keys(errors) as (keyof typeof errors)[]).find((k) => errors[k]);
+      const anchor = first === "nym" ? "mk-name" : first === "avatar" ? "mk-look" : first === "name" || first === "bio" || first === "social" ? "mk-about" : first === "links" ? "mk-links" : "mk-tips";
+      const section = document.getElementById(anchor);
+      section?.scrollIntoView({ block: "center" });
+      section?.querySelector<HTMLElement>("input, textarea")?.focus({ preventScroll: true });
       return;
     }
     if (!existing && !nameReady) {
@@ -537,6 +547,7 @@ function PageEditor({ start }: { start: EditorStart }) {
                   ) : null}
                 </div>
                 <label className="alt"><input type="checkbox" checked={draft.useAddress} onChange={(e) => set("name", "useAddress", e.target.checked)} /> Skip the name and use my wallet address</label>
+                <p className="hint">gno.land&apos;s own names look like <b>nym-yourname123</b>: 5 to 13 letters and any 3 digits, with no name fee. Shorter names are handed out by gno.land&apos;s governance, not by Noren.</p>
               </>
             )}
           </div>
@@ -624,7 +635,8 @@ function PageEditor({ start }: { start: EditorStart }) {
               <label className="f">Thank-you note fans see<input className="inp" maxLength={120} value={draft.thanks} placeholder={`e.g. ${EXAMPLE_DRAFT.thanks}`} onChange={(e) => set("tips", "thanks", e.target.value)} /></label>
             </div>
             {errors.price && <p className="hint" role="alert">{errors.price}</p>}
-            <label className="alt"><input type="checkbox" checked={draft.listed} onChange={(e) => set("tips", "listed", e.target.checked)} /> Show my page on the Noren street (Discover)</label>
+            <label className="alt"><input type="checkbox" checked={draft.listed} onChange={(e) => set("tips", "listed", e.target.checked)} /> List my page in Discover (the Noren street)</label>
+            <p className="hint">Lets new fans find you. Your page is public on gno.land either way.</p>
           </div>
 
           <div className="fs" id="mk-links">
@@ -717,6 +729,13 @@ function PageEditor({ start }: { start: EditorStart }) {
               </div>
             </div>
             {carry && <CarryNote carry={carry} owner={address} />}
+            {wallet.status === "missing" && <GetReady what="Opening a page" />}
+            {!existing && wallet.status === "connected" && wallet.account.balanceKnown && wallet.account.balanceUgnot < claimCostUgnot(!nameLocked && !draft.useAddress, toContent(draft)) && (
+              <p className="warnbox" role="status">
+                Your wallet holds {gnot(wallet.account.balanceUgnot)} GNOT and opening needs up to {gnot(claimCostUgnot(!nameLocked && !draft.useAddress, toContent(draft)))}.
+                {isTestnet() && <> <a href={config.faucetUrl} target="_blank" rel="noopener noreferrer">Get free test GNOT from the faucet</a>, then come back: your draft is kept in this browser.</>}
+              </p>
+            )}
             <div className="row2" style={{ marginTop: 12 }}>
               <button className="btn b-shu" type="button" onClick={startPublish} disabled={!!address && loadedFor !== address}>{address && loadedFor !== address ? (loadFailed ? "Couldn't read your page" : "Reading your page…") : existing ? "Publish changes" : "Open my page"}</button>
               {loadFailed && <button className="btn sm" type="button" onClick={() => setReload((n) => n + 1)}>Try again</button>}
@@ -724,7 +743,8 @@ function PageEditor({ start }: { start: EditorStart }) {
             </div>
           </div>
         </div>
-        <div className="prev">
+        {/* A picture of the page, not a second page: kept out of the tab order and the screen reader's outline. */}
+        <div className="prev" inert aria-hidden="true">
           <div className="lbl"><span className="chip"><Icon name="sparkle" />Live preview</span></div>
           <div className="phone"><div className="screen"><div className="notch" /><div className="scroll"><PageCard data={preview} actions={PREVIEW_ACTIONS} /></div></div></div>
         </div>

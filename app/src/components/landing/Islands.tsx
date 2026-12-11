@@ -70,7 +70,7 @@ export function ClaimForm({ ink = false }: { ink?: boolean }) {
         <span>gno.land/u/nym-</span>
         <input value={value} onChange={(e) => setValue(stemOf(e.target.value))} placeholder="hanamori" aria-label="Choose your name" maxLength={13} autoComplete="off" spellCheck={false} />
       </label>
-      <button className={`btn ${ink ? "b-ink" : "b-shu"}`} type="submit">Claim my page</button>
+      <button className={`btn ${ink ? "b-ink" : "b-shu"}`} type="submit">Start my page</button>
     </form>
   );
 }
