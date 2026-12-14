@@ -75,7 +75,10 @@ await p.waitForSelector('text=できた! Done!', { timeout: 300000 });
 hide = await until(() => evalHub('hide', HOME), (t) => t.includes('""'), 120000);
 gw = await render(HOME);
 check(gw.includes('Ema wall') && gw.includes('func=React'), 'showing the ema wall again brings it back on gnoweb');
-await shot(pub, 'jv5-2-page');
+// The earlier tab closed with the editor; the page is opened again for its picture.
+const last = await open(`${APP}/nym-norenfan001`, { fresh: true });
+await last.waitForSelector('.pg .reacts', { timeout: 90000 });
+await shot(last, 'jv5-2-page');
 check(errors.length === 0, 'no console errors, page errors or failed requests', errors.join('\n      '));
 await close();
 process.exit(done() ? 1 : 0);

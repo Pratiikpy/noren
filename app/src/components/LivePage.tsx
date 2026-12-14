@@ -115,8 +115,9 @@ export function LivePage({ initial, hasHome, earlier = null, unread = [], unavai
         </article>
         <div className="ctl">
           <a className="btn sm" href={gnoweb} target="_blank" rel="noopener noreferrer"><Icon name="home" /> See it on gno.land ↗</a>
-          <Link className="btn b-shu sm" href="/make">Make your own page</Link>
+          <Link className="btn sm" href="/make">Make your own page</Link>
         </div>
+        <p className="hint" style={{ textAlign: "center", marginTop: 6 }}>gno.land shows the same page straight from the chain, with no Noren server in between.</p>
         {earlier && <EarlierNote earlier={earlier} owner={initial.address} />}
         {unread.length > 0 && (
           <p className="hint" role="status" style={{ textAlign: "center" }}>

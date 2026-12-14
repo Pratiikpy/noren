@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { carriedBytes, carriedSupporters, carryFrom, carryStorageBytes, type Carry } from "@/lib/carry";
-import { forgetName, getEmaAt, getHomeSource, getPreviousHubPages, isNameTaken, nameOf, registerPriceUgnot, resolvePage } from "@/lib/chain";
+import { send } from "@/lib/adena";
+import { forgetName, getEmaAt, getHomeSource, getHubCard, getPreviousHubPages, isNameTaken, nameOf, registerPriceUgnot, resolvePage } from "@/lib/chain";
 import { config, isTestnet, webPath } from "@/lib/config";
 import { checkLine, checkUrl, decodeLinks, encodeLinks, gnot, LIMITS, parseGnot, shortAddress, THEMES, UNITS, withScheme, type Link } from "@/lib/gno";
 import { BLOCKS, decodeHidden, INTENTS, LINKS_ONLY, type BlockKey } from "@/lib/blocks";
@@ -11,7 +12,7 @@ import { checkSocial, decodeSocials, encodeSocials, guessKind, layoutOf, LAYOUTS
 import { depositUgnot, feeUgnot, storage, worstDepositUgnot } from "@/lib/costs";
 import { homePath, isCurrentTemplate } from "@/lib/home-source";
 import type { HomeContent } from "@/lib/home-source";
-import { cardDiffers, claimMessages } from "@/lib/tx";
+import { cardDiffers, claimMessages, setCard } from "@/lib/tx";
 import { md } from "@/lib/text";
 import { onMobile } from "@/lib/device";
 import { useWallet } from "@/lib/use-wallet";
@@ -120,6 +121,7 @@ function PageEditor({ start }: { start: EditorStart }) {
   const [quickOn, setQuickOn] = useState(false);
   /** A quick edit changed the header but the hub card was not updated yet. */
   const [cardBehind, setCardBehind] = useState(false);
+  const [cardSend, setCardSend] = useState<"idle" | "sending" | "failed">("idle");
   /** The page's settings on an earlier hub, carried over at the next publish (ADR-28). */
   const [carry, setCarry] = useState<Carry | null>(null);
   /** Which wallet's page has finished loading ("" for no wallet), so a kept draft is offered only after. */
@@ -214,6 +216,13 @@ function PageEditor({ start }: { start: EditorStart }) {
           const ns = page.homePath.replace(/^gno\.land\/r\//, "").replace(/\/home$/, "");
           home = isCurrentTemplate(await getHomeSource(page.homePath), ns, address) ? "current" : "outdated";
           if (gone) return;
+        }
+        // The hub's card is compared with the page on every load, so a card
+        // left behind by a quick edit is found again later (audit ED-8, FEAT-8).
+        if (page.hub && page.fields) {
+          const stored = await getHubCard(address).catch(() => undefined);
+          if (gone) return;
+          if (stored !== undefined) setCardBehind(stored === null || cardDiffers(page.fields, stored));
         }
         setExisting({ name: page.name, homePath: page.homePath, hub: page.hub, home, fields: page.fields });
         if (first && page.fields) {
@@ -498,6 +507,22 @@ function PageEditor({ start }: { start: EditorStart }) {
               )
             }
           />
+          {cardBehind && existing?.hub && existing.fields && address && touched.size === 0 && (
+            <div className="carry" role="status">
+              <b>Your card is behind your page.</b> Other projects on gno.land show your card from the Noren hub, and it still has an earlier name, bio, photo or social links.
+              {cardSend === "failed" && <span className="hint" role="alert"> That didn&apos;t go through; try again.</span>}
+              <div className="row2" style={{ marginTop: 8, flexWrap: "wrap" }}>
+                <button className="btn b-shu sm" type="button" disabled={cardSend === "sending"} onClick={() => {
+                  const f = existing.fields!;
+                  setCardSend("sending");
+                  send([setCard(address, f)], { storageBytes: storage.card(false, f.name + f.bio + f.avatar + f.theme + f.social), memo: "noren card" }).then(
+                    () => { setCardSend("idle"); setCardBehind(false); toast("Your card is up to date."); },
+                    () => setCardSend("failed"),
+                  );
+                }}>{cardSend === "sending" ? "Confirm in Adena…" : "Update my card"}</button>
+              </div>
+            </div>
+          )}
           {linked && (
             <div className="carry" role="status">
               <b>A draft sent from another device</b> came with this link{linked.name.trim() ? <>: “{linked.name.trim()}”</> : ""}.

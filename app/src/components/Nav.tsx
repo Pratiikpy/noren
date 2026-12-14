@@ -123,6 +123,9 @@ function NavView({ pathname }: { pathname: string }) {
   }, []);
 
   const current = (href: string) => (pathname === href ? "page" : undefined);
+  // On someone's page the page's own tip button is the one to press, so the
+  // creator buttons step back there (audit UXF-23).
+  const onAPage = !/^\/($|make|studio|discover|s\/)/.test(pathname);
 
   return (
     <>
@@ -145,8 +148,8 @@ function NavView({ pathname }: { pathname: string }) {
             <Link href="/#l-pricing">Pricing</Link>
           </div>
           <div className="right">
-            <Link className="btn sm login" href="/studio">Studio</Link>
-            <Link className="btn b-shu sm cta-top" href="/make">Open my page</Link>
+            {!onAPage && <Link className="btn sm login" href="/studio">Studio</Link>}
+            <Link className={`btn sm cta-top${onAPage ? "" : " b-shu"}`} href="/make">Open my page</Link>
             <button className="burger" type="button" aria-label="Open menu" aria-expanded={sheet} onClick={() => setSheet(true)}>☰</button>
           </div>
         </div>

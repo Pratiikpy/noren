@@ -224,6 +224,25 @@ function isMissingPackage(e: unknown): boolean {
   return /invalid package path|package not found|unknown package|not deployed|parked/i.test(msg);
 }
 
+/** A page's card as the hub stores it (SetCard): what other realms show. */
+export type HubCard = { name: string; bio: string; avatar: string; theme: string; social: string };
+
+/**
+ * The card the current hub holds for a page, or null when none was ever set.
+ * Read field by field from the hub's own record, so the editor can tell when
+ * the card has fallen behind the page (a quick edit cannot sign SetCard).
+ * Call only for a page that is open on the current hub.
+ */
+export async function getHubCard(owner: string): Promise<HubCard | null> {
+  const [v] = await evalJSON(
+    config.hubPath,
+    `func() []string { c := getPage(${arg(owner)}).card; if c == nil { return nil }; return []string{c.name, c.bio, c.avatar, c.theme, c.social} }()`,
+  );
+  if (!Array.isArray(v) || v.length !== 5 || !v.every((x) => typeof x === "string")) return null;
+  const [name, bio, avatar, theme, social] = v as string[];
+  return { name, bio, avatar, theme, social };
+}
+
 /** The hub's view of a page, or null when the address has no Noren page. */
 export async function getHubPage(owner: string): Promise<HubPage | null> {
   return getHubPageAt(config.hubPath, owner);
