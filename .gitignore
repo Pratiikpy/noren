@@ -24,3 +24,7 @@ qa-evidence/
 # Live journeys: screenshots, exports and the disposable browser profile
 e2e/out/
 e2e/.profile/
+
+# Internal working briefs
+GOAL.md
+PLAN.md

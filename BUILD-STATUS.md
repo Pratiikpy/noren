@@ -10,7 +10,7 @@ The single progress list for [GOAL.md](GOAL.md). States: PASS, FAIL, PENDING, BL
 | T-1 to T-21 | **Done, 2026-12-09.** All PASS; T-15 (flood bounds) and T-19 (admin switch) leave named checks for the hub's release gate | [docs/TEST-PLAN.md](docs/TEST-PLAN.md) §2, with tx hashes for every on-chain step |
 | PRD v0.2 matches the prototype | PASS | docs/PRD.md: F1 nym names, F13 secrecy note, F20–F23 added, v0 release list updated |
 | ARCHITECTURE, USER-JOURNEYS, SECURITY docs | PASS (v0.2, updated with the Phase 0 results) | docs/ARCHITECTURE.md, docs/USER-JOURNEYS.md, docs/SECURITY.md |
-| v0 feature set locked | PASS | the owner, 2026-12-09 (HUMAN.md) |
+| v0 feature set locked | PASS | the owner, 2026-12-09 |
 
 ## Phase 1: foundations
 

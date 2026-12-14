@@ -134,7 +134,7 @@ Realm code cannot change once deployed, so the hub path carries a version: `hub/
 Each of these is open until done; none is needed on onyx.
 
 1. **A fresh hub without earlier hubs.** The onyx hubs chain to their predecessors (hub/v6 asks hub/v5, v4 and v3, ADR-41) and carry pages between them. The mainnet hub is built with none of that: no imports of testnet hubs, no carry, `NEXT_PUBLIC_PREVIOUS_HUB_PATHS` set empty.
-2. **The admin key.** The hub's admin can freeze new goals and paid links and set the Noren site address (timelocked). Who holds it on mainnet, and whether it is a multisig or a DAO, is the owner's decision (HUMAN.md).
+2. **The admin key.** The hub's admin can freeze new goals and paid links and set the Noren site address (timelocked). Who holds it on mainnet, and whether it is a multisig or a DAO, is the owner's decision.
 3. **App settings:** chain id `gnoland-1`, the mainnet RPC (a second provider in `NEXT_PUBLIC_RPC_URLS` if one is available), the mainnet gnoweb; the faucet links and testnet notices disappear on their own (`isTestnet`).
 4. **The site address** proposed on the mainnet hub (`ProposeSite`, then `ApplySite` two days later), so gnoweb's paid-link buttons lead to the site.
 5. **The server:** `NOREN_UNLOCK_KEY` and the paid-link and alert store backed up off the server (paid-link addresses exist only there; FEAT-3).

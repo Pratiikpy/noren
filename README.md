@@ -148,4 +148,4 @@ See [NOTICE.md](NOTICE.md) for the fonts, icons and libraries Noren uses and the
 
 ## Licence
 
-Not yet chosen.
+Apache License 2.0. See [LICENSE](LICENSE).
