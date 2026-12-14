@@ -4,7 +4,7 @@ A Noren page is a link page that lives on gno.land. Your links, tips, goals and 
 
 A *noren* is the fabric curtain hung over a shop door in Japan to show the shop is open. Hanging one here works the same way: anyone passing can see it.
 
-> Status: running on the gno.land testnet (Onyx), where GNOT is test money and the network can be reset. The hosted app is waiting on a domain; every page is already readable on gnoweb. See [what works](#what-works).
+> Status: running on the gno.land testnet (Onyx), where GNOT is test money and the network can be reset. The mainnet package set is ready in [`mainnet/`](mainnet) with its deploy guide, [docs/MAINNET.md](docs/MAINNET.md). Every page is readable on gnoweb. See [what works](#what-works).
 
 ## See it
 
@@ -16,7 +16,7 @@ A *noren* is the fabric curtain hung over a shop door in Japan to show the shop 
 - More screens, one per user journey: [docs/evidence](docs/evidence/README.md)
 
 ```
- fan's wallet (Adena) ── Tip / Pledge / Unlock ──▶ r/nym-noren001/hub/v4 ── GNOT ──▶ owner's wallet
+ fan's wallet (Adena) ── Tip / Pledge / Unlock ──▶ r/nym-noren001/hub/v6 ── GNOT ──▶ owner's wallet
                                                         │  (goal pledges held here until the goal ends)
  owner's wallet ── deploys / edits ──▶ r/<you>/home ────┘  reads its tips, goal, wall and seals from the hub
                                             │
@@ -32,7 +32,7 @@ A *noren* is the fabric curtain hung over a shop door in Japan to show the shop 
 2. Get free test GNOT for your address from the [faucet](https://faucet.gno.land).
 3. Open [the example page](https://onyx.testnets.gno.land/u/nym-noren001) and press **×1 · 1 GNOT**. gnoweb shows the call; approve it in Adena.
 4. Reload the page: you are in its recent supporters.
-5. Read it from the chain yourself: `gnokey query vm/qeval -remote https://rpc.onyx.testnets.gno.land:443 -data 'gno.land/r/nym-noren001/hub/v4.IsSupporter("g176nfw8ucuyrv7kpdzjqugx4zvuj8g2f8dwud5d","<your g1 address>")'`.
+5. Read it from the chain yourself: `gnokey query vm/qeval -remote https://rpc.onyx.testnets.gno.land:443 -data 'gno.land/r/nym-noren001/hub/v6.IsSupporter("g176nfw8ucuyrv7kpdzjqugx4zvuj8g2f8dwud5d","<your g1 address>")'`.
 
 ## What a page can do
 
@@ -48,21 +48,21 @@ A *noren* is the fabric curtain hung over a shop door in Japan to show the shop 
 
 | Path | Kind | Role |
 |---|---|---|
-| [`gno.land/p/nym-noren001/noren/v2`](https://onyx.testnets.gno.land/p/nym-noren001/noren/v2) | pure package | Types, limits, validation, the five curtains and five layouts, link groups, social links, escaped page and card rendering |
-| [`gno.land/p/nym-noren001/page/v3`](https://onyx.testnets.gno.land/p/nym-noren001/page/v3) | pure package | A home realm's content (name, bio, photo, curtain, links, social links, layout): owner-only `Set` and `Publish`, every field checked |
-| [`gno.land/r/nym-noren001/hub/v4`](https://onyx.testnets.gno.land/r/nym-noren001/hub/v4) | realm | Everything that touches money or the community: pages, tips, goals and escrow, wishlist, paid-link records, ema wall, reactions, seals, directory, and each page's card for other realms |
+| [`gno.land/p/nym-noren001/noren/v3`](https://onyx.testnets.gno.land/p/nym-noren001/noren/v3) | pure package | Types, limits, validation, the five curtains and five layouts, link groups, social links, escaped page and card rendering |
+| [`gno.land/p/nym-noren001/page/v4`](https://onyx.testnets.gno.land/p/nym-noren001/page/v4) | pure package | A home realm's content (name, bio, photo, curtain, links, social links, layout): owner-only `Set` and `Publish`, every field checked |
+| [`gno.land/r/nym-noren001/hub/v6`](https://onyx.testnets.gno.land/r/nym-noren001/hub/v6) | realm | Everything that touches money or the community: pages, tips, goals and escrow, wishlist, paid-link records, ema wall, reactions, seals, directory, and each page's card for other realms |
 | [`gno.land/p/nym-noren001/blocks/v1`](https://onyx.testnets.gno.land/p/nym-noren001/blocks/v1) | pure package | Filters the hub's markdown so a page shows only the blocks its owner chose (goal, wishlist, supporters, seals, reactions, ema wall) |
 | `gno.land/r/<you>/home` | realm, one per user | That user's page. Example: [`r/nym-noren001/home`](https://onyx.testnets.gno.land/r/nym-noren001/home), shown at [`/u/nym-noren001`](https://onyx.testnets.gno.land/u/nym-noren001) |
-| [`gno.land/r/nym-noren001/perks/v4`](https://onyx.testnets.gno.land/r/nym-noren001/perks/v4) | realm | An example of building on Noren: a supporters-only corner that imports the hub's read API |
+| [`gno.land/r/nym-noren001/perks/v7`](https://onyx.testnets.gno.land/r/nym-noren001/perks/v7) | realm | An example of building on Noren: a supporters-only corner that imports the hub's read API |
 
-Earlier versions (`hub/v0` to `v3`, `noren/v0` and `v1`, `page/v0` to `v2`, `blocks/v0`, `perks/v0` to `v3`) stay on chain, and pages carry their settings forward. Realms named `measure*`, `qa/proxy` and `spike/*` in the same namespace are measurement and test fixtures, not part of the product. Gno realm paths are immutable, so each change ships as a new version ([docs/DECISIONS.md](docs/DECISIONS.md), ADR-15 and ADR-28).
+Earlier versions (`hub/v0` to `v5`, `noren/v0` to `v2`, `page/v0` to `v3`, `blocks/v0`, `perks/v0` to `v6`) stay on chain, and pages carry their settings forward. Realms named `measure*`, `qa/proxy` and `spike/*` in the same namespace are measurement and test fixtures, not part of the product. Gno realm paths are immutable, so each change ships as a new version ([docs/DECISIONS.md](docs/DECISIONS.md), ADR-15 and ADR-28).
 
 ## How Gno is used
 
 - **A realm per user.** Each page is a private `home` realm deployed under the owner's own namespace (`gnomod.toml` with `private = true`). Its `Render()` *is* the page. Owner checks use the crossing frame's `cur.Previous().Address()`. Helpers that take a second `realm` check `rlm.IsCurrent()` first.
 - **One audited place for money.** Fans call the hub directly. Every function that takes coins pairs `cur.Previous().IsUserCall()` with an `unsafe.OriginSend()` amount check. Home realms hold no coins and never forward a fan's action.
 - **Bounded storage, paid fairly.** Fan records are packed into 64-record chunks: a packed record is about 60 bytes, against about 2 KB for one tree entry per fan (ADR-9). Measured on Onyx (ADR-15): a fan's first tip on a page stores about 620 to 690 bytes, a repeat tip 62 to 89. Every collection has a hard limit, and the ema wall has a shared budget against floods.
-- **Readable by other realms.** The hub exposes plain-value reads (`IsSupporter`, `Support`, `SupportedPages`, `GetPage`, and `Card` for any page's card). `perks/v4` builds on them, and [docs/INTEGRATE.md](docs/INTEGRATE.md) shows how to add your own.
+- **Readable by other realms.** The hub exposes plain-value reads (`IsSupporter`, `Support`, `SupportedPages`, `GetPage`, and `Card` for any page's card). `perks/v7` builds on them, and [docs/INTEGRATE.md](docs/INTEGRATE.md) shows how to add your own.
 - **gnoweb first.** The hub and every home realm render tip, pledge, reaction and wish buttons as gnoweb transaction links that Adena can sign. The web app is a nicer editor and viewer on top, not a gatekeeper. Paid links are the one exception: they open on the Noren site, which holds the sealed address.
 
 ## Run it locally
@@ -91,7 +91,7 @@ cd app && npm install && npm run dev
 NEXT_PUBLIC_CHAIN_ID=dev
 NEXT_PUBLIC_RPC_URL=http://127.0.0.1:26657
 NEXT_PUBLIC_GNOWEB_URL=http://127.0.0.1:8899
-NEXT_PUBLIC_PREVIOUS_HUB_PATHS=gno.land/r/nym-noren001/hub/v3
+NEXT_PUBLIC_PREVIOUS_HUB_PATHS=gno.land/r/nym-noren001/hub/v5
 ```
 
 ## What is where
