@@ -140,7 +140,7 @@ The audit and its fix log are in `qa-evidence/2026-12-11/AUDIT.md` (internal). S
 - Gas measured on hub/v6 through Adena (J7/J8, jv5): PinEma 14.7M and HideEma 16.4M (budgets raised to 21M and 23M, about 1.4×), SetEmaWall 7.3M, React 10.3M, HangEma 19.5M, a home Publish with SetBlocks 19.1M, all within budget; `costs.test.ts` pins each.
 - Showcase clean-up done (2026-12-14), signed by each owner and checked on chain: Noren (test wish hidden, real goal, pinned welcome wish); Fan Test (real bio, wishlist and goal, test paid links and wishes gone); Seal Fan (real bio). 7/7 checks, no console errors.
 - Card drift (ED-8, FEAT-8) and creator buttons on a fan's view (UXF-23) fixed: journey jcard 7/7 on onyx (quick edit leaves the card behind, the editor finds it after a reload, one approval fixes it); fan view at 1440 and 390 px with the tip as the only red button. jv5 hidden blocks now passes in full, console check included.
-- Still open from the audit: UXC-7 photo upload (BLOCKED on H-9), UXF-19 (the street's display check), PERF-17 (icon sprite), VIS-13 (dark theme). The owner's: DOC-1 licence, DOC-3 and DOC-18.
+- Still open from the audit: UXC-7 photo upload (BLOCKED on H-9), UXF-19 resolved (Discover shows names and bios; Goals running matches the chain, J9 9/9); PERF-17 (icon sprite), VIS-13 (dark theme). The owner's: DOC-1 licence, DOC-3 and DOC-18.
 
 ## Cuts, mocks and postponements
 
