@@ -587,7 +587,7 @@ p{margin:0}
 .tip{overflow-wrap:anywhere}
 /* Landing: template phones and the try-it preview are narrow, so the tip
    button stays on one line and the preview shows the top of the page only. */
-.gal .tip{font-size:14px;white-space:nowrap;padding-inline:10px}
+.gal .tip{font-size:13px;white-space:nowrap;padding-inline:8px;letter-spacing:-.01em}
 .gal .tipnote{font-size:11px}
 .try .mini{max-height:440px;-webkit-mask-image:linear-gradient(180deg,#000 82%,transparent);mask-image:linear-gradient(180deg,#000 82%,transparent)}
 .try .mini .pgf{display:none}
@@ -744,9 +744,10 @@ main:focus{outline:none}
 .studio-has li{padding-left:22px;position:relative}
 .studio-has li::before{content:"";position:absolute;left:4px;top:.55em;width:8px;height:8px;border-radius:50%;background:var(--shu, #c8402f)}
 .studio-gate-actions{margin-top:18px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
-.goal-anchor{position:relative;display:inline-block;max-width:100%}
+.goal-anchor{position:relative;display:block;width:min(440px,100%);margin:44px auto 0}
+.goal-card{position:relative;width:100%;transform:rotate(-2deg)}
 .goal-anchor .tagp{right:-10px;bottom:-22px}
-@media (max-width:560px){.goal-anchor .tagp{right:50%;transform:translateX(50%);white-space:normal;text-align:center;max-width:calc(100vw - 48px)}}
+@media (max-width:560px){.goal-anchor .tagp{position:relative;right:auto;bottom:auto;transform:none;display:flex;width:max-content;max-width:100%;margin:18px auto 0;white-space:normal;text-align:center}}
 .pnh{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:16px 18px;border-bottom:1px solid var(--hair)}
 .pn .pnh h2{margin:0;padding:0;border:0;font-size:16.5px}
 /* On a phone, the wallet step offers to send the page to a computer (UXC-8). */

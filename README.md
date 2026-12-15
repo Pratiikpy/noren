@@ -2,15 +2,25 @@
 
 # Noren 暖簾
 
+<p align="center"><b>A link page that's truly yours, on gno.land.</b><br>Links, tips, all-or-nothing goals, a wishlist, paid links and a wall of fan wishes, in your own realm, with a 0% fee.</p>
+
+<p align="center"><a href="https://youtu.be/wfeBqA74tSQ">Demo video (4:48)</a> · <a href="https://onyx.testnets.gno.land/u/nym-noren001">Live page on gno.land</a> · <a href="https://onyx.testnets.gno.land/r/nym-noren001/hub/v6">The hub realm</a> · <a href="docs/INTEGRATE.md">Build on Noren</a></p>
+
 A Noren page is a link page that lives on gno.land. Your links, tips, goals and a wall of wishes sit inside your own realm, `gno.land/r/<you>/home`, and show up at `gno.land/u/<you>`. Fans tip or back you through the Noren hub, a public realm. No Noren server is needed to read a page, tip or back a goal, so pages stay up even if this site goes down. Two things do need the Noren server: opening a paid link (its address is kept off chain) and Discord or Telegram alerts.
 
 A *noren* is the fabric curtain hung over a shop door in Japan to show the shop is open. Hanging one here works the same way: anyone passing can see it.
+
+## Why it exists
+
+Creators keep their links on pages someone else owns, and give up a cut of every thank-you: Buy Me a Coffee takes 5%, Patreon 8% plus processing. The page can also disappear. Linktree bought Bento.me in 2023; in December 2025 Bento's users got 57 days' notice, and on 13 February 2026 their profiles were deleted and every bento.me link, printed QR codes included, began opening Linktree's homepage ([source](https://roboin.io/article/2025/12/23/bento-shuts-down-the-end-of-a-simple-profile-link-aggregation-service)).
+
+A Noren page is code its owner controls on gno.land. Noren takes no fee, goal refunds are enforced by the hub's public code, and the page keeps working even if the Noren site does not.
 
 > Status: running on the gno.land testnet (Onyx), where GNOT is test money and the network can be reset. The mainnet package set is ready in [`mainnet/`](mainnet) with its deploy guide, [docs/MAINNET.md](docs/MAINNET.md). Every page is readable on gnoweb. See [what works](#what-works).
 
 ## See it
 
-**Demo video (4:48):** [youtu.be/wfeBqA74tSQ](https://youtu.be/wfeBqA74tSQ). It walks through every feature: opening a page, tips and the 応援 seal, all-or-nothing goals, wishlists and paid links, the ema wall, Studio, Discover, and why the page is yours.
+**[Demo video (4:48)](https://youtu.be/wfeBqA74tSQ)** walks through every feature: opening a page, tips and the 応援 seal, all-or-nothing goals, wishlists and paid links, the ema wall, Studio, Discover, and why the page is yours.
 
 | A page in the Noren app | The same page on gno.land itself |
 |---|---|

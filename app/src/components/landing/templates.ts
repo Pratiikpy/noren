@@ -88,7 +88,7 @@ export const TEMPLATES: { theme: string; label: string; data: PageCardData }[] =
   {
     theme: "yuzu", label: "Yuzu 柚子",
     data: card({
-      name: "Sora Tea House", handle: "nym-soratea108", theme: "yuzu", unit: "matcha",
+      name: "Sora Tea", handle: "nym-soratea108", theme: "yuzu", unit: "matcha",
       bio: "A tiny tea stand in Kyoto. Tip a cup, get a seal.",
       links: [["Today's menu", "https://example.com/menu"], ["Find the stand", "https://example.com/map"]],
       supporters: 19, reactions: [25, 7, 33, 5],

@@ -209,7 +209,7 @@ export function GoalDemo({ raised, target, backers, days }: { raised: number; ta
     };
   }, [raised, reduced]);
   return (
-    <div className="card" ref={ref} style={{ left: "4%", top: "8%", width: "86%", transform: "rotate(-2deg)" }}>
+    <div className="card goal-card" ref={ref}>
       <h4>New drawing tablet</h4>
       <div className="big">{shown} <small style={{ fontSize: 18, color: "var(--ink3)" }}>/ {target} GNOT</small></div>
       <span className="bar" style={{ margin: "12px 0 8px" }}><i style={{ width: `${(shown / target) * 100}%` }} /></span>
