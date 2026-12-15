@@ -55,7 +55,7 @@ export function Stats(props: { acts: Activity[]; supporterCount: number; onPage?
       <div className="stat">
         <small>Supporters</small><b>{supporterCount}</b>
         <em>{fresh ? `+${fresh} new this month` : "none new this month"}{soFar && " · index catching up"}</em>
-        {onPage < supporterCount && <em>Your page shows {onPage}: it started from an older Noren version, which counted supporters per version.</em>}
+        {onPage < supporterCount && <em style={{ display: "block", marginTop: 4 }}>Your page shows {onPage}: it started from an older Noren version, which counted supporters per version.</em>}
       </div>
       <div className="stat" style={{ ["--acc" as string]: "#4a6fa8" }}><small>Last 30 days</small><b>{gnot(monthTotal)} <span className="u">GNOT</span></b><em>{parts.length ? parts.join(" · ") : "nothing yet"}{soFar}</em></div>
       <div className="stat" style={{ ["--acc" as string]: "#5f8a4a" }}><small>All-time</small><b>{gnot(allTotal)} <span className="u">GNOT</span></b><em>0% taken by Noren{all.refunded ? ` · after ${gnot(all.refunded)} GNOT refunded` : ""}</em></div>

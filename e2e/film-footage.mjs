@@ -49,6 +49,8 @@ async function typeSlow(locator, text) {
 await take('editor', {}, async (p) => {
   await p.goto(`${APP}/make`, { waitUntil: 'networkidle', timeout: 120000 });
   await pause(p, 1500);
+  await typeSlow(p.locator('input.stem'), 'hanamori');
+  await pause(p, 500);
   await typeSlow(p.getByLabel('Display name'), 'Hana Mori');
   await pause(p, 500);
   await typeSlow(p.getByLabel('Bio'), 'Tiny gnomes, drawn weekly. Stickers and a zine.');
