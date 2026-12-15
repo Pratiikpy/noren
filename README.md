@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo.png" alt="Noren" width="160"></p>
+
 # Noren 暖簾
 
 A Noren page is a link page that lives on gno.land. Your links, tips, goals and a wall of wishes sit inside your own realm, `gno.land/r/<you>/home`, and show up at `gno.land/u/<you>`. Fans tip or back you through the Noren hub, a public realm. No Noren server is needed to read a page, tip or back a goal, so pages stay up even if this site goes down. Two things do need the Noren server: opening a paid link (its address is kept off chain) and Discord or Telegram alerts.
@@ -7,6 +9,8 @@ A *noren* is the fabric curtain hung over a shop door in Japan to show the shop 
 > Status: running on the gno.land testnet (Onyx), where GNOT is test money and the network can be reset. The mainnet package set is ready in [`mainnet/`](mainnet) with its deploy guide, [docs/MAINNET.md](docs/MAINNET.md). Every page is readable on gnoweb. See [what works](#what-works).
 
 ## See it
+
+**Demo video (4:48):** [youtu.be/wfeBqA74tSQ](https://youtu.be/wfeBqA74tSQ). It walks through every feature: opening a page, tips and the 応援 seal, all-or-nothing goals, wishlists and paid links, the ema wall, Studio, Discover, and why the page is yours.
 
 | A page in the Noren app | The same page on gno.land itself |
 |---|---|
