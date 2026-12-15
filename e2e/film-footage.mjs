@@ -2,7 +2,9 @@
 // gnoweb, driven like a person would, at 1440×900 (and an iPhone for the
 // phone shot). Usage: node film-footage.mjs <output folder>
 import { chromium, devices } from 'playwright';
-import { mkdirSync, renameSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const OUT = process.argv[2];
@@ -12,15 +14,40 @@ const exe = process.env.NOREN_E2E_CHROME;
 mkdirSync(OUT, { recursive: true });
 const browser = await chromium.launch(exe ? { executablePath: exe } : {});
 
+// Chrome's own screencast streams frames at full device resolution (Playwright's
+// recorder captures at the page's CSS size), so a 2x page gives 2880x1800 frames.
+// Frames arrive when the page changes; ffmpeg rebuilds a constant 30 fps video
+// from their timestamps.
+const fwd = (p) => p.split(String.fromCharCode(92)).join('/');
 async function take(name, opts, run) {
   const size = opts.viewport ?? { width: 1440, height: 900 };
-  const ctx = await browser.newContext({ ...opts, viewport: size, recordVideo: { dir: OUT, size } });
+  const scale = Number(process.env.FILM_SCALE || 2);
+  const ctx = await browser.newContext({ ...opts, viewport: size, deviceScaleFactor: scale });
   const page = await ctx.newPage();
+  const cdp = await ctx.newCDPSession(page);
+  const frames = [];
+  cdp.on('Page.screencastFrame', ({ data, metadata, sessionId }) => {
+    frames.push({ data, t: metadata.timestamp });
+    cdp.send('Page.screencastFrameAck', { sessionId }).catch(() => {});
+  });
+  await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 95, maxWidth: size.width * scale, maxHeight: size.height * scale });
   await run(page);
-  const video = page.video();
+  await page.waitForTimeout(300);
+  await cdp.send('Page.stopScreencast');
   await ctx.close();
-  renameSync(await video.path(), join(OUT, `${name}.webm`));
-  console.log('recorded', name);
+  const dir = mkdtempSync(join(tmpdir(), `film-${name}-`));
+  const lines = [];
+  frames.forEach((f, i) => {
+    const file = join(dir, `${String(i).padStart(5, '0')}.jpg`);
+    writeFileSync(file, Buffer.from(f.data, 'base64'));
+    const next = frames[i + 1]?.t ?? f.t + 0.5;
+    lines.push(`file '${fwd(file)}'`, `duration ${Math.max(0.001, next - f.t).toFixed(4)}`);
+  });
+  lines.push(`file '${fwd(join(dir, `${String(frames.length - 1).padStart(5, '0')}.jpg`))}'`);
+  writeFileSync(join(dir, 'list.txt'), lines.join(String.fromCharCode(10)));
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', join(dir, 'list.txt'), '-vf', 'fps=30,format=yuv420p', '-c:v', 'libx264', '-crf', '14', '-preset', 'slow', join(OUT, `${name}.mp4`)]);
+  rmSync(dir, { recursive: true, force: true });
+  console.log('recorded', name, frames.length, 'frames');
 }
 
 const pause = (p, ms) => p.waitForTimeout(ms);
