@@ -98,7 +98,7 @@ export default async function HandlePage({ params }: Props) {
   // If the store can't be read, nothing is marked: the unlock sheet asks the server again before anyone pays.
   let unavailable: string[] = [];
   try {
-    const deliverable = new Set(deliverableLinks(page.address, page.hub?.paidLinks ?? []));
+    const deliverable = new Set(await deliverableLinks(page.address, page.hub?.paidLinks ?? []));
     unavailable = (page.hub?.paidLinks ?? []).filter((l) => !deliverable.has(l.id)).map((l) => l.id);
   } catch (e) {
     console.error("noren page: paid-link store unreadable", e);

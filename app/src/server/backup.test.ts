@@ -16,11 +16,11 @@ beforeAll(async () => {
   process.env.NOREN_DATA_DIR = data;
   store = await import("./store");
   backup = await import("./backup");
-  store.database();
+  await store.database();
 });
 
-afterAll(() => {
-  store.closeStore();
+afterAll(async () => {
+  await store.closeStore();
   rmSync(data, { recursive: true, force: true });
   rmSync(out, { recursive: true, force: true });
 });

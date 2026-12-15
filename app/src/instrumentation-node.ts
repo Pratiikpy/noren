@@ -24,6 +24,9 @@ export async function registerNode() {
     startBackups();
   }
   if (process.env.NOREN_ALERTS === "off" || !process.env.NOREN_UNLOCK_KEY) return;
+  // A serverless host has no process that lives between requests; there the
+  // scheduled route app/api/cron/alerts runs each pass instead.
+  if (process.env.VERCEL) return;
   const { startAlerts } = await import("./server/alerts-worker");
   startAlerts();
 }

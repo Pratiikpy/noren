@@ -58,7 +58,7 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   vi.unstubAllGlobals();
-  (await import("./store")).closeStore();
+  await (await import("./store")).closeStore();
   rmSync(dir, { recursive: true, force: true });
 });
 beforeEach(() => {
@@ -76,11 +76,11 @@ async function tick() {
 
 describe("Telegram linking", () => {
   it("links the chat that sends a fresh /start code, and says so", async () => {
-    store.saveSettings(PAGE, ["tip"], undefined, Math.floor(Date.now() / 1000));
-    const code = store.newTelegramCode(PAGE, Math.floor(Date.now() / 1000));
+    await store.saveSettings(PAGE, ["tip"], undefined, Math.floor(Date.now() / 1000));
+    const code = await store.newTelegramCode(PAGE, Math.floor(Date.now() / 1000));
     updates = [msg(1, `/start ${code}`)];
     await tick();
-    expect(store.getSettings(PAGE)?.telegramChat).toBe(String(CHAT));
+    expect((await store.getSettings(PAGE))?.telegramChat).toBe(String(CHAT));
     expect(sent).toHaveLength(1);
     expect(sent[0].text).toMatch(/Noren alerts are on for .*nym-norenfan001.*Send \/stop/);
   });
@@ -93,24 +93,24 @@ describe("Telegram linking", () => {
 
   it("refuses a code a second time, and an expired one", async () => {
     const now = Math.floor(Date.now() / 1000);
-    const used = store.newTelegramCode(PAGE, now);
-    expect(store.spendTelegramCode(used, now)).toBe(PAGE);
-    const stale = store.newTelegramCode(PAGE, now - store.TG_CODE_SECONDS - 5);
+    const used = await store.newTelegramCode(PAGE, now);
+    expect(await store.spendTelegramCode(used, now)).toBe(PAGE);
+    const stale = await store.newTelegramCode(PAGE, now - store.TG_CODE_SECONDS - 5);
     updates = [msg(2, `/start ${used}`, "private", 7), msg(3, `/start ${stale}`, "private", 8)];
     await tick();
     expect(sent.map((s) => s.text)).toEqual([
       "That link has expired. Open Studio and press Connect Telegram again.",
       "That link has expired. Open Studio and press Connect Telegram again.",
     ]);
-    expect(store.getSettings(PAGE)?.telegramChat).toBe(String(CHAT));
+    expect((await store.getSettings(PAGE))?.telegramChat).toBe(String(CHAT));
   });
 
   it("ignores groups and channels, so a code shared in a group links nothing", async () => {
-    const code = store.newTelegramCode(PAGE, Math.floor(Date.now() / 1000));
+    const code = await store.newTelegramCode(PAGE, Math.floor(Date.now() / 1000));
     updates = [msg(4, `/start ${code}`, "group", -100)];
     await tick();
     expect(sent).toHaveLength(0);
-    expect(store.getSettings(PAGE)?.telegramChat).toBe(String(CHAT));
+    expect((await store.getSettings(PAGE))?.telegramChat).toBe(String(CHAT));
   });
 
   it("answers a bare /start with how to connect", async () => {
@@ -130,7 +130,7 @@ describe("Telegram linking", () => {
   it("unlinks on /stop", async () => {
     updates = [msg(6, "/stop")];
     await tick();
-    expect(store.getSettings(PAGE)?.telegramChat).toBeNull();
+    expect((await store.getSettings(PAGE))?.telegramChat).toBeNull();
     expect(sent.at(-1)?.text).toBe("Noren alerts are off. Connect again from Studio any time.");
     updates = [msg(7, "/stop")];
     await tick();

@@ -16,6 +16,7 @@
   "dependencies": {
     "@gnolang/gno-js-client": "4.0.0",
     "@gnolang/tm2-js-client": "4.0.0",
+    "@libsql/client": "^0.18.0",
     "@noble/curves": "2.5.0",
     "@noble/hashes": "2.5.0",
     "@scure/base": "2.4.0",

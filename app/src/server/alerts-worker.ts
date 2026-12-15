@@ -76,7 +76,7 @@ function channelsOf(s: AlertSettings): Channel[] {
  * read completely, which is where the cursor may move to.
  */
 async function queueEvents(after: number, upTo: number, hubPath: string = config.hubPath): Promise<number> {
-  const subs = new Map(subscribedPages().map((s) => [s.page, s]));
+  const subs = new Map((await subscribedPages()).map((s) => [s.page, s]));
   if (subs.size === 0) return upTo;
   const { txs, through } = await hubTransactions({ after, upTo, hubPath });
   for (const [page, s] of subs) {
@@ -96,7 +96,7 @@ async function queueEvents(after: number, upTo: number, hubPath: string = config
       if (!text) continue;
       for (const ch of channelsOf(s)) {
         // One key per event, page and channel, the same however the blocks are read.
-        enqueue(`${a.hash}:${a.event}:${page}:${ch}`, page, ch, ch === "discord" ? text.discord : text.plain, now());
+        await enqueue(`${a.hash}:${a.event}:${page}:${ch}`, page, ch, ch === "discord" ? text.discord : text.plain, now());
       }
     }
   }
@@ -105,7 +105,7 @@ async function queueEvents(after: number, upTo: number, hubPath: string = config
 
 /** Queues the 48 h and 8 h reminders for open goals of pages that asked for them. */
 async function queueReminders(): Promise<void> {
-  for (const s of subscribedPages()) {
+  for (const s of await subscribedPages()) {
     if (!s.kinds.includes("reminder")) continue;
     const hub = await getHubPage(s.page).catch(() => null);
     const g = hub?.goal;
@@ -115,26 +115,26 @@ async function queueReminders(): Promise<void> {
     if (!mark) continue;
     // The message says how long is really left; the mark only keeps each reminder to one send.
     const text = reminderFor(g.title, Math.max(1, Math.round(hoursLeft)), g.raisedUgnot, g.targetUgnot, await pageUrl(s.page));
-    for (const ch of channelsOf(s)) enqueue(`goal:${s.page}:${g.id}:${mark}:${ch}`, s.page, ch, ch === "discord" ? text.discord : text.plain, now());
+    for (const ch of channelsOf(s)) await enqueue(`goal:${s.page}:${g.id}:${mark}:${ch}`, s.page, ch, ch === "discord" ? text.discord : text.plain, now());
   }
 }
 
 async function deliver(): Promise<void> {
-  for (const d of due(now())) {
+  for (const d of await due(now())) {
     // Claim the row first, so a second process can never send it too.
-    if (!claim(d, now(), CLAIM_SECONDS)) continue;
-    if (!takeLease(holder, now(), LEASE_SECONDS)) return;
-    const s = getSettings(d.page);
+    if (!(await claim(d, now(), CLAIM_SECONDS))) continue;
+    if (!(await takeLease(holder, now(), LEASE_SECONDS))) return;
+    const s = await getSettings(d.page);
     const target = d.channel === "discord" ? s?.discord : s?.telegramChat;
     if (!s || !target) {
-      dropDelivery(d);
+      await dropDelivery(d);
       continue;
     }
     const r: SendResult = d.channel === "discord" ? await sendDiscord(target, d.text) : await sendTelegram(target, d.text);
-    if (r.kind === "sent") delivered(d, now());
+    if (r.kind === "sent") await delivered(d, now());
     else if (r.kind === "retry") {
-      if (!retryLater(d, now(), r.afterSeconds)) noteProblem(d.page, `Some ${d.channel === "discord" ? "Discord" : "Telegram"} alerts couldn't be delivered after several tries.`, now());
-    } else disableChannel(d.page, d.channel, r.why, now());
+      if (!(await retryLater(d, now(), r.afterSeconds))) await noteProblem(d.page, `Some ${d.channel === "discord" ? "Discord" : "Telegram"} alerts couldn't be delivered after several tries.`, now());
+    } else await disableChannel(d.page, d.channel, r.why, now());
   }
 }
 
@@ -143,7 +143,7 @@ type TgUpdate = { update_id: number; message?: { chat?: { id?: number; type?: st
 /** Handles /start <code> and /stop sent to the bot. */
 async function telegramUpdates(): Promise<void> {
   if (!telegramReady()) return;
-  const offset = Number(getState("tg_offset") ?? "0");
+  const offset = Number((await getState("tg_offset")) ?? "0");
   const a = await telegram<TgUpdate[]>("getUpdates", { offset, timeout: 0, allowed_updates: ["message"] }).catch((e: unknown) => {
     console.error("alerts: Telegram getUpdates failed:", e instanceof Error ? e.message : "unknown error");
     return null;
@@ -160,7 +160,7 @@ async function telegramUpdates(): Promise<void> {
       await handleUpdate(u, reply);
     } finally {
       // Moved on only after the update was handled, so a crash mid-way reads it again.
-      setState("tg_offset", String(u.update_id + 1));
+      await setState("tg_offset", String(u.update_id + 1));
     }
   }
 }
@@ -172,15 +172,15 @@ async function handleUpdate(u: TgUpdate, reply: (chatId: number, text: string) =
     if (!chat?.id || chat.type !== "private") return;
     const start = /^\/start(?:@\w+)?\s+([\w-]{8,40})$/.exec(text);
     if (start) {
-      const page = spendTelegramCode(start[1], now());
+      const page = await spendTelegramCode(start[1], now());
       if (page) {
-        setTelegramChat(page, String(chat.id), now());
+        await setTelegramChat(page, String(chat.id), now());
         await reply(chat.id, `Noren alerts are on for ${await pageUrl(page)}. Send /stop to switch them off.`);
       } else {
         await reply(chat.id, "That link has expired. Open Studio and press Connect Telegram again.");
       }
     } else if (/^\/stop/.test(text)) {
-      const n = unlinkTelegramChat(String(chat.id), now());
+      const n = await unlinkTelegramChat(String(chat.id), now());
       await reply(chat.id, n ? "Noren alerts are off. Connect again from Studio any time." : "No Noren alerts were on for this chat.");
     } else if (/^\/start/.test(text)) {
       await reply(chat.id, "Open Studio on Noren and press Connect Telegram to get alerts for your page.");
@@ -198,13 +198,13 @@ const cursorKey = (hubPath: string) => (hubPath === config.hubPath ? "cursor" : 
 async function readEvents(): Promise<void> {
   const head = await latestHeight();
   for (const hubPath of [config.hubPath, ...config.previousHubPaths]) {
-    const saved = getState(cursorKey(hubPath));
+    const saved = await getState(cursorKey(hubPath));
     if (saved === null) {
-      setState(cursorKey(hubPath), String(head));
+      await setState(cursorKey(hubPath), String(head));
     } else if (head > Number(saved)) {
       const upTo = Math.min(head, Number(saved) + MAX_BLOCKS_PER_TICK);
       const through = await queueEvents(Number(saved), upTo, hubPath);
-      if (through > Number(saved)) setState(cursorKey(hubPath), String(through));
+      if (through > Number(saved)) await setState(cursorKey(hubPath), String(through));
     }
   }
 }
@@ -228,15 +228,15 @@ async function stage(name: string, run: () => Promise<void>): Promise<void> {
  * queued are still delivered and Telegram is still answered.
  */
 export async function tick(): Promise<void> {
-  if (!takeLease(holder, now(), LEASE_SECONDS)) return;
+  if (!(await takeLease(holder, now(), LEASE_SECONDS))) return;
   await stage("reading events", readEvents);
   if (Date.now() - lastReminder > REMINDER_EVERY_MS) {
     lastReminder = Date.now();
     await stage("goal reminders", queueReminders);
   }
-  if (!takeLease(holder, now(), LEASE_SECONDS)) return;
+  if (!(await takeLease(holder, now(), LEASE_SECONDS))) return;
   await stage("Telegram messages", telegramUpdates);
-  if (!takeLease(holder, now(), LEASE_SECONDS)) return;
+  if (!(await takeLease(holder, now(), LEASE_SECONDS))) return;
   await stage("delivery", deliver);
 }
 

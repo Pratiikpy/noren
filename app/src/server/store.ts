@@ -2,42 +2,32 @@ import "server-only";
 
 // The app server's own small store (ARCHITECTURE: "Unlock service"):
 // single-use challenges, paid-link URLs sealed with AES-256-GCM, and the
-// alert settings and outbox (alerts-store.ts). It uses
-// Node's built-in SQLite, one file under NOREN_DATA_DIR (default app/.data,
-// kept out of git). Nothing here is needed to read a page or move money;
-// losing it only means owners re-enter their paid-link URLs.
+// alert settings and outbox (alerts-store.ts). It is SQLite through db.ts: a
+// file under NOREN_DATA_DIR (default app/.data, kept out of git) on a
+// long-running server, or a hosted libSQL database on a serverless host.
+// Nothing here is needed to read a page or move money; losing it only means
+// owners re-enter their paid-link URLs.
 
-import { chmodSync, mkdirSync } from "node:fs";
-import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
-
+import { type Db, hosted, openDb } from "./db";
 import { ServiceError } from "./errors";
 import { parseKey, type Sealed } from "./linkcrypto";
 
-let db: DatabaseSync | null = null;
+let ready: Promise<Db> | null = null;
 
-export function database(): DatabaseSync {
-  if (db) return db;
-  const dir = process.env.NOREN_DATA_DIR || join(process.cwd(), ".data");
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const file = join(dir, "noren.db");
-  // Everything the database writes (its WAL and SHM files too) is for this
-  // user only: sealed URLs, webhooks and which wallet asked for alerts.
-  const umask = process.umask(0o077);
-  try {
-    db = new DatabaseSync(file);
-  } finally {
-    process.umask(umask);
-  }
-  for (const f of [dir, file, `${file}-wal`, `${file}-shm`]) {
-    try {
-      chmodSync(f, f === dir ? 0o700 : 0o600);
-    } catch {
-      /* the file may not exist yet, or the file system has no modes; the key still protects the URLs */
-    }
-  }
-  db.exec(`
-    PRAGMA journal_mode = WAL;
+/** The store, opened once per process with its tables in place. */
+export function database(): Promise<Db> {
+  ready ??= init().catch((e) => {
+    ready = null;
+    throw e;
+  });
+  return ready;
+}
+
+async function init(): Promise<Db> {
+  const db = await openDb();
+  // WAL suits one long-running server writing a local file; a hosted database manages its own journal.
+  if (!hosted()) await db.exec("PRAGMA journal_mode = WAL;");
+  await db.exec(`
     CREATE TABLE IF NOT EXISTS challenges (
       nonce   TEXT PRIMARY KEY,
       text    TEXT NOT NULL,
@@ -104,23 +94,25 @@ export type Challenge = { nonce: string; text: string; purpose: string; page: st
  * http.ts times the 5-minute expiry bounds the live rows, and expired ones are
  * deleted here.
  */
-export function saveChallenge(c: Challenge, now: number): void {
-  const d = database();
+export async function saveChallenge(c: Challenge, now: number): Promise<void> {
+  const d = await database();
   // Expired and spent challenges are of no further use; only live ones are kept.
-  d.prepare("DELETE FROM challenges WHERE exp < ? OR used = 1").run(now);
-  d.prepare("INSERT INTO challenges (nonce, text, purpose, page, link, exp) VALUES (?, ?, ?, ?, ?, ?)").run(c.nonce, c.text, c.purpose, c.page, c.link, c.exp);
+  await d.run("DELETE FROM challenges WHERE exp < ? OR used = 1", [now]);
+  await d.run("INSERT INTO challenges (nonce, text, purpose, page, link, exp) VALUES (?, ?, ?, ?, ?, ?)", [c.nonce, c.text, c.purpose, c.page, c.link, c.exp]);
 }
 
 /**
  * Spends a challenge: returns it only if it exists, is unexpired and unused,
- * and marks it used in the same statement, so a proof works exactly once.
+ * and marks it used in the same statement, so a proof works exactly once,
+ * even when two requests race (RETURNING hands the row to the one that won).
  */
-export function spendChallenge(nonce: string, now: number): Challenge | null {
-  const d = database();
-  const r = d.prepare("UPDATE challenges SET used = 1 WHERE nonce = ? AND used = 0 AND exp >= ?").run(nonce, now);
-  if (Number(r.changes) !== 1) return null;
-  const row = d.prepare("SELECT nonce, text, purpose, page, link, exp FROM challenges WHERE nonce = ?").get(nonce) as Challenge | undefined;
-  return row ?? null;
+export async function spendChallenge(nonce: string, now: number): Promise<Challenge | null> {
+  const d = await database();
+  const row = await d.get<Challenge>(
+    "UPDATE challenges SET used = 1 WHERE nonce = ? AND used = 0 AND exp >= ? RETURNING nonce, text, purpose, page, link, exp",
+    [nonce, now],
+  );
+  return row ? { ...row, exp: Number(row.exp) } : null;
 }
 
 /** Sealed versions kept per link (the one on chain plus recent ones). */
@@ -134,27 +126,29 @@ export const LINKS_PER_PAGE = 11;
  * this link (keeping the one on chain). That bounds what any page, owner or
  * not, can make the server keep.
  */
-export function saveLink(page: string, link: string, hash: string, s: Sealed, now: number, onChain: Map<string, string>): void {
-  const d = database();
-  for (const row of d.prepare("SELECT DISTINCT link FROM links WHERE page = ?").all(page) as { link: string }[]) {
-    if (row.link !== link && !onChain.has(row.link)) d.prepare("DELETE FROM links WHERE page = ? AND link = ?").run(page, row.link);
+export async function saveLink(page: string, link: string, hash: string, s: Sealed, now: number, onChain: Map<string, string>): Promise<void> {
+  const d = await database();
+  for (const row of await d.all<{ link: string }>("SELECT DISTINCT link FROM links WHERE page = ?", [page])) {
+    if (row.link !== link && !onChain.has(row.link)) await d.run("DELETE FROM links WHERE page = ? AND link = ?", [page, row.link]);
   }
   const keep = onChain.get(link) ?? "";
-  const old = d.prepare("SELECT hash FROM links WHERE page = ? AND link = ? AND hash != ? ORDER BY created DESC").all(page, link, keep) as { hash: string }[];
-  for (const r of old.slice(VERSIONS_PER_LINK - 1)) d.prepare("DELETE FROM links WHERE page = ? AND link = ? AND hash = ?").run(page, link, r.hash);
-  const distinct = d.prepare("SELECT COUNT(DISTINCT link) AS n FROM links WHERE page = ? AND link != ?").get(page, link) as { n: number };
-  if (Number(distinct.n) >= LINKS_PER_PAGE) throw new ServiceError(409, "This page already has the most paid links it can hold.");
-  d.prepare("INSERT OR REPLACE INTO links (page, link, hash, salt, iv, ciphertext, tag, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-    .run(page, link, hash, "", s.iv, s.ciphertext, s.tag, now);
+  const old = await d.all<{ hash: string }>("SELECT hash FROM links WHERE page = ? AND link = ? AND hash != ? ORDER BY created DESC", [page, link, keep]);
+  for (const r of old.slice(VERSIONS_PER_LINK - 1)) await d.run("DELETE FROM links WHERE page = ? AND link = ? AND hash = ?", [page, link, r.hash]);
+  const distinct = await d.get<{ n: number }>("SELECT COUNT(DISTINCT link) AS n FROM links WHERE page = ? AND link != ?", [page, link]);
+  if (Number(distinct?.n ?? 0) >= LINKS_PER_PAGE) throw new ServiceError(409, "This page already has the most paid links it can hold.");
+  await d.run("INSERT OR REPLACE INTO links (page, link, hash, salt, iv, ciphertext, tag, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", [
+    page, link, hash, "", s.iv, s.ciphertext, s.tag, now,
+  ]);
 }
 
-export function findLink(page: string, link: string, hash: string): Sealed | null {
-  const row = database().prepare("SELECT iv, ciphertext, tag FROM links WHERE page = ? AND link = ? AND hash = ?").get(page, link, hash) as Sealed | undefined;
-  return row ?? null;
+export async function findLink(page: string, link: string, hash: string): Promise<Sealed | null> {
+  const d = await database();
+  return (await d.get<Sealed>("SELECT iv, ciphertext, tag FROM links WHERE page = ? AND link = ? AND hash = ?", [page, link, hash])) ?? null;
 }
 
 /** Closes the database (tests, and a clean shutdown). */
-export function closeStore(): void {
-  db?.close();
-  db = null;
+export async function closeStore(): Promise<void> {
+  const open = ready;
+  ready = null;
+  if (open) (await open.catch(() => null))?.close();
 }

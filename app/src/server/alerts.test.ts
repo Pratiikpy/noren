@@ -38,13 +38,13 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   vi.unstubAllGlobals();
-  (await import("./store")).closeStore();
+  await (await import("./store")).closeStore();
   rmSync(dir, { recursive: true, force: true });
 });
 
 async function save(kinds: string[], discord: string | undefined) {
   const binding = bindingFor("save", await sha256Hex(savePayload(kinds, discord)));
-  const { text } = unlock.challenge("alerts", owner.address, binding, SITE);
+  const { text } = await unlock.challenge("alerts", owner.address, binding, SITE);
   return alerts.saveAlerts(sign(owner, text), kinds, discord);
 }
 

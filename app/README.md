@@ -31,6 +31,15 @@ NOREN_SITE_ORIGIN=https://your-domain.example NOREN_TRUSTED_PROXY_HOPS=1 NOREN_U
 
 Run it behind a reverse proxy that sets `X-Forwarded-For`, keep the Node port closed to the internet, and run exactly one instance: rate limits and the alert worker live in the process. Every chain read has a deadline and is retried, so a slow gno.land node shows visitors a "not answering" screen within seconds rather than hanging.
 
+### On Vercel
+
+1. Import the repository and set **Root Directory** to `app`.
+2. Add a Turso database from the project's **Storage** tab. It fills in `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`; the store keeps paid-link addresses and alert settings there, because a serverless function's disk does not last between requests.
+3. Set `NEXT_PUBLIC_SITE_URL` and `NOREN_SITE_ORIGIN` to the deployment's https origin, `NOREN_TRUSTED_PROXY_HOPS=1`, `NOREN_UNLOCK_KEY` (32 random bytes, base64) and `CRON_SECRET` (any long random string). The `NEXT_PUBLIC_*` chain settings from `.env.example` default to the Onyx testnet.
+4. For alerts every few minutes, set the repository variable `NOREN_SITE_URL` and the secret `NOREN_CRON_SECRET` (the same value as `CRON_SECRET`); `.github/workflows/alerts.yml` then calls `/api/cron/alerts`. Vercel Cron also calls it once a day.
+
+Rate limits are kept in each server instance's memory, so on a host that runs several instances they are per instance rather than global.
+
 ## Configuration
 
 Every variable is described in [.env.example](.env.example). The ones that matter:

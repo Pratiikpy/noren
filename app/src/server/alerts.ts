@@ -30,10 +30,10 @@ function ready(): void {
   if (!unlockKey()) throw new ServiceError(503, "Alerts aren't set up on this Noren server yet.");
 }
 
-export function alertStatus(page: unknown): AlertStatus {
+export async function alertStatus(page: unknown): Promise<AlertStatus> {
   if (typeof page !== "string" || !isAddress(page)) throw new ServiceError(400, "Not a page address.");
   if (!unlockKey()) return { kinds: [...ALERT_KINDS], discord: false, telegram: false, telegramReady: false, problem: null, ready: false };
-  const s = getSettings(page);
+  const s = await getSettings(page);
   return {
     kinds: s ? s.kinds : [...ALERT_KINDS],
     discord: !!s?.discord,
@@ -47,7 +47,7 @@ export function alertStatus(page: unknown): AlertStatus {
 /** The signer must own a page on the hub and have signed for exactly this change; returns its address. */
 async function owner(proof: unknown, binding: string): Promise<string> {
   ready();
-  const { signer, page, link } = spend(proof, "alerts");
+  const { signer, page, link } = await spend(proof, "alerts");
   if (signer !== page) throw new ServiceError(403, "Only the page's owner can change its alerts.");
   if (link !== binding) throw new ServiceError(401, "That signature was for a different change. Try again.");
   if (!(await getHubPage(page))) throw new ServiceError(404, "This wallet has no page on the Noren hub.");
@@ -79,8 +79,8 @@ export async function saveAlerts(proof: unknown, kinds: unknown, discord: unknow
     if (test.kind === "retry") throw new ServiceError(502, "Discord didn't answer. Try again in a moment.");
     webhook = url;
   }
-  const before = getSettings(page)?.discord ?? null;
-  saveSettings(page, k, webhook, now());
+  const before = (await getSettings(page))?.discord ?? null;
+  await saveSettings(page, k, webhook, now());
   // Tell the channel that is losing the alerts, so a change the owner did not
   // make (a signature relayed by a look-alike site, S-25) cannot go unnoticed.
   if (before && webhook !== undefined && webhook !== before) {
@@ -99,13 +99,13 @@ export async function telegramLink(proof: unknown): Promise<{ url: string; expir
   const page = await owner(proof, bindingFor("telegram"));
   const bot = await telegramBotName();
   if (!bot) throw new ServiceError(503, "Telegram alerts aren't set up on this Noren server yet.");
-  return { url: `https://t.me/${bot}?start=${newTelegramCode(page, now())}`, expiresIn: TG_CODE_SECONDS };
+  return { url: `https://t.me/${bot}?start=${await newTelegramCode(page, now())}`, expiresIn: TG_CODE_SECONDS };
 }
 
 export async function telegramOff(proof: unknown): Promise<AlertStatus> {
   const page = await owner(proof, bindingFor("telegram-off"));
-  const before = getSettings(page)?.telegramChat ?? null;
-  setTelegramChat(page, null, now());
+  const before = (await getSettings(page))?.telegramChat ?? null;
+  await setTelegramChat(page, null, now());
   if (before) {
     await sendTelegram(before, "Noren alerts for your page were switched off for this chat. If you didn't do this, open Studio on Noren and connect Telegram again.").catch((e: unknown) => {
       console.error("alerts: the change notice to the earlier Telegram chat failed", page, e instanceof Error ? e.message : e);

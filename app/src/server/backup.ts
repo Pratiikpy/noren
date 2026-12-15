@@ -15,8 +15,8 @@ import "server-only";
 
 import { chmodSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import * as sqlite from "node:sqlite";
 
+import { hosted } from "./db";
 import { database } from "./store";
 
 const NAME = /^noren-\d{8}T\d{6}Z\.db$/;
@@ -33,13 +33,16 @@ function keep(): number {
 
 /** Writes one consistent copy of the store into dir and prunes old copies. Returns the file written. */
 export async function backupNow(dir: string, now = new Date()): Promise<string> {
-  if (typeof sqlite.backup !== "function") throw new Error("backups need Node.js 22.16 or later (node:sqlite backup)");
+  const db = await database();
+  // A hosted database (Turso) keeps its own point-in-time backups; there is no local file to copy.
+  if (!db.file) throw new Error("this server's store is a hosted database; its provider keeps the backups");
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const stamp = now.toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
   const file = join(dir, `noren-${stamp}.db`);
   const umask = process.umask(0o077);
   try {
-    await sqlite.backup(database(), file);
+    // VACUUM INTO writes a consistent, compacted copy while the server keeps running.
+    await db.run("VACUUM INTO ?", [file]);
   } finally {
     process.umask(umask);
   }
@@ -64,6 +67,7 @@ let failures = 0;
 
 /** Starts the schedule: a first copy a minute after start, then every few hours. */
 export function startBackups(): void {
+  if (hosted()) return; // a hosted database keeps its own backups
   const dir = process.env.NOREN_BACKUP_DIR;
   if (!dir) {
     console.warn("noren: NOREN_BACKUP_DIR is not set, so paid-link addresses and alert settings are not backed up");

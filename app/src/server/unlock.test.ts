@@ -29,7 +29,7 @@ beforeAll(async () => {
   svc = await import("./unlock");
 });
 afterAll(async () => {
-  (await import("./store")).closeStore();
+  await (await import("./store")).closeStore();
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -40,18 +40,18 @@ const stranger = wallet();
 
 
 async function store(w: Wallet, page: string, link: string, url: string) {
-  const { text } = svc.challenge("set-link", page, link, SITE, url);
+  const { text } = await svc.challenge("set-link", page, link, SITE, url);
   return svc.setLink(sign(w, text), url);
 }
 
 async function open(w: Wallet, page: string, link: string) {
-  const { text } = svc.challenge("reveal", page, link, SITE);
+  const { text } = await svc.challenge("reveal", page, link, SITE);
   return svc.reveal(sign(w, text));
 }
 
 describe("unlock service", () => {
-  it("puts the site in the text the wallet signs", () => {
-    const { text } = svc.challenge("reveal", owner.address, "zine", SITE);
+  it("puts the site in the text the wallet signs", async () => {
+    const { text } = await svc.challenge("reveal", owner.address, "zine", SITE);
     expect(JSON.parse(text)).toMatchObject({ site: SITE, warning: `Only sign this on ${SITE}`, purpose: "reveal", link: "zine" });
   });
 
@@ -76,15 +76,15 @@ describe("unlock service", () => {
   it("refuses a stranger storing a page's link, a replay, a swapped purpose and another chain", async () => {
     await expect(store(stranger, owner.address, "zine", "https://evil.test/x")).rejects.toMatchObject({ status: 403 });
 
-    const { text } = svc.challenge("reveal", owner.address, "zine", SITE);
+    const { text } = await svc.challenge("reveal", owner.address, "zine", SITE);
     const proof = sign(fan, text);
     await svc.reveal(proof);
     await expect(svc.reveal(proof)).rejects.toMatchObject({ status: 401 });
 
-    const r = svc.challenge("reveal", owner.address, "zine", SITE);
+    const r = await svc.challenge("reveal", owner.address, "zine", SITE);
     await expect(svc.setLink(sign(owner, r.text), "https://example.com/other")).rejects.toMatchObject({ status: 401 });
 
-    const c = svc.challenge("reveal", owner.address, "zine", SITE);
+    const c = await svc.challenge("reveal", owner.address, "zine", SITE);
     await expect(svc.reveal(sign(fan, c.text, "gnoland-1"))).rejects.toMatchObject({ status: 401 });
   });
 
@@ -102,21 +102,21 @@ describe("unlock service", () => {
   it("holds a wallet that records the signing website to this site", async () => {
     const { secretHash } = await store(owner, owner.address, "zine2", "https://example.com/zine2");
     hub.set(owner.address, [{ id: "zine2", label: "Zine 2", priceUgnot: 1, secretHash, unlocks: 0 }]);
-    const ok = svc.challenge("reveal", owner.address, "zine2", SITE);
+    const ok = await svc.challenge("reveal", owner.address, "zine2", SITE);
     await expect(svc.reveal(sign(owner, ok.text, "onyx-1", SITE))).resolves.toEqual({ url: "https://example.com/zine2" });
-    const relayed = svc.challenge("reveal", owner.address, "zine2", SITE);
+    const relayed = await svc.challenge("reveal", owner.address, "zine2", SITE);
     await expect(svc.reveal(sign(owner, relayed.text, "onyx-1", "https://n0ren.example"))).rejects.toMatchObject({ status: 401 });
   });
 
   it("refuses malformed requests with a client error, never a crash", async () => {
-    expect(() => svc.challenge("steal", owner.address, "zine", SITE)).toThrow(svc.ServiceError);
+    await expect(svc.challenge("steal", owner.address, "zine", SITE)).rejects.toThrow(svc.ServiceError);
     // A set-link challenge must carry the address, shown to the signer, and a proof stores only that address.
-    expect(() => svc.challenge("set-link", owner.address, "zine", SITE)).toThrow(svc.ServiceError);
-    const c = svc.challenge("set-link", owner.address, "zine", SITE, "https://example.com/real");
+    await expect(svc.challenge("set-link", owner.address, "zine", SITE)).rejects.toThrow(svc.ServiceError);
+    const c = await svc.challenge("set-link", owner.address, "zine", SITE, "https://example.com/real");
     expect(c.text).toContain("https://example.com/real");
     await expect(svc.setLink(sign(owner, c.text), "https://evil.example/phish")).rejects.toMatchObject({ status: 403 });
-    expect(() => svc.challenge("reveal", "nope", "zine", SITE)).toThrow(svc.ServiceError);
-    expect(() => svc.challenge("reveal", owner.address, "Bad Id", SITE)).toThrow(svc.ServiceError);
+    await expect(svc.challenge("reveal", "nope", "zine", SITE)).rejects.toThrow(svc.ServiceError);
+    await expect(svc.challenge("reveal", owner.address, "Bad Id", SITE)).rejects.toThrow(svc.ServiceError);
     return expect(svc.reveal({ signed: { chain_id: "onyx-1", msgs: [null] }, signature: { pubKey: { value: "x" }, signature: "y" } })).rejects.toMatchObject({ status: 401 });
   });
 });

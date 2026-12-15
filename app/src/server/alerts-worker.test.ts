@@ -61,7 +61,7 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   vi.unstubAllGlobals();
-  (await import("./store")).closeStore();
+  await (await import("./store")).closeStore();
   rmSync(dir, { recursive: true, force: true });
 });
 beforeEach(() => {
@@ -70,9 +70,9 @@ beforeEach(() => {
 
 describe("alert worker", () => {
   it("starts at the indexer's head and sends nothing from before", async () => {
-    store.saveSettings(PAGE, ["tip", "pledge", "unlock", "ema", "reminder"], WEBHOOK, 1);
+    await store.saveSettings(PAGE, ["tip", "pledge", "unlock", "ema", "reminder"], WEBHOOK, 1);
     await worker.tick();
-    expect(store.getState("cursor")).toBe("1736600");
+    expect(await store.getState("cursor")).toBe("1736600");
     expect(discord).toHaveLength(0);
   });
 
@@ -87,27 +87,27 @@ describe("alert worker", () => {
     expect(texts[1]).toContain("🎯 g15j72qd…04pa pledged 0.3 GNOT to “New brushes for the zine”");
     expect(texts[1]).toContain("Now at 10% of 3 GNOT.");
     expect(discord.every((d) => JSON.stringify(d.body.allowed_mentions) === '{"parse":[]}')).toBe(true);
-    expect(store.getState("cursor")).toBe("1736700");
+    expect(await store.getState("cursor")).toBe("1736700");
   });
 
   it("never sends the same event twice, even when blocks are read again", async () => {
-    store.setState("cursor", "1736600");
+    await store.setState("cursor", "1736600");
     await worker.tick();
     expect(discord).toHaveLength(0);
   });
 
   it("honours the owner's switches", async () => {
-    store.saveSettings(PAGE, ["pledge"], undefined, 2);
-    store.setState("cursor", "1736600");
-    (await import("./store")).database().exec("DELETE FROM alert_sent");
+    await store.saveSettings(PAGE, ["pledge"], undefined, 2);
+    await store.setState("cursor", "1736600");
+    await (await (await import("./store")).database()).exec("DELETE FROM alert_sent");
     await worker.tick();
     expect(discord.map((d) => d.body.content.slice(0, 2))).toEqual(["🎯"]);
   });
 
   it("queues the 48-hour goal reminder once", async () => {
-    store.saveSettings(PAGE, ["reminder"], undefined, 3);
+    await store.saveSettings(PAGE, ["reminder"], undefined, 3);
     hubHeight = goalDeadline - Math.round((40 * 3600) / 4.4); // about 40 hours left
-    const db = (await import("./store")).database();
+    const db = (await (await import("./store")).database());
     vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 10 * 60_000 });
     await worker.tick();
     vi.setSystemTime(Date.now() + 10 * 60_000);
@@ -116,63 +116,63 @@ describe("alert worker", () => {
     const reminders = discord.filter((d) => d.body.content.startsWith("⏳"));
     expect(reminders).toHaveLength(1);
     expect(reminders[0].body.content).toContain("About 40 hours left on “New brushes for the zine”: 10% of 3 GNOT");
-    expect(db.prepare("SELECT COUNT(*) AS n FROM alert_outbox").get()).toEqual({ n: 0 });
+    expect(await db.get("SELECT COUNT(*) AS n FROM alert_outbox")).toEqual({ n: 0 });
   });
 
   it("retries when Discord is busy and switches the channel off when the webhook is gone", async () => {
-    store.saveSettings(PAGE, ["tip"], undefined, 4);
-    const db = (await import("./store")).database();
-    db.exec("DELETE FROM alert_sent");
-    store.setState("cursor", "1736600");
+    await store.saveSettings(PAGE, ["tip"], undefined, 4);
+    const db = (await (await import("./store")).database());
+    await db.exec("DELETE FROM alert_sent");
+    await store.setState("cursor", "1736600");
     discordStatus = 500;
     await worker.tick();
-    const queued = db.prepare("SELECT attempts FROM alert_outbox").all() as { attempts: number }[];
+    const queued = await db.all("SELECT attempts FROM alert_outbox") as { attempts: number }[];
     expect(queued).toEqual([{ attempts: 1 }]);
 
     discordStatus = 404;
-    db.exec("UPDATE alert_outbox SET next_at = 0");
+    await db.exec("UPDATE alert_outbox SET next_at = 0");
     await worker.tick();
-    const s = store.getSettings(PAGE)!;
+    const s = (await store.getSettings(PAGE))!;
     expect(s.discord).toBeNull();
     expect(s.problem).toContain("webhook no longer exists");
-    expect(db.prepare("SELECT COUNT(*) AS n FROM alert_outbox").get()).toEqual({ n: 0 });
+    expect(await db.get("SELECT COUNT(*) AS n FROM alert_outbox")).toEqual({ n: 0 });
   });
 
   it("lets only one process claim a delivery, and tells the owner when one is given up", async () => {
-    const db = (await import("./store")).database();
-    store.saveSettings(PAGE, ["tip"], WEBHOOK, 6);
-    store.enqueue("claim-test", PAGE, "discord", "hello", 100);
-    const [d] = store.due(100);
-    expect(store.claim(d, 100, 120)).toBe(true);
-    expect(store.claim(d, 100, 120)).toBe(false);
-    db.prepare("UPDATE alert_outbox SET attempts = ? WHERE id = ?").run(store.MAX_ATTEMPTS - 1, d.id);
-    expect(store.retryLater({ ...d, attempts: store.MAX_ATTEMPTS - 1 }, 100)).toBe(false);
-    expect(db.prepare("SELECT COUNT(*) AS n FROM alert_outbox WHERE dedupe = 'claim-test'").get()).toEqual({ n: 0 });
+    const db = (await (await import("./store")).database());
+    await store.saveSettings(PAGE, ["tip"], WEBHOOK, 6);
+    await store.enqueue("claim-test", PAGE, "discord", "hello", 100);
+    const [d] = await store.due(100);
+    expect(await store.claim(d, 100, 120)).toBe(true);
+    expect(await store.claim(d, 100, 120)).toBe(false);
+    await db.run("UPDATE alert_outbox SET attempts = ? WHERE id = ?", [store.MAX_ATTEMPTS - 1, d.id]);
+    expect(await store.retryLater({ ...d, attempts: store.MAX_ATTEMPTS - 1 }, 100)).toBe(false);
+    expect(await db.get("SELECT COUNT(*) AS n FROM alert_outbox WHERE dedupe = 'claim-test'")).toEqual({ n: 0 });
   });
 
   it("sends at most PER_PAGE of one page's deliveries per pass", async () => {
-    const db = (await import("./store")).database();
-    db.exec("DELETE FROM alert_outbox");
-    for (let i = 0; i < 12; i++) store.enqueue(`busy-${i}`, PAGE, "discord", `m${i}`, 200);
-    store.enqueue("quiet-1", "g1quietpage", "discord", "q", 200);
-    const batch = store.due(200);
+    const db = (await (await import("./store")).database());
+    await db.exec("DELETE FROM alert_outbox");
+    for (let i = 0; i < 12; i++) await store.enqueue(`busy-${i}`, PAGE, "discord", `m${i}`, 200);
+    await store.enqueue("quiet-1", "g1quietpage", "discord", "q", 200);
+    const batch = await store.due(200);
     expect(batch.filter((d) => d.page === PAGE)).toHaveLength(store.PER_PAGE);
     expect(batch.some((d) => d.page === "g1quietpage")).toBe(true);
-    db.exec("DELETE FROM alert_outbox");
+    await db.exec("DELETE FROM alert_outbox");
   });
 
   it("keeps the webhook sealed at rest", async () => {
-    store.saveSettings(PAGE, ["tip"], WEBHOOK, 5);
-    const raw = (await import("./store")).database().prepare("SELECT * FROM alert_settings").get() as Record<string, unknown>;
+    await store.saveSettings(PAGE, ["tip"], WEBHOOK, 5);
+    const raw = await (await (await import("./store")).database()).get("SELECT * FROM alert_settings") as Record<string, unknown>;
     expect(JSON.stringify(raw)).not.toContain("abcdefghijklmnop");
-    expect(store.getSettings(PAGE)?.discord).toBe(WEBHOOK);
+    expect((await store.getSettings(PAGE))?.discord).toBe(WEBHOOK);
   });
 
-  it("lets only one process hold the lease", () => {
+  it("lets only one process hold the lease", async () => {
     const now = Math.floor(Date.now() / 1000) + 3_600; // after the worker's own lease from the ticks above
-    expect(store.takeLease("a", now, 60)).toBe(true);
-    expect(store.takeLease("b", now + 30, 60)).toBe(false);
-    expect(store.takeLease("a", now + 30, 60)).toBe(true);
-    expect(store.takeLease("b", now + 200, 60)).toBe(true);
+    expect(await store.takeLease("a", now, 60)).toBe(true);
+    expect(await store.takeLease("b", now + 30, 60)).toBe(false);
+    expect(await store.takeLease("a", now + 30, 60)).toBe(true);
+    expect(await store.takeLease("b", now + 200, 60)).toBe(true);
   });
 });
