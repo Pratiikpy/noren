@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync, cpSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -60,6 +60,10 @@ describe("homeFiles", () => {
       return;
     }
     const repo = join(__dirname, "..", "..", "..", "gno");
+    if (!existsSync(join(repo, "vendor"))) {
+      console.warn("gno/vendor is missing (run python scripts/sync-deps.py); skipped compiling the generated home realm");
+      return;
+    }
     const ws = mkdtempSync(join(tmpdir(), "noren-home-"));
     writeFileSync(join(ws, "gnowork.toml"), "");
     cpSync(join(repo, "vendor"), join(ws, "vendor"), { recursive: true });
