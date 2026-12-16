@@ -2,6 +2,8 @@
 // from the tx-indexer, then summed and checked against the hub's own totals on
 // chain (F22). Pure functions only; fetching lives in server/history.ts.
 
+import { config } from "./config";
+
 /** One indexer transaction, in the shape server/history.ts asks for. */
 export type IndexedTx = {
   hash: string;
@@ -64,8 +66,13 @@ function hexHash(h: string): string {
   }
 }
 
-/** The version number of a hub path, e.g. 5 for .../hub/v5 (0 when it has none). */
+/**
+ * Which hub rules a hub path follows: the configured generation for the current
+ * hub when one is set (mainnet's hub/v1 follows hub/v6), otherwise the version
+ * in the path, e.g. 5 for .../hub/v5 (0 when it has none).
+ */
 export function hubVersion(hubPath: string): number {
+  if (hubPath === config.hubPath && config.hubGeneration > 0) return config.hubGeneration;
   const m = /\/hub\/v(\d+)$/.exec(hubPath);
   return m ? Number(m[1]) : 0;
 }

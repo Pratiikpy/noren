@@ -4,7 +4,7 @@
 
 <p align="center"><b>A link page that's truly yours, on gno.land.</b><br>Links, tips, all-or-nothing goals, a wishlist, paid links and a wall of fan wishes, in your own realm, with a 0% fee.</p>
 
-<p align="center"><a href="https://noren-gno.vercel.app">Open the app</a> · <a href="https://youtu.be/wfeBqA74tSQ">Demo video (4:48)</a> · <a href="https://onyx.testnets.gno.land/u/nym-noren001">Live page on gno.land</a> · <a href="https://onyx.testnets.gno.land/r/nym-noren001/hub/v6">The hub realm</a> · <a href="docs/INTEGRATE.md">Build on Noren</a></p>
+<p align="center"><a href="https://noren-gno.vercel.app">Open the app (mainnet)</a> · <a href="https://noren-testnet.vercel.app">Try it free (testnet)</a> · <a href="https://youtu.be/wfeBqA74tSQ">Demo video (4:48)</a> · <a href="https://gno.land/u/nym-noren001">Noren on gno.land</a> · <a href="https://gno.land/r/nym-noren001/hub/v1">The hub realm</a> · <a href="docs/INTEGRATE.md">Build on Noren</a></p>
 
 A Noren page is a link page that lives on gno.land. Your links, tips, goals and a wall of wishes sit inside your own realm, `gno.land/r/<you>/home`, and show up at `gno.land/u/<you>`. Fans tip or back you through the Noren hub, a public realm. No Noren server is needed to read a page, tip or back a goal, so pages stay up even if this site goes down. Two things do need the Noren server: opening a paid link (its address is kept off chain) and Discord or Telegram alerts.
 
@@ -16,7 +16,7 @@ Creators keep their links on pages someone else owns, and give up a cut of every
 
 A Noren page is code its owner controls on gno.land. Noren takes no fee, goal refunds are enforced by the hub's public code, and the page keeps working even if the Noren site does not.
 
-> Status: running on the gno.land testnet (Onyx), where GNOT is test money and the network can be reset. The mainnet package set is ready in [`mainnet/`](mainnet) with its deploy guide, [docs/MAINNET.md](docs/MAINNET.md). Every page is readable on gnoweb. See [what works](#what-works).
+> Status: live on gno.land mainnet (`gnoland-1`), where GNOT is real, under [`nym-noren001`](https://gno.land/u/nym-noren001), with the app at [noren-gno.vercel.app](https://noren-gno.vercel.app). The Onyx testnet copy, where GNOT is free test money, is at [noren-testnet.vercel.app](https://noren-testnet.vercel.app). Every page is readable on gnoweb. See [what works](#what-works).
 
 ## See it
 
@@ -136,7 +136,8 @@ NEXT_PUBLIC_PREVIOUS_HUB_PATHS=gno.land/r/nym-noren001/hub/v5
 | Discord alerts | Built and tested against Discord's API shape; delivery to a real channel is not yet shown (it needs a webhook) |
 | Telegram alerts | Built; waiting for a bot token |
 | Photo upload to IPFS | Built; waiting for a pinning account (a photo link works today) |
-| Hosted app on a public URL | Live at [noren-gno.vercel.app](https://noren-gno.vercel.app) (Vercel, with a Turso store) |
+| Hosted app on a public URL | Mainnet at [noren-gno.vercel.app](https://noren-gno.vercel.app), testnet at [noren-testnet.vercel.app](https://noren-testnet.vercel.app) (Vercel, each with its own Turso store) |
+| Mainnet (`gnoland-1`) | Live: [`r/nym-noren001/hub/v1`](https://gno.land/r/nym-noren001/hub/v1) and five packages, read back from the chain; see [docs/MAINNET.md](docs/MAINNET.md) |
 | Link groups and archive, editing a link in place, social logos, five layouts | Working |
 | A card of any page that other realms can show (`hub.Card`) | Working (hub v4) |
 | Choosing which blocks a page shows (goal, wishlist, supporters, seals, reactions, ema wall) | Working |

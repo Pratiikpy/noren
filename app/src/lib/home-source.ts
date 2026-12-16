@@ -3,8 +3,11 @@
 
 import { HOME_TEMPLATE } from "@/generated/home-template";
 import { decodeHidden } from "./blocks";
+import { config } from "./config";
 
 export const TEMPLATE_PATH = "gno.land/r/nym-noren001/home";
+/** The hub the template imports; a page imports the hub this app is configured for. */
+const TEMPLATE_HUB = /"gno\.land\/r\/nym-noren001\/hub\/v\d+"/g;
 const TEMPLATE_OWNER = 'var owner = address("g176nfw8ucuyrv7kpdzjqugx4zvuj8g2f8dwud5d") // noren:owner';
 const CONTENT_RE = /\t\/\/ noren:content-begin\n[\s\S]*?\t\/\/ noren:content-end\n/;
 
@@ -43,6 +46,7 @@ export function homeFiles(namespace: string, owner: string, content: HomeContent
   const block = "\t// noren:content-begin\n" + `\tpg = page.New(owner, homePath, ${args})\n` + `\thide = ${goString(content.hidden)}\n` + "\t// noren:content-end\n";
   const source = HOME_TEMPLATE
     .split(TEMPLATE_PATH).join(path)
+    .replace(TEMPLATE_HUB, JSON.stringify(config.hubPath))
     .replace(TEMPLATE_OWNER, `var owner = address("${owner}") // noren:owner`)
     .replace(CONTENT_RE, () => block);
   return {

@@ -22,7 +22,7 @@ export function ErrorView({ reset, what = "this page", gnowebPath = "" }: { rese
           <Koban face="worried" style={{ width: 110, margin: "0 auto 8px" }} />
           <h1>gno.land isn&apos;t answering right now</h1>
           <span>
-            Noren couldn&apos;t read {what} from the chain. Nothing is lost: everything lives on gno.land. The testnet is sometimes slow; try again in a moment.
+            Noren couldn&apos;t read {what} from the chain. Nothing is lost: everything lives on gno.land. gno.land is sometimes slow to answer; try again in a moment.
           </span>
           <div style={{ marginTop: 14, display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
             <button type="button" className="btn b-shu sm" onClick={again}>Try again</button>

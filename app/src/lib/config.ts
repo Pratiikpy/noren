@@ -9,6 +9,8 @@ export type ChainConfig = {
   rpcUrls: string[];
   gnowebUrl: string;
   hubPath: string;
+  /** Which testnet hub generation the current hub follows (0: read it from the path). */
+  hubGeneration: number;
   /** Earlier hub versions, newest first: pages there are carried to hubPath when their owner next publishes. */
   previousHubPaths: string[];
   nameRegistry: string;
@@ -30,6 +32,10 @@ export const config: ChainConfig = {
   ],
   gnowebUrl: process.env.NEXT_PUBLIC_GNOWEB_URL || "https://onyx.testnets.gno.land",
   hubPath: process.env.NEXT_PUBLIC_HUB_PATH || "gno.land/r/nym-noren001/hub/v6",
+  // Which testnet hub's rules the current hub follows, when its path does not
+  // say: mainnet's hub/v1 is testnet's hub/v6 without the carry from earlier
+  // hubs, so it is generation 6. Unset means the number in the path.
+  hubGeneration: Number(process.env.NEXT_PUBLIC_HUB_GENERATION) || 0,
   // Unset means the hubs before v3; set but empty means none (a fresh chain such as mainnet).
   previousHubPaths: (process.env.NEXT_PUBLIC_PREVIOUS_HUB_PATHS ?? "gno.land/r/nym-noren001/hub/v5,gno.land/r/nym-noren001/hub/v4,gno.land/r/nym-noren001/hub/v3,gno.land/r/nym-noren001/hub/v2").split(",").map((s) => s.trim()).filter(Boolean),
   nameRegistry: "gno.land/r/sys/namereg/v0",

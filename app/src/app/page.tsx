@@ -36,10 +36,19 @@ const BLOCKS: { icon: string; title: string; text: string; tag: string; off?: bo
 const FAQ: [string, string][] = [
   ["Do I need to code?", "No. You fill in a form, Noren writes your tiny home realm, and you approve it once in Adena."],
   ["Why is my name “nym-something123”?", "That is gno.land's own free naming rule: “nym-”, 5 to 13 letters, then 3 digits. Other names are given out by gno.land's GovDAO. You can also skip a name and use your wallet address."],
-  ["What do fans need to tip me?", "No Noren account. They need the Adena wallet with a little GNOT. Noren links them to Adena and, on the testnet, to the free faucet if they don't have them yet."],
-  ["Where do I get GNOT?", "On the testnet, GNOT is free: the faucet at faucet.gno.land sends test GNOT to your Adena address in about a minute. Opening a page needs about 1.6 GNOT."],
-  ["Is this real money?", "Not yet. Noren runs on the gno.land testnet, where GNOT is test money with no cash value and the network can be reset. Pages, tips and goals work the way they will on mainnet."],
-  ["Can I cash out my tips?", "Tips land in your own wallet the moment they are sent; Noren never holds them. On the testnet they are test GNOT, so there is nothing to cash out yet."],
+  ...(isTestnet()
+    ? ([
+        ["What do fans need to tip me?", "No Noren account. They need the Adena wallet with a little GNOT. Noren links them to Adena and, on the testnet, to the free faucet if they don't have them yet."],
+        ["Where do I get GNOT?", "On the testnet, GNOT is free: the faucet at faucet.gno.land sends test GNOT to your Adena address in about a minute. Opening a page needs about 1.6 GNOT."],
+        ["Is this real money?", "Not here. This Noren runs on the gno.land testnet, where GNOT is test money with no cash value and the network can be reset. Pages, tips and goals work exactly as they do on mainnet."],
+        ["Can I cash out my tips?", "Tips land in your own wallet the moment they are sent; Noren never holds them. On the testnet they are test GNOT, so there is nothing to cash out."],
+      ] as [string, string][])
+    : ([
+        ["What do fans need to tip me?", "No Noren account. They need the Adena wallet with a little GNOT, and Noren links them to Adena if they don't have it yet."],
+        ["Where do I get GNOT?", "GNOT is gno.land's coin. Buy it on an exchange that lists it, such as KuCoin, Kraken, MEXC or HTX, and withdraw it to your Adena address. Opening a page needs about 1.6 GNOT."],
+        ["Is this real money?", "Yes. Noren runs on gno.land mainnet, so tips, pledges and paid links move real GNOT, straight from one wallet to another."],
+        ["Can I cash out my tips?", "Tips land in your own wallet the moment they are sent; Noren never holds them. They are your GNOT, to keep, send or sell like any other."],
+      ] as [string, string][])),
   ["Can I use it on my phone?", "Anyone can read a page on a phone. Opening a page, tipping and editing need the Adena wallet, which Noren is tested with as a browser extension on a computer."],
   ["Can I change or close my page later?", "Yes. Edit it anytime, hide any block, or take it off Discover. It lives in your own realm, so only you can change it. Like everything on a public chain, earlier versions stay in the chain's history."],
   ["What if I lose my wallet?", "Your page belongs to your wallet's key. Without it nobody can edit the page, including Noren. Keep your Adena recovery phrase somewhere safe."],
@@ -209,7 +218,7 @@ export default function Home() {
               <span>…or with a gno.land name you already have</span><b>from ≈ 1.3 GNOT</b>
               <span>A tip, a wall wish or a reaction (network fee)</span><b>up to ≈ 0.05 GNOT</b>
             </div>
-            <p style={{ marginTop: 12 }}>A longer bio or more links add a little storage. Visitors pay the network fee for their own tips and wishes; a fan&apos;s first tip on a page also stores their supporter record, a one-time deposit of about 0.12 GNOT. These are upper estimates measured on the gno.land testnet; the wallet charges only what is used.</p>
+            <p style={{ marginTop: 12 }}>A longer bio or more links add a little storage. Visitors pay the network fee for their own tips and wishes; a fan&apos;s first tip on a page also stores their supporter record, a one-time deposit of about 0.12 GNOT. These are upper estimates measured on the gno.land testnet, which runs mainnet&apos;s release and prices; the wallet charges only what is used.</p>
           </div>
         </div>
       </div></section>
