@@ -1,0 +1,14 @@
+# Only app/ and the gno/ realm sources (read by app/scripts/sync-template.mjs) are needed to build.
+/qa-evidence
+/spike
+/prototype
+/e2e
+/mainnet
+/docs
+/scripts
+**/node_modules
+app/.next
+app/.next-*
+app/.data
+app/.env*
+!app/.env.example

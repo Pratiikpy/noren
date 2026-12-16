@@ -4,7 +4,7 @@
 
 <p align="center"><b>A link page that's truly yours, on gno.land.</b><br>Links, tips, all-or-nothing goals, a wishlist, paid links and a wall of fan wishes, in your own realm, with a 0% fee.</p>
 
-<p align="center"><a href="https://youtu.be/wfeBqA74tSQ">Demo video (4:48)</a> · <a href="https://onyx.testnets.gno.land/u/nym-noren001">Live page on gno.land</a> · <a href="https://onyx.testnets.gno.land/r/nym-noren001/hub/v6">The hub realm</a> · <a href="docs/INTEGRATE.md">Build on Noren</a></p>
+<p align="center"><a href="https://noren-gno.vercel.app">Open the app</a> · <a href="https://youtu.be/wfeBqA74tSQ">Demo video (4:48)</a> · <a href="https://onyx.testnets.gno.land/u/nym-noren001">Live page on gno.land</a> · <a href="https://onyx.testnets.gno.land/r/nym-noren001/hub/v6">The hub realm</a> · <a href="docs/INTEGRATE.md">Build on Noren</a></p>
 
 A Noren page is a link page that lives on gno.land. Your links, tips, goals and a wall of wishes sit inside your own realm, `gno.land/r/<you>/home`, and show up at `gno.land/u/<you>`. Fans tip or back you through the Noren hub, a public realm. No Noren server is needed to read a page, tip or back a goal, so pages stay up even if this site goes down. Two things do need the Noren server: opening a paid link (its address is kept off chain) and Discord or Telegram alerts.
 
@@ -136,7 +136,7 @@ NEXT_PUBLIC_PREVIOUS_HUB_PATHS=gno.land/r/nym-noren001/hub/v5
 | Discord alerts | Built and tested against Discord's API shape; delivery to a real channel is not yet shown (it needs a webhook) |
 | Telegram alerts | Built; waiting for a bot token |
 | Photo upload to IPFS | Built; waiting for a pinning account (a photo link works today) |
-| Hosted app on a public URL | Waiting for a domain; gnoweb pages work now |
+| Hosted app on a public URL | Live at [noren-gno.vercel.app](https://noren-gno.vercel.app) (Vercel, with a Turso store) |
 | Link groups and archive, editing a link in place, social logos, five layouts | Working |
 | A card of any page that other realms can show (`hub.Card`) | Working (hub v4) |
 | Choosing which blocks a page shows (goal, wishlist, supporters, seals, reactions, ema wall) | Working |
