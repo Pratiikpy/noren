@@ -28,7 +28,7 @@ import { useCommunity } from "./useCommunity";
 /** The page on an earlier hub version (ADR-28): not moved yet, or a goal settling there. */
 export type EarlierHub = { hubPath: string; moved: boolean; goalTitle: string };
 
-export function LivePage({ initial, hasHome, earlier = null, unread = [], unavailable = [] }: { initial: PageCardData; hasHome: boolean; earlier?: EarlierHub | null; unread?: string[]; unavailable?: string[] }) {
+export function LivePage({ initial, hasHome, reviewPath = null, earlier = null, unread = [], unavailable = [] }: { initial: PageCardData; hasHome: boolean; /** The page realm's path while gno.land's approver reviews it (mainnet). */ reviewPath?: string | null; earlier?: EarlierHub | null; unread?: string[]; unavailable?: string[] }) {
   const router = useRouter();
   const wallet = useWallet();
   const [sheet, setSheet] = useState<"tip" | "pledge" | "refund" | null>(null);
@@ -124,7 +124,14 @@ export function LivePage({ initial, hasHome, earlier = null, unread = [], unavai
             gno.land didn&apos;t answer for {unread.join(" and ")} just now, so they aren&apos;t shown. <button type="button" className="linkish" onClick={() => router.refresh()}>Try again</button>
           </p>
         )}
-        {!hasHome && (
+        {!hasHome && reviewPath && (
+          <p className="carry" role="status" style={{ maxWidth: 520, margin: "14px auto 0" }}>
+            This page is opening. gno.land reviews every new page before it goes live, which usually takes about an hour, and it appears here
+            on its own: there is nothing to do or pay again. Tips already work.{" "}
+            <a href={`https://gpas.gno.land/?path=${encodeURIComponent(reviewPath)}`} target="_blank" rel="noopener noreferrer">See the review ↗</a>
+          </p>
+        )}
+        {!hasHome && !reviewPath && (
           <p className="hint" style={{ textAlign: "center" }}>This wallet uses the Noren hub but has no home page yet, so gno.land shows only its tips.</p>
         )}
       </div>

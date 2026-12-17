@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { send, WalletError, networkName } from "@/lib/adena";
 import { balanceUgnot, getHomeFields, getHomeSource, getHubPage, isRedeployPending, registerPriceUgnot } from "@/lib/chain";
 import { isCurrentTemplate } from "@/lib/home-source";
-import { config } from "@/lib/config";
+import { config, isTestnet } from "@/lib/config";
 import { gnot } from "@/lib/gno";
 import { depositUgnot, STORAGE, storage } from "@/lib/costs";
 import { carryMessages, carryStorageBytes, type Carry } from "@/lib/carry";
@@ -79,6 +79,8 @@ export function PublishDialog({ plan, onClose, onDone }: { plan: PublishPlan; on
   const [tx, setTx] = useState("");
   /** The claim or move went out, but gno.land's approver parked the code: re-send only the code. */
   const [resendCode, setResendCode] = useState(false);
+  /** Mainnet: the code went out and gno.land's approver is reviewing it; the page goes live by itself. */
+  const [review, setReview] = useState(false);
   const close = () => onClose(!!tx);
   const ran = useRef(false);
   const cat = useRef<HTMLSpanElement>(null);
@@ -156,6 +158,13 @@ export function PublishDialog({ plan, onClose, onDone }: { plan: PublishPlan; on
         await waitLive(plan, content);
       } catch (e) {
         if (e instanceof ParkedCode) setResendCode(true);
+        if (e instanceof InReview) {
+          setReview(true);
+          setFace("happy");
+          void refreshPage(plan.namespace, plan.owner).catch(() => undefined);
+          onDone(plan, { cardBehind: false });
+          return;
+        }
         throw e;
       }
       mark(liveIndex, "ok");
@@ -182,13 +191,13 @@ export function PublishDialog({ plan, onClose, onDone }: { plan: PublishPlan; on
   }, []);
 
   const box = useRef<HTMLDivElement>(null);
-  useModal(box, { onClose: close, canClose: live || !!error });
+  useModal(box, { onClose: close, canClose: live || review || !!error });
 
   return (
     <div className="pubm" role="presentation">
       <div className="pubc" role="dialog" aria-modal="true" aria-labelledby="pubm-h" tabIndex={-1} ref={box}>
         <span ref={cat} style={{ width: 104, display: "block", margin: "-66px auto 0" }}><Koban face={face} /></span>
-        <h3 id="pubm-h">{live ? "できた! Done!" : error ? (tx ? "Sent, but not live yet" : "Nothing was sent") : plan.mode === "claim" ? "Opening your page…" : "Publishing…"}</h3>
+        <h3 id="pubm-h">{live ? "できた! Done!" : review ? "Sent! Now in gno.land's review" : error ? (tx ? "Sent, but not live yet" : "Nothing was sent") : plan.mode === "claim" ? "Opening your page…" : "Publishing…"}</h3>
         <ol className="steps2">
           {labels.map((l, i) => (
             <li key={l} className={steps[i] === "todo" ? "" : steps[i]} aria-current={steps[i] === "now" ? "step" : undefined}>
@@ -214,6 +223,19 @@ export function PublishDialog({ plan, onClose, onDone }: { plan: PublishPlan; on
               ) : (
                 <button className="btn b-shu sm" type="button" onClick={() => void run()}>{resendCode ? "Send the code again" : "Try again"}</button>
               )}
+              <button className="btn sm" type="button" onClick={close}>Back to editing</button>
+            </div>
+          </div>
+        )}
+        {review && (
+          <div style={{ marginTop: 14 }}>
+            <p className="pnote" role="status">
+              Your transaction went through and your page is saved on gno.land. Mainnet reviews the code of every new page before switching it
+              on, which usually takes about an hour. {plan.mode === "claim" ? "It goes live by itself" : "Your page keeps working meanwhile, and the new version goes live by itself"}: you don&apos;t need to send anything again.
+            </p>
+            <div className="pbtns">
+              <Link className="btn b-shu sm" href={`/${plan.namespace}`}>See my page</Link>
+              <a className="btn sm" href={`https://gpas.gno.land/?path=${encodeURIComponent(plan.homePath)}`} target="_blank" rel="noopener noreferrer">Follow the review ↗</a>
               <button className="btn sm" type="button" onClick={close}>Back to editing</button>
             </div>
           </div>
@@ -261,11 +283,25 @@ export function PublishDialog({ plan, onClose, onDone }: { plan: PublishPlan; on
 /** gno.land's approver did not enable the new code; only re-sending the code helps. */
 class ParkedCode extends Error {}
 
+/** Mainnet: gno.land's approver is reviewing the new code (about an hour); nothing to re-send. */
+class InReview extends Error {}
+
+/** How soon a mainnet publish checks whether its code went into review instead of waiting it out. */
+const REVIEW_CHECK_MS = 12_000;
+
 /** Waits until the chain shows the page: the home realm holds the content and the hub knows it. */
 async function waitLive(plan: PublishPlan, content: ReturnType<typeof toContent>): Promise<void> {
   const start = Date.now();
   let unreachable = true;
   while (Date.now() - start < LIVE_TIMEOUT_MS) {
+    // On mainnet new code is reviewed for about an hour (gpas.gno.land) rather
+    // than enabled in seconds, so a publish whose code is parked reports that
+    // at once instead of waiting out the timeout and asking for a re-send.
+    if (!isTestnet() && plan.mode !== "edit" && Date.now() - start > REVIEW_CHECK_MS && (await isRedeployPending(plan.homePath).catch(() => false))) {
+      const code = depositUgnot(STORAGE.homeCode);
+      const held = await balanceUgnot(plan.owner).catch(() => code);
+      if (held >= code) throw new InReview();
+    }
     try {
       const [fields, hub, source] = await Promise.all([
         getHomeFields(plan.homePath),

@@ -6,7 +6,7 @@ import { cache } from "react";
 import { ErrorView } from "@/components/ErrorView";
 import { LivePage } from "@/components/LivePage";
 import { goalStillHolds } from "@/lib/carry";
-import { chainHeight, getEma, getPreviousHubPages, getSeals, nameOf, resolvePage } from "@/lib/chain";
+import { chainHeight, getEma, getPreviousHubPages, getSeals, isRedeployPending, nameOf, resolvePage } from "@/lib/chain";
 import { config } from "@/lib/config";
 import { deliverableLinks } from "@/server/unlock";
 
@@ -103,6 +103,8 @@ export default async function HandlePage({ params }: Props) {
   } catch (e) {
     console.error("noren page: paid-link store unreadable", e);
   }
+  // A new page realm waits for gno.land's approver (mainnet's gpas.gno.land) before it is live.
+  const reviewPath = !page.fields && (await isRedeployPending(page.homePath).catch(() => false)) ? page.homePath : null;
   return (
     <main className="view on" id="main" tabIndex={-1}>
       <LivePage
@@ -125,6 +127,7 @@ export default async function HandlePage({ params }: Props) {
           blockSeconds: config.blockSeconds,
         }}
         hasHome={!!page.fields}
+        reviewPath={reviewPath}
         earlier={earlier}
         unread={unread}
         unavailable={unavailable}
